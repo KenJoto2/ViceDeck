@@ -4,6 +4,7 @@ import base64
 import ctypes
 import io
 import json
+import math
 import os
 import queue
 import re
@@ -21,7 +22,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 ROOT = Path(__file__).resolve().parent
 CONFIG_PATH = ROOT / "config.json"
@@ -29,6 +30,7 @@ CONFIG_EXAMPLE_PATH = ROOT / "config.example.json"
 MILESTONES_PATH = ROOT / "milestones.json"
 CHAT_STORE_PATH = ROOT / "chat_store.json"
 APPROVALS_PATH = ROOT / "approvals.json"
+UPDATE_STATE_PATH = ROOT / "update_state.json"
 LOCAL_SECRETS_PATH = ROOT / ".vicedeck.local.json"
 UI_DIR = ROOT / "ui"
 LOGS_DIR = ROOT / "logs"
@@ -162,7 +164,7 @@ def get_gpu_vram_stats() -> dict[str, Any]:
 
 
 def _load_local_ai_cfg() -> dict[str, Any]:
-    default = {"endpoint": "http://127.0.0.1:11434/v1", "model": "llama3.1", "api_key": ""}
+    default = {"endpoint": "http://127.0.0.1:11434/v1", "model": "llama3.1", "api_key": "", "github_token": ""}
     if LOCAL_SECRETS_PATH.is_file():
         try:
             data = json.loads(LOCAL_SECRETS_PATH.read_text(encoding="utf-8-sig"))
@@ -171,23 +173,97 @@ def _load_local_ai_cfg() -> dict[str, Any]:
                     "endpoint": str(data.get("endpoint") or default["endpoint"]).strip(),
                     "model": str(data.get("model") or default["model"]).strip(),
                     "api_key": str(data.get("api_key") or "").strip(),
+                    "github_token": str(data.get("github_token") or "").strip(),
                 }
         except Exception:
             pass
     return default
 
 
-def _save_local_ai_cfg(endpoint: str, model: str, api_key: str | None) -> dict[str, Any]:
+def _save_local_ai_cfg(endpoint: str, model: str, api_key: str | None, github_token: str | None = None) -> dict[str, Any]:
     cur = _load_local_ai_cfg()
     nxt = {
         "endpoint": (endpoint or cur["endpoint"]).strip().rstrip("/"),
         "model": (model or cur["model"]).strip(),
         "api_key": cur["api_key"] if api_key is None else api_key.strip(),
+        "github_token": cur["github_token"] if github_token is None else github_token.strip(),
     }
     tmp = LOCAL_SECRETS_PATH.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(nxt, indent=2), encoding="utf-8")
     tmp.replace(LOCAL_SECRETS_PATH)
-    return {"endpoint": nxt["endpoint"], "model": nxt["model"], "has_key": bool(nxt["api_key"])}
+    return {
+        "endpoint": nxt["endpoint"],
+        "model": nxt["model"],
+        "has_key": bool(nxt["api_key"]),
+        "has_github_token": bool(nxt["github_token"]),
+    }
+
+
+def _github_headers() -> dict[str, str]:
+    h = {"User-Agent": "ViceDeck/2.1", "Accept": "application/vnd.github+json"}
+    tok = _load_local_ai_cfg().get("github_token", "")
+    if tok:
+        h["Authorization"] = f"Bearer {tok}"
+    return h
+
+
+def _sanitize_tracker_text(text: str) -> str:
+    if not text:
+        return ""
+    out = re.sub(r"Grand\s+Theft\s+Auto\s*(VI|6)?", "Miami Simulator", text, flags=re.IGNORECASE)
+    out = re.sub(r"\bGTA\s*(VI|6)\b", "Miami Simulator", out, flags=re.IGNORECASE)
+    out = re.sub(r"\bRockstar(\s+Games)?\b", "target title", out, flags=re.IGNORECASE)
+    return out
+
+
+def _find_runtime_exe(rt: dict[str, Any]) -> Path:
+    explicit = _resolve_path(rt.get("exe_path", ""))
+    if explicit.is_file():
+        return explicit
+    repo_dir = _resolve_path(rt.get("repo_path", ""))
+    preferred = ("victory.exe", "kelvaroq.exe", "minivi.exe", "xcl.exe", "runtime-host.exe", "standalone-host.exe")
+    for sub in ("target/diag", "target/release", "target/x86_64-pc-windows-msvc/release", "target/x86_64-pc-windows-msvc/diag"):
+        d = repo_dir / sub
+        if not d.is_dir():
+            continue
+        for name in preferred:
+            cand = d / name
+            if cand.is_file():
+                return cand
+        for cand in sorted(d.glob("*.exe")):
+            if "build-script" not in cand.name.lower() and not cand.name.startswith("rustc"):
+                return cand
+    return explicit
+
+
+def _build_runtime_proc_env(eff_env: dict[str, str]) -> dict[str, str]:
+    proc_env = os.environ.copy()
+    proc_env.update(eff_env)
+    vd_to_upstream = {
+        "VD_RENDER_SCALE": "VICTORY_RENDER_SCALE",
+        "VD_OWN_UPSCALER": "VICTORY_OWN_UPSCALER",
+        "VD_DYNAMIC_SLOTS": "VICTORY_DYNAMIC_SLOTS",
+        "VD_LEVELS_MAX_DIM": "VICTORY_LEVELS_MAX_DIM",
+        "VD_LEVELS_RECLAIM": "VICTORY_LEVELS_RECLAIM",
+        "VD_RESIDENCY_GUARD": "VICTORY_RESIDENCY",
+        "VD_CARD_BUFFERS_MB": "VICTORY_CARD_BUFFERS_MB",
+        "VD_PIPELINE_WAIT_MS": "VICTORY_PIPELINE_WAIT_MS",
+        "VD_PIPELINE_WORKERS": "VICTORY_PIPELINE_WORKERS",
+        "VD_AMBIENT_FLOOR": "VICTORY_AMBIENT",
+        "VD_SKIP_WC_READBACK": "VICTORY_SKIP_WC_BACK",
+        "VD_ASYNC_TEXBACK": "VICTORY_TEXBACK_ASYNC",
+        "VD_NAN_SCRUB": "VICTORY_NAN_SCRUB",
+        "VD_SHOW_AFTER": "VICTORY_SHOW_AFTER",
+        "VD_MOUSE_CAMERA": "VICTORY_MOUSE_CAMERA",
+        "VD_WINDOW_MAX": "VICTORY_WINDOW_MAX",
+        "VD_CACHE_DIR": "VICTORY_CACHE_DIR",
+        "VD_DATA_DIR": "VICTORY_DATA_DIR",
+        "VD_EXIT_FILE": "VICTORY_EXIT_FILE",
+    }
+    for src_k, dst_k in vd_to_upstream.items():
+        if src_k in eff_env:
+            proc_env[dst_k] = eff_env[src_k]
+    return proc_env
 
 
 class LauncherState:
@@ -330,10 +406,11 @@ class LauncherState:
 
     def enrich_runtime(self, rt: dict[str, Any]) -> dict[str, Any]:
         item = dict(rt)
-        exe = _resolve_path(rt["exe_path"])
+        exe = _find_runtime_exe(rt)
         repo = _resolve_path(rt["repo_path"])
         cache = _resolve_path(rt["cache_dir"])
         item["exe_exists"] = exe.is_file()
+        item["detected_exe"] = str(exe) if exe.is_file() else ""
         item["repo_exists"] = repo.is_dir()
         item["cache_exists"] = cache.is_dir()
         shader_count = 0
@@ -419,7 +496,14 @@ class LauncherState:
                 "tracker": self.tracker_summary,
                 "workspace_folders": list_workspace_folders(self.config),
                 "approvals_count": len([a for a in load_approvals() if a.get("status") == "pending"]),
-                "ai_config": {"endpoint": ai_cur["endpoint"], "model": ai_cur["model"], "has_key": bool(ai_cur["api_key"])},
+                "updates_count": len([u for u in UPDATE_SENSOR.updates if u.get("status") == "new"]) if "UPDATE_SENSOR" in globals() else 0,
+                "tracker_updated": UPDATE_SENSOR.tracker_updated if "UPDATE_SENSOR" in globals() else "",
+                "ai_config": {
+                    "endpoint": ai_cur["endpoint"],
+                    "model": ai_cur["model"],
+                    "has_key": bool(ai_cur["api_key"]),
+                    "has_github_token": bool(ai_cur.get("github_token")),
+                },
             }
 
 
@@ -901,7 +985,7 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
             STATE.save_config()
 
         rt = STATE.get_runtime()
-        runtime_exe = _resolve_path(rt["exe_path"])
+        runtime_exe = _find_runtime_exe(rt)
         game_exe = _resolve_path(STATE.config["game"]["exe"])
         if not game_exe.is_file():
             return {"ok": False, "error": f"Miami Simulator executable not found at '{game_exe}'. Configure your path in Settings -> Living Folders."}
@@ -925,11 +1009,11 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
         STATE.exit_file = exit_sentinel
         eff_env["VD_EXIT_FILE"] = str(exit_sentinel)
 
-        proc_env = os.environ.copy()
-        proc_env.update(eff_env)
+        proc_env = _build_runtime_proc_env(eff_env)
 
         if runtime_exe.is_file():
-            cmd = [str(runtime_exe), "run", "--console", eff_env.get("VD_CONSOLE_PROFILE", "profile-s"), "--execute", str(game_exe)]
+            cprof = str(eff_env.get("VD_CONSOLE_PROFILE", "profile-s")).replace("profile-x", "series-x").replace("profile-s", "series-s")
+            cmd = [str(runtime_exe), "run", "--console", cprof, "--execute", str(game_exe)]
             launched_name = runtime_exe.name
         else:
             cmd = [str(game_exe)]
@@ -1057,21 +1141,752 @@ def start_background_job(kind: str, cmd: list[str], cwd: Path, env_extra: dict[s
     return {"ok": True, "kind": kind}
 
 
-def scan_workshop_repos() -> dict[str, Any]:
-    headers = {"User-Agent": "ViceDeck/2.0"}
-    tracker_summary: dict[str, Any] = {}
-    tracker_url = str(STATE.config.get("tracker_url", "")).strip()
-    if tracker_url.startswith("https://"):
+def _parse_iso_age_days(ts: str) -> float:
+    if not ts:
+        return 365.0
+    try:
+        clean = ts.strip().replace("T", " ").replace("Z", "")[:19]
+        dt = time.strptime(clean, "%Y-%m-%d %H:%M:%S")
+        sec = time.mktime(dt)
+        return max(0.0, (time.time() - sec) / 86400.0)
+    except Exception:
+        return 60.0
+
+
+def _infer_repo_meta(slug: str, text: str = "", license_spdx: str = "", gpu_list: list[str] | None = None, tier: str = "") -> dict[str, Any]:
+    blob = f"{slug} {text}".lower()
+    lic = license_spdx or "GPL-3.0-or-later"
+    if "xcl" in slug.lower() or "gpl-2.0" in lic.lower():
+        vendor = "standalone"
+        category = "standalone"
+        combinable = False
+        lic = "GPL-2.0-only"
+    else:
+        g_up = " ".join(gpu_list or []).upper()
+        if "AMD" in g_up and "NVIDIA" not in g_up or any(k in blob for k in ("amd", "rdna", "wave64", "7900xtx", "belobug", "dexnom")):
+            vendor = "amd" if "nvidia" not in blob else "cross"
+        elif "NVIDIA" in g_up and "AMD" not in g_up or any(k in blob for k in ("nvidia", "rtx", "minivi", "vram", "3070", "5060", "5070", "8gb")):
+            vendor = "nvidia"
+        elif any(k in blob for k in ("cross", "dxil", "united", "omega", "flamingo", "kelvaroq", "scarlett", "victory-fork")):
+            vendor = "cross"
+        else:
+            vendor = "cross"
+
+        if any(k in blob for k in ("megafork", "omega", "united", "hybrid", "combined")):
+            category = "megafork"
+        elif tier == "tracked" or slug in {"Marvisak/VIctory", "stellarr-studio/kelvaroq", "Belobug/VIctory-Belobug-AMD", "DexNom/VIctory", "fxceless/victory-fork"}:
+            category = "main"
+        else:
+            category = "fork"
+        combinable = "gpl-2.0" not in lic.lower() and vendor != "standalone"
+    return {
+        "vendor": vendor,
+        "category": category,
+        "license": lic,
+        "combinable": combinable,
+        "firewall": "PASS" if combinable else "ISOLATED",
+    }
+
+
+def fetch_portwatch_tracker(timeout: int = 8) -> dict[str, Any]:
+    headers = {"User-Agent": "ViceDeck/2.1"}
+    tracker_url = str(STATE.config.get("tracker_url") or "https://portwatch-vi.xyz/data/tracker.json").strip()
+    if not tracker_url.startswith("https://"):
+        tracker_url = "https://portwatch-vi.xyz/data/tracker.json"
+    req = urllib.request.Request(tracker_url, headers=headers)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        raw = json.loads(resp.read().decode("utf-8"))
+
+    efforts_by_repo: dict[str, dict[str, Any]] = {}
+    efforts: list[dict[str, Any]] = []
+    for eff in raw.get("efforts", []):
+        repo = str(eff.get("repo") or "").strip()
+        stats = eff.get("stats") or {}
+        pushed = str(stats.get("pushedAt") or "")[:19].replace("T", " ")
+        item = {
+            "id": eff.get("id") or repo.lower(),
+            "name": eff.get("name") or repo,
+            "repo": repo,
+            "branch": eff.get("branch") or "main",
+            "tier": eff.get("tier") or "tracked",
+            "gpu": eff.get("gpu") or [],
+            "approach": _sanitize_tracker_text(str(eff.get("approach") or "")),
+            "summary": _sanitize_tracker_text(str(eff.get("summary") or ""))[:180],
+            "stars": int(stats.get("stars") or 0),
+            "forks": int(stats.get("forks") or 0),
+            "commits7d": int(stats.get("commits7d") or 0),
+            "pushed_at": pushed,
+        }
+        efforts.append(item)
+        if repo and "/" in repo:
+            efforts_by_repo[repo.lower()] = item
+
+    candidates: list[dict[str, Any]] = []
+    for cand in raw.get("candidates", []):
+        repo = str(cand.get("repo") or "").strip()
+        if not repo or "/" not in repo:
+            continue
+        candidates.append({
+            "repo": repo,
+            "name": cand.get("name") or repo.split("/")[-1],
+            "description": _sanitize_tracker_text(str(cand.get("description") or ""))[:180],
+            "language": cand.get("language") or "Rust",
+            "stars": int(cand.get("stars") or 0),
+            "pushed_at": str(cand.get("pushedAt") or "")[:19].replace("T", " "),
+            "sources": cand.get("sources") or ["PortWatch Scout"],
+        })
+
+    changes: list[dict[str, str]] = []
+    for ch in (raw.get("changes") or [])[:16]:
+        changes.append({
+            "date": str(ch.get("date") or ""),
+            "kind": str(ch.get("kind") or "update"),
+            "text": _sanitize_tracker_text(str(ch.get("text") or ""))[:180],
+        })
+
+    return {
+        "ok": True,
+        "updated": str(raw.get("updated") or ""),
+        "efforts": efforts,
+        "efforts_by_repo": efforts_by_repo,
+        "candidates": candidates,
+        "changes": changes,
+        "scout_queries": (raw.get("scout") or {}).get("queries") or [],
+    }
+
+
+def score_discovered_repo(item: dict[str, Any], query: str = "") -> dict[str, Any]:
+    score = 0.0
+    reasons: list[str] = []
+    stars = int(item.get("stars") or 0)
+    forks = int(item.get("forks") or 0)
+    commits7d = int(item.get("commits7d") or 0)
+    age_days = _parse_iso_age_days(str(item.get("pushed_at") or ""))
+
+    if age_days <= 1.0:
+        score += 30
+        reasons.append("Updated <24h")
+    elif age_days <= 7.0:
+        score += 20
+        reasons.append("Active this week")
+    elif age_days <= 30.0:
+        score += 10
+
+    if stars > 0:
+        score += min(24.0, round(math.log2(stars + 1) * 3.0, 1))
+        if stars >= 25:
+            reasons.append(f"{stars}★")
+    if forks > 0:
+        score += min(12.0, round(math.log2(forks + 1) * 2.5, 1))
+    if commits7d > 0:
+        score += min(15.0, round(commits7d * 0.5, 1))
+        reasons.append(f"{commits7d} commits/7d")
+
+    if "portwatch" in str(item.get("source", "")).lower():
+        score += 14
+        reasons.append("PortWatch verified")
+    if item.get("category") == "main":
+        score += 10
+        reasons.append("Curated Mainline")
+    elif item.get("category") == "megafork":
+        score += 12
+        reasons.append("MegaFork")
+
+    blob = f"{item.get('repo', '')} {item.get('tag', '')} {item.get('description', '')}".lower()
+    if any(k in blob for k in ("wave64", "vram", "dxil", "rpf", "d3d12", "8gb", "rdna", "descriptor", "upscaler", "megafork")):
+        score += 8
+        reasons.append("Technical patchset")
+    if query:
+        for tok in [t for t in query.lower().split() if len(t) >= 2]:
+            if tok in blob:
+                score += 9
+                break
+
+    item["score"] = min(100, max(5, int(round(score))))
+    item["score_reasons"] = reasons[:4]
+    return item
+
+
+def get_curated_catalog() -> dict[str, Any]:
+    tracked_set = {r["repo"].lower() for r in STATE.config.get("tracked_repos", []) if r.get("repo")}
+    by_cat: dict[str, list[dict[str, Any]]] = {"main": [], "megafork": [], "fork": [], "standalone": []}
+    for entry in STATE.config.get("tracked_repos", []):
+        cat = entry.get("category") or _infer_repo_meta(entry.get("repo", ""), entry.get("tag", ""), entry.get("license", ""))["category"]
+        row = {**entry, "category": cat, "already_tracked": entry.get("repo", "").lower() in tracked_set}
+        by_cat.setdefault(cat, []).append(row)
+    return {"ok": True, "curated": STATE.config.get("tracked_repos", []), "grouped": by_cat}
+
+
+def discover_repos(query: str = "", vendor_filter: str = "all", category_filter: str = "all", include_forks: bool = True, include_portwatch: bool = True) -> dict[str, Any]:
+    headers = _github_headers()
+    tracked_map = {r["repo"].lower(): r for r in STATE.config.get("tracked_repos", []) if r.get("repo")}
+    merged: dict[str, dict[str, Any]] = {}
+
+    def _upsert(repo_slug: str, patch: dict[str, Any]) -> None:
+        if not repo_slug or "/" not in repo_slug:
+            return
+        k = repo_slug.strip().lower()
+        cur = merged.get(k, {"repo": repo_slug.strip(), "stars": 0, "forks": 0, "commits7d": 0, "pushed_at": "", "source": "", "tag": "", "description": ""})
+        for pk, pv in patch.items():
+            if pv not in (None, "", 0) or pk not in cur:
+                cur[pk] = pv
+        cur["already_tracked"] = k in tracked_map
+        meta = _infer_repo_meta(
+            cur["repo"],
+            f"{cur.get('tag', '')} {cur.get('description', '')}",
+            str(cur.get("license") or ""),
+            cur.get("gpu") if isinstance(cur.get("gpu"), list) else None,
+            str(cur.get("tier") or ""),
+        )
+        for mk in ("vendor", "category", "license", "combinable", "firewall"):
+            if not cur.get(mk):
+                cur[mk] = meta[mk]
+        merged[k] = cur
+
+    # 1. Seed with curated catalog (works completely offline)
+    for entry in STATE.config.get("tracked_repos", []):
+        _upsert(entry["repo"], {
+            "repo": entry["repo"],
+            "tag": entry.get("tag", ""),
+            "category": entry.get("category", ""),
+            "vendor": entry.get("vendor", ""),
+            "license": entry.get("license", "GPL-3.0-or-later"),
+            "combinable": entry.get("combinable", True),
+            "firewall": "PASS" if entry.get("combinable", True) else "ISOLATED",
+            "source": "Curated Catalog",
+            "description": entry.get("tag", ""),
+        })
+
+    pw_updated = ""
+    # 2. Enrich from live PortWatch tracker (efforts + Scout candidates)
+    if include_portwatch:
         try:
-            req = urllib.request.Request(tracker_url, headers=headers)
+            pw = fetch_portwatch_tracker(timeout=6)
+            pw_updated = pw.get("updated", "")
+            for eff in pw.get("efforts", []):
+                if eff.get("repo"):
+                    _upsert(eff["repo"], {
+                        "repo": eff["repo"],
+                        "tag": eff.get("approach") or eff.get("name"),
+                        "description": eff.get("summary") or "",
+                        "stars": eff.get("stars", 0),
+                        "forks": eff.get("forks", 0),
+                        "commits7d": eff.get("commits7d", 0),
+                        "pushed_at": eff.get("pushed_at", ""),
+                        "gpu": eff.get("gpu", []),
+                        "tier": eff.get("tier", "tracked"),
+                        "source": "PortWatch Effort",
+                    })
+            for cand in pw.get("candidates", []):
+                _upsert(cand["repo"], {
+                    "repo": cand["repo"],
+                    "tag": cand.get("name") or "Scout Candidate",
+                    "description": cand.get("description") or "",
+                    "stars": cand.get("stars", 0),
+                    "pushed_at": cand.get("pushed_at", ""),
+                    "source": "PortWatch Scout",
+                })
+        except Exception:
+            pass
+
+    # 3. GitHub search queries + Fork tree crawl
+    clean_q = query.strip()
+    gh_queries = [f"{clean_q} in:name,description,readme" if clean_q else "victory-nvidia OR megafork OR MiniVI OR kelvaroq"]
+    if not clean_q:
+        gh_queries.append("Victory-United OR VIctory-Belobug OR d3d12_xs OR rdna2 shader")
+
+    rate_limited = False
+    for q_str in gh_queries:
+        if rate_limited:
+            break
+        try:
+            url = f"https://api.github.com/search/repositories?q={quote(q_str)}&sort=updated&per_page=15"
+            req = urllib.request.Request(url, headers=headers)
             with urllib.request.urlopen(req, timeout=6) as resp:
-                pw = json.loads(resp.read().decode("utf-8"))
-            top = []
-            for eff in pw.get("efforts", [])[:8]:
-                top.append({"name": eff.get("name"), "repo": eff.get("repo", ""), "score": _num(eff.get("score")), "fps": int(_num(eff.get("fps")))})
-            tracker_summary = {"summary": f"{len(pw.get('efforts', []))} tracked efforts", "top": top}
-        except Exception as exc:
-            tracker_summary = {"error": str(exc)[:80]}
+                sdata = json.loads(resp.read().decode("utf-8"))
+            for it in sdata.get("items", []):
+                spdx = (it.get("license") or {}).get("spdx_id") or "GPL-3.0-or-later"
+                _upsert(it.get("full_name", ""), {
+                    "repo": it.get("full_name", ""),
+                    "tag": (it.get("description") or it.get("name") or "GitHub Repo")[:64],
+                    "description": _sanitize_tracker_text(str(it.get("description") or ""))[:180],
+                    "stars": int(it.get("stargazers_count") or 0),
+                    "forks": int(it.get("forks_count") or 0),
+                    "pushed_at": str(it.get("pushed_at") or "")[:19].replace("T", " "),
+                    "license": spdx,
+                    "source": "GitHub Search",
+                })
+        except urllib.error.HTTPError as he:
+            if he.code in (403, 429):
+                rate_limited = True
+        except Exception:
+            pass
+
+    if include_forks and not rate_limited:
+        for base_fork in ("Marvisak/VIctory", "stellarr-studio/kelvaroq"):
+            try:
+                furl = f"https://api.github.com/repos/{base_fork}/forks?sort=stargazers&per_page=12"
+                req = urllib.request.Request(furl, headers=headers)
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    flist = json.loads(resp.read().decode("utf-8"))
+                for it in flist:
+                    spdx = (it.get("license") or {}).get("spdx_id") or "GPL-3.0-or-later"
+                    _upsert(it.get("full_name", ""), {
+                        "repo": it.get("full_name", ""),
+                        "tag": f"Fork of {base_fork.split('/')[1]}",
+                        "description": _sanitize_tracker_text(str(it.get("description") or ""))[:180],
+                        "stars": int(it.get("stargazers_count") or 0),
+                        "forks": int(it.get("forks_count") or 0),
+                        "pushed_at": str(it.get("pushed_at") or "")[:19].replace("T", " "),
+                        "license": spdx,
+                        "source": f"Fork Tree ({base_fork.split('/')[0]})",
+                    })
+            except Exception:
+                pass
+
+    results = [score_discovered_repo(item, clean_q) for item in merged.values()]
+    if vendor_filter and vendor_filter != "all":
+        results = [r for r in results if r.get("vendor") == vendor_filter]
+    if category_filter and category_filter != "all":
+        results = [r for r in results if r.get("category") == category_filter]
+    if clean_q:
+        toks = [t for t in clean_q.lower().split() if len(t) >= 2]
+        filtered = [r for r in results if any(t in f"{r.get('repo','')} {r.get('tag','')} {r.get('description','')} {r.get('source','')}".lower() for t in toks)]
+        if filtered:
+            results = filtered
+
+    results.sort(key=lambda r: (r.get("score", 0), r.get("stars", 0)), reverse=True)
+    return {
+        "ok": True,
+        "query": clean_q,
+        "count": len(results),
+        "rate_limited": rate_limited,
+        "portwatch_updated": pw_updated,
+        "results": results[:50],
+    }
+
+
+class UpdateSensor:
+    def __init__(self) -> None:
+        self.lock = threading.RLock()
+        self.updates: list[dict[str, Any]] = []
+        self.baseline: dict[str, Any] = {"tracker_updated": "", "repos": {}}
+        self.tracker_updated: str = ""
+        self.last_checked: str = ""
+        self.portwatch_changes: list[dict[str, str]] = []
+        self.portwatch_candidates: list[dict[str, Any]] = []
+        self._load()
+
+    def _load(self) -> None:
+        if UPDATE_STATE_PATH.is_file():
+            try:
+                data = json.loads(UPDATE_STATE_PATH.read_text(encoding="utf-8-sig"))
+                if isinstance(data, dict):
+                    self.updates = list(data.get("updates") or [])
+                    self.baseline = data.get("baseline") or {"tracker_updated": "", "repos": {}}
+                    self.tracker_updated = str(data.get("tracker_updated") or "")
+                    self.last_checked = str(data.get("last_checked") or "")
+                    self.portwatch_changes = list(data.get("portwatch_changes") or [])
+                    self.portwatch_candidates = list(data.get("portwatch_candidates") or [])
+            except Exception:
+                pass
+
+    def _save(self) -> None:
+        with self.lock:
+            tmp = UPDATE_STATE_PATH.with_suffix(".json.tmp")
+            tmp.write_text(
+                json.dumps({
+                    "updates": self.updates[:60],
+                    "baseline": self.baseline,
+                    "tracker_updated": self.tracker_updated,
+                    "last_checked": self.last_checked,
+                    "portwatch_changes": self.portwatch_changes[:20],
+                    "portwatch_candidates": self.portwatch_candidates[:20],
+                }, indent=2),
+                encoding="utf-8",
+            )
+            tmp.replace(UPDATE_STATE_PATH)
+
+    def start(self) -> None:
+        if os.environ.get("VICEDECK_NO_AUTO_UPDATE_POLL") == "1":
+            return
+
+        def _loop() -> None:
+            time.sleep(8)
+            while True:
+                try:
+                    self.check_now(quiet=True)
+                except Exception:
+                    pass
+                interval_min = max(5, int(STATE.config.get("update_check_interval_min", 15)))
+                time.sleep(interval_min * 60)
+
+        threading.Thread(target=_loop, daemon=True).start()
+
+    def _upsert_update(self, entry: dict[str, Any]) -> bool:
+        with self.lock:
+            existing = next((u for u in self.updates if u.get("repo") == entry.get("repo") and u.get("sha") == entry.get("sha")), None)
+            if existing:
+                return False
+            self.updates.insert(0, entry)
+            self.updates = self.updates[:60]
+            return True
+
+    def check_now(self, quiet: bool = False) -> dict[str, Any]:
+        headers = _github_headers()
+        now_str = time.strftime("%Y-%m-%d %H:%M:%S")
+        new_found = 0
+        pw_ok = False
+        efforts_by_repo: dict[str, dict[str, Any]] = {}
+
+        # 1. Sense PortWatch tracker changes + latest pushedAt timestamps
+        try:
+            pw = fetch_portwatch_tracker(timeout=7)
+            pw_ok = True
+            self.tracker_updated = pw.get("updated", "")
+            self.portwatch_changes = pw.get("changes", [])
+            self.portwatch_candidates = pw.get("candidates", [])[:15]
+            efforts_by_repo = pw.get("efforts_by_repo", {})
+            prev_pw = self.baseline.get("tracker_updated", "")
+            if prev_pw and self.tracker_updated and prev_pw != self.tracker_updated and self.portwatch_changes:
+                top_ch = self.portwatch_changes[0]
+                if self._upsert_update({
+                    "id": uuid.uuid4().hex[:8],
+                    "repo": "portwatch-tracker",
+                    "source": "PortWatch Snapshot",
+                    "vendor": "cross",
+                    "category": "tracker",
+                    "sha": self.tracker_updated[:10],
+                    "subject": top_ch.get("text") or "PortWatch tracker updated",
+                    "pushed_at": self.tracker_updated[:19].replace("T", " "),
+                    "commits7d": 0,
+                    "firewall_ok": True,
+                    "status": "new",
+                }):
+                    new_found += 1
+            self.baseline["tracker_updated"] = self.tracker_updated
+        except Exception:
+            pass
+
+        # 2. Check tracked repos against PortWatch efforts, GitHub commits API, & local clones
+        repo_base = self.baseline.setdefault("repos", {})
+        rate_limited = False
+        gh_checked = 0
+        tracked_list = STATE.config.get("tracked_repos", [])
+        local_rt_by_upstream = {str(r.get("upstream", "")).lower(): r for r in STATE.config.get("runtimes", []) if r.get("upstream")}
+
+        for tr in tracked_list:
+            slug = str(tr.get("repo") or "").strip()
+            if "/" not in slug:
+                continue
+            k = slug.lower()
+            prev = repo_base.get(k, {})
+            pw_eff = efforts_by_repo.get(k)
+            latest_sha = prev.get("sha", "")
+            latest_msg = prev.get("subject", "")
+            latest_pushed = (pw_eff or {}).get("pushed_at") or prev.get("pushed_at", "")
+            commits7d = int((pw_eff or {}).get("commits7d") or 0)
+
+            # Check local git HEAD if cloned
+            rt_match = local_rt_by_upstream.get(k)
+            local_head = ""
+            if rt_match:
+                rdir = _resolve_path(rt_match["repo_path"])
+                if (rdir / ".git").exists():
+                    rc_h, out_h = _run_git(rdir, ["rev-parse", "--short=10", "HEAD"], timeout=3)
+                    if rc_h == 0:
+                        local_head = out_h.strip()
+
+            # Check live GitHub commits API (capped per cycle so unauthenticated IP stays safe)
+            if not rate_limited and gh_checked < 10:
+                try:
+                    req = urllib.request.Request(f"https://api.github.com/repos/{slug}/commits?per_page=1", headers=headers)
+                    with urllib.request.urlopen(req, timeout=4) as resp:
+                        clist = json.loads(resp.read().decode("utf-8"))
+                    gh_checked += 1
+                    if isinstance(clist, list) and clist:
+                        c0 = clist[0]
+                        latest_sha = str(c0.get("sha") or "")[:10]
+                        cmeta = c0.get("commit") or {}
+                        latest_msg = _sanitize_tracker_text((cmeta.get("message") or "").splitlines()[0][:110])
+                        latest_pushed = str((cmeta.get("committer") or {}).get("date") or latest_pushed)[:19].replace("T", " ")
+                except urllib.error.HTTPError as he:
+                    if he.code in (403, 429):
+                        rate_limited = True
+                except Exception:
+                    pass
+
+            changed_by_sha = bool(latest_sha and prev.get("sha") and latest_sha != prev.get("sha"))
+            changed_by_local = bool(latest_sha and local_head and not latest_sha.startswith(local_head[:7]))
+            changed_by_pw = bool(pw_eff and prev.get("pushed_at") and latest_pushed and latest_pushed > prev.get("pushed_at"))
+            first_pw_hot = bool(pw_eff and not prev and commits7d > 0)
+
+            if changed_by_sha or changed_by_local or changed_by_pw or first_pw_hot:
+                fw_ok = bool(tr.get("combinable", True)) and "gpl-2.0" not in str(tr.get("license", "")).lower()
+                tag_sha = latest_sha or (latest_pushed[:10] if latest_pushed else "HEAD")
+                subj = latest_msg or (pw_eff or {}).get("summary") or f"Upstream activity ({commits7d} commits/7d)"
+                if self._upsert_update({
+                    "id": uuid.uuid4().hex[:8],
+                    "repo": slug,
+                    "source": "Local Ahead" if changed_by_local else ("PortWatch Effort" if (changed_by_pw or first_pw_hot) else "GitHub Commit"),
+                    "vendor": tr.get("vendor", "cross"),
+                    "category": tr.get("category", "fork"),
+                    "sha": tag_sha,
+                    "subject": subj[:120],
+                    "pushed_at": latest_pushed,
+                    "commits7d": commits7d,
+                    "runtime_id": rt_match["id"] if rt_match else "",
+                    "firewall_ok": fw_ok,
+                    "status": "new",
+                }):
+                    new_found += 1
+
+            repo_base[k] = {"sha": latest_sha, "subject": latest_msg, "pushed_at": latest_pushed}
+
+        self.last_checked = now_str
+        self._save()
+        if new_found > 0 or not quiet:
+            STATE.append_log(f"[updates] Checked PortWatch + {len(tracked_list)} repos -> {new_found} new update(s).")
+            STATE.broadcast("updates_found", self.status_payload())
+        return self.status_payload()
+
+    def status_payload(self) -> dict[str, Any]:
+        with self.lock:
+            return {
+                "ok": True,
+                "last_checked": self.last_checked,
+                "tracker_updated": self.tracker_updated,
+                "new_count": len([u for u in self.updates if u.get("status") == "new"]),
+                "updates": self.updates,
+                "portwatch_changes": self.portwatch_changes,
+                "portwatch_candidates": self.portwatch_candidates,
+                "interval_min": int(STATE.config.get("update_check_interval_min", 15)),
+            }
+
+    def integrate(self, update_id: str, repo: str, sha: str, target_runtime_id: str, strategy: str = "queue_approval") -> dict[str, Any]:
+        tgt_rt = target_runtime_id or STATE.config.get("active_runtime", "nvidia_combined_diag")
+        upd = next((u for u in self.updates if (update_id and u.get("id") == update_id) or (repo and u.get("repo") == repo)), None)
+        slug = (upd or {}).get("repo") or repo
+        c_sha = (upd or {}).get("sha") or sha or "HEAD"
+        subj = (upd or {}).get("subject") or f"Integrate upstream update from {slug}"
+
+        if not slug or "/" not in slug:
+            return {"ok": False, "error": "Select a GitHub owner/repo update to integrate."}
+
+        res_msg = ""
+        if strategy == "pull_runtime":
+            rt_match = next((r for r in STATE.config.get("runtimes", []) if str(r.get("upstream", "")).lower() == slug.lower()), None)
+            r_out = install_runtime_repo(rt_match["id"]) if rt_match else None
+            if r_out:
+                res_msg = f"Started {r_out.get('kind', 'sync')} on {rt_match['name']}."
+            else:
+                safe = re.sub(r"[^a-z0-9_-]+", "-", slug.lower()).strip("-")
+                dest = _resolve_path(STATE.config.get("workspace_dir", "./workspace")) / "runtimes" / safe
+                if (dest / ".git").exists():
+                    r_out = start_background_job(f"pull:{safe}", ["git", "-C", str(dest), "pull", "--ff-only"], dest)
+                else:
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    r_out = start_background_job(f"clone:{safe}", ["git", "clone", "--depth=50", f"https://github.com/{slug}.git", str(dest)], dest.parent)
+                res_msg = f"Cloning/pulling {slug} into ./workspace/runtimes/{safe}."
+        elif strategy == "cherry_pick":
+            comb = combine_commit_into_runtime(tgt_rt, slug, c_sha, True)
+            if not comb.get("ok"):
+                return comb
+            res_msg = comb.get("message", "Cherry-picked upstream commit cleanly.")
+        elif strategy == "merge_megafork":
+            agg = aggregate_repos(tgt_rt, [slug], mode="combine_branch")
+            if not agg.get("ok"):
+                return agg
+            r0 = (agg.get("results") or [{}])[0]
+            if r0.get("status") in ("blocked", "error", "conflict"):
+                return {"ok": False, "error": r0.get("detail", "MegaFork merge failed.")}
+            res_msg = r0.get("detail", f"Merged {slug} into MegaFork branch.")
+        else:
+            fw_ok, fw_reason = check_license_firewall(tgt_rt, slug)
+            if not fw_ok:
+                return {"ok": False, "error": fw_reason}
+            items = load_approvals()
+            item = {
+                "id": uuid.uuid4().hex[:8],
+                "runtime_id": tgt_rt,
+                "source_repo": slug,
+                "sha": c_sha[:12],
+                "full_sha": c_sha,
+                "subject": subj[:120],
+                "note": "Queued from Update Sensor",
+                "author": CHAT_HUB.store.get("handle", "Pilot"),
+                "firewall_ok": fw_ok,
+                "firewall_reason": fw_reason,
+                "status": "pending",
+                "reviewer": "",
+                "created_at": time.strftime("%Y-%m-%d %H:%M"),
+            }
+            items.insert(0, item)
+            save_approvals(items[:60])
+            CHAT_HUB.send_text("fork-approvals", f"[Update #{item['id']}] {slug}@{item['sha']} -> {tgt_rt} | {subj}")
+            res_msg = f"Queued approval #{item['id']} ({fw_reason})."
+
+        if upd:
+            upd["status"] = "integrated"
+            upd["resolution"] = res_msg
+            self._save()
+        STATE.append_log(f"[updates] Integrated {slug} ({strategy}): {res_msg}")
+        return {"ok": True, "message": res_msg, "status": self.status_payload(), "approvals": load_approvals()}
+
+    def dismiss(self, update_id: str) -> dict[str, Any]:
+        with self.lock:
+            for u in self.updates:
+                if u.get("id") == update_id:
+                    u["status"] = "dismissed"
+            self._save()
+        return self.status_payload()
+
+
+UPDATE_SENSOR = UpdateSensor()
+
+
+def build_megafork(name: str, base_repo: str, source_repos: list[str], vendor: str = "cross", auto_build: bool = False, dry_run: bool = False) -> dict[str, Any]:
+    clean_name = name.strip() or "My Custom MegaFork"
+    slug = re.sub(r"[^a-z0-9_-]+", "-", clean_name.lower()).strip("-") or f"megafork-{int(time.time())}"
+    base = base_repo.strip() or "Marvisak/VIctory"
+    if "/" not in base and not Path(base).exists():
+        return {"ok": False, "error": "Base repository must be owner/repo format."}
+
+    base_fw_ok, base_fw_reason = check_license_firewall("nvidia_combined_diag", base)
+    if not base_fw_ok:
+        return {"ok": False, "error": f"Base repo {base} blocked by GPL-2.0 Firewall: {base_fw_reason}"}
+
+    audit_report: list[dict[str, str]] = []
+    allowed_sources: list[str] = []
+    for s in source_repos:
+        s_clean = str(s).strip()
+        if not s_clean or s_clean.lower() == base.lower():
+            continue
+        fw_ok, fw_reason = check_license_firewall("nvidia_combined_diag", s_clean)
+        if not fw_ok:
+            audit_report.append({"repo": s_clean, "status": "blocked", "detail": fw_reason})
+        else:
+            allowed_sources.append(s_clean)
+            if dry_run:
+                audit_report.append({"repo": s_clean, "status": "ready", "detail": fw_reason})
+
+    ws_root = _resolve_path(STATE.config.get("workspace_dir", "./workspace"))
+    repo_dir = ws_root / "runtimes" / slug
+    branch_name = f"megafork/{slug}"
+    try:
+        rel_repo_path = "./" + repo_dir.relative_to(ROOT).as_posix()
+    except ValueError:
+        rel_repo_path = str(repo_dir)
+    try:
+        rel_cache_path = "./" + (ws_root / "cache" / slug).relative_to(ROOT).as_posix()
+    except ValueError:
+        rel_cache_path = str(ws_root / "cache" / slug)
+
+    if dry_run:
+        return {
+            "ok": True,
+            "dry_run": True,
+            "runtime_id": f"megafork_{slug.replace('-', '_')}",
+            "name": clean_name,
+            "base_repo": base,
+            "branch": branch_name,
+            "repo_path": rel_repo_path,
+            "report": audit_report,
+            "message": f"Dry-run MegaFork plan: base {base} + {len(allowed_sources)} firewall-approved fork(s).",
+        }
+
+    # Real local git clone & merge pipeline
+    try:
+        repo_dir.parent.mkdir(parents=True, exist_ok=True)
+        base_url = f"https://github.com/{base}.git" if not base.startswith(("http://", "https://", "file://")) and not Path(base).exists() else base
+        if not (repo_dir / ".git").exists():
+            rc_c, out_c = _run_git(repo_dir.parent, ["clone", "--depth=50", base_url, str(repo_dir)], timeout=90)
+            if rc_c != 0:
+                return {"ok": False, "error": f"Failed to clone base repo {base}: {out_c[:220]}"}
+        else:
+            _run_git(repo_dir, ["fetch", "origin", "--depth=30"], timeout=30)
+
+        rc_b, out_b = _run_git(repo_dir, ["checkout", "-B", branch_name], timeout=10)
+        if rc_b != 0:
+            return {"ok": False, "error": f"Failed to create branch {branch_name}: {out_b}"}
+
+        for s_slug in allowed_sources:
+            r_name = re.sub(r"[^A-Za-z0-9_-]+", "-", s_slug.lower())
+            s_url = f"https://github.com/{s_slug}.git" if not s_slug.startswith(("http://", "https://", "file://")) and not Path(s_slug).exists() else s_slug
+            rems = _run_git(repo_dir, ["remote"])[1].splitlines()
+            if r_name not in rems:
+                _run_git(repo_dir, ["remote", "add", r_name, s_url])
+            rc_f, out_f = _run_git(repo_dir, ["fetch", r_name, "HEAD", "--depth=30", "--no-tags"], timeout=45)
+            if rc_f != 0:
+                audit_report.append({"repo": s_slug, "status": "fetch_error", "detail": out_f[:140]})
+                continue
+            rc_m, out_m = _run_git(repo_dir, ["merge", "--no-ff", "--allow-unrelated-histories", "-m", f"MegaFork merge {s_slug} via ViceDeck", "FETCH_HEAD"], timeout=25)
+            if rc_m != 0:
+                _run_git(repo_dir, ["merge", "--abort"])
+                audit_report.append({"repo": s_slug, "status": "conflict", "detail": "Merge conflict rolled back cleanly."})
+            else:
+                audit_report.append({"repo": s_slug, "status": "merged", "detail": out_m.splitlines()[0] if out_m else "Merged cleanly."})
+
+        manifest = {
+            "name": clean_name,
+            "base_repo": base,
+            "vendor": vendor,
+            "branch": branch_name,
+            "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "report": audit_report,
+        }
+        (repo_dir / "VICEDECK_MEGAFORK.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+
+        rt_id = f"megafork_{slug.replace('-', '_')}"
+        new_rt = {
+            "id": rt_id,
+            "name": clean_name,
+            "vendor": vendor or "cross",
+            "repo_path": rel_repo_path,
+            "branch": branch_name,
+            "upstream": base,
+            "license": "GPL-3.0-or-later",
+            "standalone_only": False,
+            "exe_path": f"{rel_repo_path}/target/release/victory.exe",
+            "cache_dir": rel_cache_path,
+            "build_profile": "release",
+            "build_args": ["--locked", "--release"],
+            "notes": f"Custom MegaFork built from {base} + {len(allowed_sources)} fork(s).",
+        }
+        with STATE.lock:
+            rts = [r for r in STATE.config.get("runtimes", []) if r.get("id") != rt_id]
+            rts.insert(0, new_rt)
+            STATE.config["runtimes"] = rts
+            STATE.config["active_runtime"] = rt_id
+            STATE.save_config()
+
+        if auto_build and (repo_dir / "Cargo.toml").is_file():
+            start_background_job(f"build:{rt_id}", ["cargo", "build", *new_rt["build_args"]], repo_dir)
+
+        msg = f"Created & activated MegaFork '{clean_name}' on branch {branch_name}."
+        STATE.append_log(f"[megafork] {msg}")
+        return {"ok": True, "dry_run": False, "runtime_id": rt_id, "branch": branch_name, "repo_path": str(repo_dir), "report": audit_report, "message": msg, "state": STATE.snapshot()}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+def scan_workshop_repos() -> dict[str, Any]:
+    headers = _github_headers()
+    tracker_summary: dict[str, Any] = {}
+    efforts_by_repo: dict[str, dict[str, Any]] = {}
+    try:
+        pw = fetch_portwatch_tracker(timeout=7)
+        efforts_by_repo = pw.get("efforts_by_repo", {})
+        top = [{
+            "name": eff.get("name"),
+            "repo": eff.get("repo", ""),
+            "stars": eff.get("stars", 0),
+            "commits7d": eff.get("commits7d", 0),
+            "pushed_at": eff.get("pushed_at", ""),
+        } for eff in pw.get("efforts", [])[:10]]
+        tracker_summary = {"summary": f"{len(pw.get('efforts', []))} PortWatch efforts (updated {pw.get('updated', '')[:10]})", "top": top, "updated": pw.get("updated", "")}
+    except Exception as exc:
+        tracker_summary = {"error": str(exc)[:80]}
 
     prev_map = {r["repo"]: r for r in STATE.workshop_cache}
     results: list[dict[str, Any]] = []
@@ -1079,14 +1894,17 @@ def scan_workshop_repos() -> dict[str, Any]:
     for entry in STATE.config.get("tracked_repos", []):
         repo = entry["repo"]
         prev = prev_map.get(repo, {})
+        pw_eff = efforts_by_repo.get(repo.lower(), {})
         row = {
             "repo": repo,
             "tag": entry.get("tag", ""),
+            "category": entry.get("category") or _infer_repo_meta(repo, entry.get("tag", ""), entry.get("license", ""))["category"],
             "vendor": entry.get("vendor", "cross"),
             "license": entry.get("license", "GPL-3.0-or-later"),
             "combinable": bool(entry.get("combinable", True)),
-            "stars": prev.get("stars", 0),
-            "pushed_at": prev.get("pushed_at", ""),
+            "stars": pw_eff.get("stars") or prev.get("stars", 0),
+            "pushed_at": pw_eff.get("pushed_at") or prev.get("pushed_at", ""),
+            "commits7d": pw_eff.get("commits7d") or prev.get("commits7d", 0),
             "latest_commit": prev.get("latest_commit", "Ready to fetch commits"),
             "latest_sha": prev.get("latest_sha", ""),
             "status": "ok",
@@ -1211,6 +2029,32 @@ def get_rsi_runs(limit: int = 12) -> list[dict[str, Any]]:
 
 def get_feed_24h() -> dict[str, Any]:
     items: list[dict[str, Any]] = []
+    if "UPDATE_SENSOR" in globals():
+        upd_list = [u for u in UPDATE_SENSOR.updates if u.get("status") == "new"]
+        if upd_list:
+            u0 = upd_list[0]
+            items.append({
+                "id": f"upd_{u0.get('id')}",
+                "category": "UPDATE SENSOR",
+                "source": u0.get("source") or "PortWatch",
+                "age": "New",
+                "title": f"{len(upd_list)} Upstream Update(s): {u0.get('repo')}",
+                "body": u0.get("subject") or "New commit or effort snapshot ready to review and integrate.",
+                "action_tab": "repositories",
+                "cta": "Inspect Updates",
+            })
+        elif UPDATE_SENSOR.portwatch_changes:
+            c0 = UPDATE_SENSOR.portwatch_changes[0]
+            items.append({
+                "id": "pw_latest",
+                "category": "PORTWATCH PULSE",
+                "source": "portwatch-vi.xyz",
+                "age": c0.get("date") or "Today",
+                "title": "PortWatch Live Effort & Scout Snapshot",
+                "body": c0.get("text") or "PortWatch tracker synchronized with ViceDeck.",
+                "action_tab": "repositories",
+                "cta": "Open Sensor",
+            })
     runs = get_rsi_runs(2)
     if runs:
         r0 = runs[0]
@@ -1359,6 +2203,10 @@ AGENT_TOOLS = [
     {"tool": "toggle_mod", "description": "Enable or disable a ViceDeck module by ID.", "args_schema": {"id": "string", "enabled": "boolean"}},
     {"tool": "set_env", "description": "Set a runtime environment switch (VD_*).", "args_schema": {"key": "string", "value": "string"}},
     {"tool": "scan_repos", "description": "Scan tracked shared GitHub forks and optional remote tracker.", "args_schema": {}},
+    {"tool": "discover_repos", "description": "Run the ViceDeck ranking algorithm across curated repos, PortWatch tracker, GitHub Search, and fork trees.", "args_schema": {"query": "string", "vendor": "all|nvidia|amd|cross|standalone", "category": "all|main|megafork|fork|standalone"}},
+    {"tool": "check_updates", "description": "Poll PortWatch and tracked GitHub repositories for newly pushed commits or efforts.", "args_schema": {}},
+    {"tool": "integrate_update", "description": "Integrate a sensed repository update via queue_approval, cherry_pick, pull_runtime, or merge_megafork.", "args_schema": {"repo": "string", "sha": "string", "target_runtime_id": "string", "strategy": "string"}},
+    {"tool": "build_megafork", "description": "Clone a base mainline repo and merge multiple GPL-3.0 forks into a personal MegaFork branch.", "args_schema": {"name": "string", "base_repo": "string", "source_repos": ["owner/repo"], "dry_run": "boolean"}},
     {"tool": "install_runtime", "description": "Clone or pull an upstream runtime fork into ./workspace/runtimes.", "args_schema": {"runtime_id": "string"}},
     {"tool": "aggregate_forks", "description": "Audit and queue/combine multiple GPL-3.0 forks onto a runtime target.", "args_schema": {"target_runtime_id": "string", "repos": ["owner/repo"], "mode": "approval_queue|combine_branch"}},
     {"tool": "submit_approval", "description": "Submit a fork commit to the GPL-2.0 Firewall & Commit Approvals Queue.", "args_schema": {"runtime_id": "string", "source_repo": "string", "sha": "string", "subject": "string"}},
@@ -1628,6 +2476,31 @@ def generate_agent_plan(goal: str, use_llm: bool = False) -> dict[str, Any]:
                 "rationale": "Clamps top mips safely and keeps frame pacing responsive.",
             })
 
+    if any(w in g_low for w in ("discover", "search", "find", "rank", "top")):
+        steps.append({
+            "tool": "discover_repos",
+            "title": f"Discover & rank top {'AMD' if is_amd else 'NVIDIA/Cross'} forks & MegaForks",
+            "args": {"query": "", "vendor": "amd" if is_amd else "all", "category": "all"},
+            "rationale": "Scores curated mainlines, MegaForks, PortWatch efforts, and active GitHub forks.",
+        })
+
+    if any(w in g_low for w in ("update", "portwatch", "sense", "poll", "latest")):
+        steps.append({
+            "tool": "check_updates",
+            "title": "Poll PortWatch & tracked repos for new updates",
+            "args": {},
+            "rationale": "Checks upstream commit SHAs and PortWatch snapshot changes for safe integration.",
+        })
+
+    if "megafork" in g_low or "custom fork" in g_low:
+        comb = [r["repo"] for r in cfg.get("tracked_repos", []) if r.get("combinable") and r.get("category") != "main"][:3]
+        steps.append({
+            "tool": "build_megafork",
+            "title": "Preview custom MegaFork stack build (dry-run firewall audit)",
+            "args": {"name": "ViceDeck Community MegaFork", "base_repo": "Marvisak/VIctory", "source_repos": comb, "dry_run": True},
+            "rationale": "Validates GPL-3.0 compatibility before cloning & merging forks into ./workspace/runtimes.",
+        })
+
     if any(w in g_low for w in ("repo", "fork", "aggregate", "scan", "sync")):
         steps.append({
             "tool": "scan_repos",
@@ -1712,6 +2585,18 @@ def execute_agent_plan(steps: list[dict[str, Any]]) -> dict[str, Any]:
             elif tool == "scan_repos":
                 r = scan_workshop_repos()
                 results.append({"tool": tool, "ok": True, "detail": f"Scanned {len(r.get('repos', []))} shared repos."})
+            elif tool == "discover_repos":
+                r = discover_repos(str(args.get("query", "")), str(args.get("vendor", "all")), str(args.get("category", "all")))
+                results.append({"tool": tool, "ok": True, "detail": f"Ranked {r.get('count', 0)} repos (PortWatch + GitHub)."})
+            elif tool == "check_updates":
+                r = UPDATE_SENSOR.check_now(quiet=False)
+                results.append({"tool": tool, "ok": True, "detail": f"Found {r.get('new_count', 0)} active update(s)."})
+            elif tool == "integrate_update":
+                r = UPDATE_SENSOR.integrate(str(args.get("id", "")), str(args.get("repo", "")), str(args.get("sha", "HEAD")), str(args.get("target_runtime_id", STATE.config.get("active_runtime"))), str(args.get("strategy", "queue_approval")))
+                results.append({"tool": tool, "ok": bool(r.get("ok")), "detail": r.get("message") or r.get("error", "")})
+            elif tool == "build_megafork":
+                r = build_megafork(str(args.get("name", "ViceDeck MegaFork")), str(args.get("base_repo", "Marvisak/VIctory")), list(args.get("source_repos") or []), str(args.get("vendor", "cross")), bool(args.get("auto_build", False)), bool(args.get("dry_run", True)))
+                results.append({"tool": tool, "ok": bool(r.get("ok")), "detail": r.get("message") or r.get("error", "")})
             elif tool == "install_runtime":
                 r = install_runtime_repo(str(args.get("runtime_id", STATE.config.get("active_runtime"))))
                 results.append({"tool": tool, "ok": bool(r.get("ok")), "detail": r.get("kind") or r.get("error", "")})
@@ -1808,6 +2693,95 @@ def dev_git_push(repo_key: str, remote: str, branch: str) -> dict[str, Any]:
     if rc != 0:
         return {"ok": False, "error": out}
     return {"ok": True, "message": f"Pushed {cur_branch} to {rem}.", "details": dev_git_details(repo_key)}
+
+
+def dev_fork_self(target: str, github_user: str, fork_repo_name: str, branch: str, remote_name: str = "my-fork", create_via_api: bool = False, auto_push: bool = False) -> dict[str, Any]:
+    try:
+        repo_dir, label = _resolve_dev_repo(target)
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+    if not (repo_dir / ".git").exists():
+        return {"ok": False, "error": f"Repository is not initialized at {repo_dir} yet."}
+
+    gh_user = re.sub(r"[^A-Za-z0-9_-]+", "", (github_user or "").strip())
+    rem_name = (remote_name or "my-fork").strip()
+    if not SAFE_GIT_NAME_RE.match(rem_name):
+        return {"ok": False, "error": "Invalid remote name."}
+
+    rc_o, origin_url = _run_git(repo_dir, ["remote", "get-url", "origin"])
+    upstream_slug = ""
+    if rc_o == 0 and "github.com" in origin_url:
+        m = re.search(r"github\.com[:/]([^/\s]+/[^/\s.]+)", origin_url)
+        if m:
+            upstream_slug = m.group(1)
+    if not upstream_slug:
+        upstream_slug = "Marvisak/VIctory" if target == "runtime" else "vicedeck-community/vicedeck"
+
+    repo_leaf = re.sub(r"[^A-Za-z0-9._-]+", "-", (fork_repo_name or upstream_slug.split("/")[-1]).strip()).strip("-")
+    if not gh_user:
+        return {"ok": False, "error": "Enter your GitHub username to configure your personal fork remote."}
+
+    clean_branch = (branch or "custom/my-vicedeck").strip()
+    if not SAFE_GIT_NAME_RE.match(clean_branch):
+        return {"ok": False, "error": "Invalid branch name."}
+
+    browser_fork_url = f"https://github.com/{upstream_slug}/fork"
+    api_created = False
+    api_note = ""
+    if create_via_api:
+        tok = _load_local_ai_cfg().get("github_token", "")
+        if tok:
+            try:
+                req = urllib.request.Request(
+                    f"https://api.github.com/repos/{upstream_slug}/forks",
+                    data=json.dumps({"name": repo_leaf}).encode("utf-8"),
+                    headers=_github_headers(),
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=15) as resp:
+                    if resp.status in (200, 201, 202):
+                        api_created = True
+                        api_note = "Created GitHub fork via token."
+            except Exception as exc:
+                api_note = f"GitHub API fork skipped ({exc})."
+        else:
+            api_note = "No local GitHub token stored; configured git remote & branch + ready to open browser fork."
+
+    remotes = _run_git(repo_dir, ["remote"])[1].splitlines()
+    if origin_url and "upstream" not in remotes and origin_url.strip():
+        _run_git(repo_dir, ["remote", "add", "upstream", origin_url.strip()])
+
+    remote_url = f"https://github.com/{gh_user}/{repo_leaf}.git"
+    if rem_name in remotes:
+        _run_git(repo_dir, ["remote", "set-url", rem_name, remote_url])
+    else:
+        _run_git(repo_dir, ["remote", "add", rem_name, remote_url])
+
+    rc_b, out_b = _run_git(repo_dir, ["checkout", "-B", clean_branch])
+    if rc_b != 0:
+        return {"ok": False, "error": f"Failed to checkout branch '{clean_branch}': {out_b}"}
+
+    pushed = False
+    if auto_push:
+        rc_p, out_p = _run_git(repo_dir, ["push", "-u", rem_name, clean_branch], timeout=25)
+        if rc_p != 0:
+            return {"ok": False, "error": f"Configured remote '{rem_name}' -> {remote_url}, but push failed: {out_p}", "remote_url": remote_url, "browser_fork_url": browser_fork_url}
+        pushed = True
+
+    msg = f"Configured {label} remote '{rem_name}' -> {remote_url} on branch '{clean_branch}'."
+    if api_note:
+        msg = f"{msg} {api_note}"
+    return {
+        "ok": True,
+        "remote_name": rem_name,
+        "remote_url": remote_url,
+        "branch": clean_branch,
+        "browser_fork_url": browser_fork_url,
+        "api_fork_created": api_created,
+        "pushed": pushed,
+        "message": msg,
+        "details": dev_git_details(target),
+    }
 
 
 DEFAULT_CHAT_ROOMS = [
@@ -2227,9 +3201,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json(200, {"ok": True, "folders": list_workspace_folders(STATE.config)})
         if path == "/api/approvals":
             return self._send_json(200, {"ok": True, "approvals": load_approvals()})
+        if path == "/api/workshop/curated":
+            return self._send_json(200, get_curated_catalog())
+        if path == "/api/updates/status":
+            return self._send_json(200, UPDATE_SENSOR.status_payload())
         if path == "/api/ai/config":
             cfg = _load_local_ai_cfg()
-            return self._send_json(200, {"ok": True, "endpoint": cfg["endpoint"], "model": cfg["model"], "has_key": bool(cfg["api_key"])})
+            return self._send_json(200, {"ok": True, "endpoint": cfg["endpoint"], "model": cfg["model"], "has_key": bool(cfg["api_key"]), "has_github_token": bool(cfg.get("github_token"))})
         if path == "/api/agent/tools":
             return self._send_json(200, {"ok": True, "tools": AGENT_TOOLS})
         if path == "/api/config/export":
@@ -2371,6 +3349,38 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/workshop/scan":
             return self._send_json(200, scan_workshop_repos())
+        if path == "/api/workshop/discover":
+            res = discover_repos(
+                str(body.get("query", "")),
+                str(body.get("vendor", "all")),
+                str(body.get("category", "all")),
+                bool(body.get("include_forks", True)),
+                bool(body.get("include_portwatch", True)),
+            )
+            return self._send_json(200, res)
+        if path == "/api/updates/check":
+            return self._send_json(200, UPDATE_SENSOR.check_now(quiet=False))
+        if path == "/api/updates/integrate":
+            res = UPDATE_SENSOR.integrate(
+                str(body.get("id", "")),
+                str(body.get("repo", "")),
+                str(body.get("sha", "HEAD")),
+                str(body.get("target_runtime_id", STATE.config.get("active_runtime"))),
+                str(body.get("strategy", "queue_approval")),
+            )
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/updates/dismiss":
+            return self._send_json(200, UPDATE_SENSOR.dismiss(str(body.get("id", ""))))
+        if path == "/api/megafork/build":
+            res = build_megafork(
+                str(body.get("name", "My Custom MegaFork")),
+                str(body.get("base_repo", "Marvisak/VIctory")),
+                list(body.get("source_repos") or []),
+                str(body.get("vendor", "cross")),
+                bool(body.get("auto_build", False)),
+                bool(body.get("dry_run", False)),
+            )
+            return self._send_json(200 if res.get("ok") else 400, res)
         if path == "/api/workshop/install-repo":
             slug = str(body.get("repo", "")).strip()
             if "/" not in slug:
@@ -2390,8 +3400,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_json(400, {"ok": False, "error": "Repo must be in owner/name format."})
             lic = str(body.get("license", "GPL-3.0-or-later")).strip()
             vendor = str(body.get("vendor", "cross")).strip().lower()
+            cat = str(body.get("category") or _infer_repo_meta(repo, str(body.get("tag", "")), lic)["category"]).strip().lower()
             comb = bool(body.get("combinable", True)) and ("GPL-2.0" not in lic) and vendor != "standalone"
-            entry = {"repo": repo, "tag": str(body.get("tag", "Community Fork")).strip(), "vendor": vendor, "license": lic, "combinable": comb}
+            entry = {"repo": repo, "tag": str(body.get("tag", "Community Fork")).strip(), "category": cat, "vendor": vendor, "license": lic, "combinable": comb}
             with STATE.lock:
                 STATE.config["tracked_repos"] = [r for r in STATE.config.get("tracked_repos", []) if r["repo"] != repo] + [entry]
                 STATE.save_config()
@@ -2482,7 +3493,8 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/ai/config":
             api_key = body["api_key"] if "api_key" in body and str(body["api_key"]).strip() != "__KEEP__" else None
-            saved = _save_local_ai_cfg(str(body.get("endpoint", "")), str(body.get("model", "")), api_key)
+            gh_tok = body["github_token"] if "github_token" in body and str(body["github_token"]).strip() != "__KEEP__" else None
+            saved = _save_local_ai_cfg(str(body.get("endpoint", "")), str(body.get("model", "")), api_key, gh_tok)
             return self._send_json(200, {"ok": True, "ai_config": saved})
         if path == "/api/ai/analyze":
             return self._send_json(200, run_ai_analysis(str(body.get("mode", "logs")), str(body.get("prompt", ""))))
@@ -2518,6 +3530,17 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json(200, dev_git_commit(str(body.get("repo", "launcher")), str(body.get("message", ""))))
         if path == "/api/dev/git-push":
             return self._send_json(200, dev_git_push(str(body.get("repo", "launcher")), str(body.get("remote", "origin")), str(body.get("branch", ""))))
+        if path == "/api/dev/fork-self":
+            res = dev_fork_self(
+                str(body.get("target", "launcher")),
+                str(body.get("github_user", "")),
+                str(body.get("fork_repo_name", "")),
+                str(body.get("branch", "custom/my-vicedeck")),
+                str(body.get("remote_name", "my-fork")),
+                bool(body.get("create_via_api", False)),
+                bool(body.get("auto_push", False)),
+            )
+            return self._send_json(200 if res.get("ok") else 400, res)
 
         if path == "/api/settings":
             with STATE.lock:
@@ -2660,6 +3683,7 @@ def main() -> None:
         DEV_MODE = True
     STATE.port = args.port
     TRAY.start()
+    UPDATE_SENSOR.start()
     threading.Thread(target=STATE._ui_watch_loop, daemon=True).start()
     ThreadingHTTPServer.allow_reuse_address = True
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)

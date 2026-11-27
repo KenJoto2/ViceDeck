@@ -395,3 +395,27 @@ h1, h2, .brand-title, .nav-item, .raised-btn, .seg-btn, .footer-lbl, .card-head,
 .modal-foot { padding: 10px 14px; border-top: 1px solid var(--border-subtle); display: flex; justify-content: flex-end; gap: 8px; }
 .toast { position: fixed; right: 20px; bottom: 88px; padding: 10px 15px; border-radius: 6px; background: #2f3340; border: 1px solid rgba(255,255,255,0.22); border-left: 3px solid #e85d99; color: #fff; font-size: 12.5px; font-weight: 700; z-index: 95; box-shadow: 0 8px 24px rgba(0,0,0,0.48); font-family: var(--font-display); }
 .muted { color: var(--text-muted); }
+
+.updates-pill.hot {
+  border-color: rgba(232, 93, 153, 0.65);
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.25), rgba(232, 93, 153, 0.28));
+  color: #fff;
+}
+.repo-subpane { display: none; }
+.repo-subpane.active { display: block; }
+.cat-pill { font-size: 9.5px; padding: 2px 6px; border-radius: 4px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.35px; white-space: nowrap; }
+.cat-pill.main { background: rgba(100, 181, 246, 0.16); color: #90caf9; }
+.cat-pill.megafork { background: linear-gradient(135deg, rgba(139, 92, 246, 0.26), rgba(232, 93, 153, 0.28)); color: #f6b8d8; border: 1px solid rgba(232, 93, 153, 0.35); }
+.cat-pill.fork { background: rgba(255, 255, 255, 0.08); color: #cfd6e4; }
+.cat-pill.standalone { background: rgba(224, 82, 82, 0.16); color: #ff8e8e; }
+.cat-pill.tracker { background: rgba(245, 166, 66, 0.18); color: #ffd188; }
+.score-badge {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 34px; padding: 2px 6px;
+  border-radius: 4px; font-size: 11px; font-weight: 800; font-family: Consolas, monospace;
+  background: rgba(56, 217, 107, 0.16); color: #7af2a1; border: 1px solid rgba(56, 217, 107, 0.3);
+}
+.mf-source-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 9px; border-radius: 6px; background: var(--bg-input); border: 1px solid rgba(255,255,255,0.06); font-size: 12px;
+}
+.discover-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px 0; }

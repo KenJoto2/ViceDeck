@@ -17,6 +17,10 @@ let LOG_RENDER_TIMER = null;
 let REPO_VENDOR_FILTER = "all";
 let PAGES_MODE = false;
 let PAGES_TIMER = null;
+let DISCOVER_RESULTS = [];
+let UPDATES_STATE = null;
+let MEGAFORK_LAST = null;
+let LAST_FORK_BROWSER_URL = "https://github.com/Marvisak/VIctory/fork";
 
 const $ = (id) => document.getElementById(id);
 
@@ -46,7 +50,7 @@ function showToast(msg) {
 }
 
 // Built-in GitHub Pages / Static Preview Backend Simulator
-const PAGES_STORE_KEY = "vicedeck_pages_preview_v2";
+const PAGES_STORE_KEY = "vicedeck_pages_preview_v3";
 let PAGES_DB = null;
 
 function defaultStaticConfig() {
@@ -84,12 +88,25 @@ function defaultStaticConfig() {
       { id: "amd_rdna_wave64", name: "AMD RDNA Wave64 & Upscaler", version: "v1.5", author: "ViceDeck AMD Team", enabled: false, icon: "assets/mod-fps.png", description: "Wave64 compute dispatch tuning for Radeon GPUs.", env_overrides: { VD_AMD_WAVE64: "1" }, config_fields: [] },
     ],
     tracked_repos: [
-      { repo: "vicedeck-community/nvidia-vram-stack", tag: "NVIDIA 8GB Stack", vendor: "nvidia", license: "GPL-3.0-or-later", combinable: true },
-      { repo: "vicedeck-community/amd-rdna-wave64", tag: "AMD Wave64 Compute", vendor: "amd", license: "GPL-3.0-or-later", combinable: true },
-      { repo: "vicedeck-community/miami-runtime-core", tag: "Cross-Vendor Core", vendor: "cross", license: "GPL-3.0-or-later", combinable: true },
-      { repo: "vicedeck-community/dxil-async-pipelines", tag: "DXIL & Async Queues", vendor: "cross", license: "GPL-3.0-or-later", combinable: true },
-      { repo: "vicedeck-community/overlay-script-sdk", tag: "Living Overlay SDK", vendor: "standalone", license: "MIT", combinable: false },
-      { repo: "vicedeck-community/isolated-gpl2-core", tag: "Standalone Only (GPL-2.0)", vendor: "standalone", license: "GPL-2.0-only", combinable: false },
+      { repo: "Marvisak/VIctory", tag: "Upstream Core Mainline", category: "main", vendor: "cross", license: "GPL-3.0-or-later", combinable: true },
+      { repo: "stellarr-studio/kelvaroq", tag: "Mainline Playable Runtime", category: "main", vendor: "nvidia", license: "GPL-3.0-or-later", combinable: true },
+      { repo: "Belobug/VIctory-Belobug-AMD", tag: "AMD Mainline (#1 PortWatch)", category: "main", vendor: "amd", license: "GPL-3.0-or-later", combinable: true },
+      { repo: "DexNom/VIctory", tag: "AMD RDNA / FidelityFX Main", category: "main", vendor: "amd", license: "GPL-3.0-or-later", combinable: true },
+      { repo: "fxceless/victory-fork", tag: "DXIL & WC-Skip Mainline", category: "main", vendor: "cross", license: "GPL-3.0-or-later", combinable: true },
+      { repo: "rorodev6/victory-nvidia-megafork", tag: "NVIDIA 8GB MegaFork", category: "megafork", vendor: "nvidia", license: "GPL-3.0-or-later", combinable: true },
+      { repo: "Fayberr/Victory-United", tag: "Cross-Vendor United MegaFork", category: "megafork", vendor: "cross", license: "GPL-3.0-or-later", combinable: true },
+      { repo: "NitricAcidDev/VIctory-Omega-Fork", tag: "Omega Combined MegaFork", category: "megafork", vendor: "cross", license: "GPL-3.0-or-later", combinable: true },
+      { repo: "Bebrik229/VIctory-NVIDIA-Hybrid", tag: "Hybrid NVIDIA MegaFork", category: "megafork", vendor: "nvidia", license: "GPL-3.0-or-later", combinable: true },
+      { repo: "Androtim/MiniVI", tag: "8GB VRAM Guard Fork", category: "fork", vendor: "nvidia", license: "GPL-3.0-or-later", combinable: true },
+      { repo: "trustno1-coder/VIctory-NVIDIA", tag: "NVIDIA Frame Pacing Fork", category: "fork", vendor: "nvidia", license: "GPL-3.0-or-later", combinable: true },
+      { repo: "avatarmanz/VIctory-7900XTX", tag: "AMD 7900XTX Wave64 Fork", category: "fork", vendor: "amd", license: "GPL-3.0-or-later", combinable: true },
+      { repo: "uiliannn/VItoriaBr", tag: "Descriptor Sync Fork", category: "fork", vendor: "nvidia", license: "GPL-3.0-or-later", combinable: true },
+      { repo: "Zettrox/ztrx", tag: "NVIDIA Compute & Shader Fork", category: "fork", vendor: "nvidia", license: "GPL-3.0-or-later", combinable: true },
+      { repo: "DoubleGhosty/cool_fox", tag: "Formats & Porting Fork", category: "fork", vendor: "cross", license: "GPL-3.0-or-later", combinable: true },
+      { repo: "CuteBooty/victory-8gb", tag: "8GB Memory Trim Fork", category: "fork", vendor: "nvidia", license: "GPL-3.0-or-later", combinable: true },
+      { repo: "Yaekai/victory-scarlett-3070", tag: "RTX 3070 8GB Fork", category: "fork", vendor: "nvidia", license: "GPL-3.0-or-later", combinable: true },
+      { repo: "JMAN730/project-flamingo", tag: "Project Flamingo Fork", category: "fork", vendor: "cross", license: "GPL-3.0-or-later", combinable: true },
+      { repo: "xcl-dev/xcl", tag: "Standalone Only (GPL-2.0 Firewall)", category: "standalone", vendor: "standalone", license: "GPL-2.0-only", combinable: false },
     ],
     news: [
       { title: "ViceDeck GitHub Pages Interactive Preview", body: "Full client-side preview running cleanly in your browser. Clone & run python dev.py for live local hardware & Git orchestration.", tag: "PAGES" },
@@ -134,7 +151,17 @@ async function initPagesDB() {
           "fork-approvals": [{ id: "w2", author: "ViceDeck Approvals", text: "Demo commit #demo01 queued for GPL-3.0 review in Repositories.", ts: Math.floor(Date.now() / 1000) }],
         },
       },
-      ai_config: { endpoint: "http://127.0.0.1:11434/v1", model: "llama3.1", has_key: false },
+      ai_config: { endpoint: "http://127.0.0.1:11434/v1", model: "llama3.1", has_key: false, has_github_token: false },
+      updates: [
+        { id: "upd01", repo: "stellarr-studio/kelvaroq", source: "PortWatch Effort", vendor: "nvidia", category: "main", sha: "9b4e1120", subject: "Descriptor submission batching + 52 commits in 7d", pushed_at: "Today", commits7d: 52, firewall_ok: true, status: "new" },
+        { id: "upd02", repo: "Belobug/VIctory-Belobug-AMD", source: "GitHub Commit", vendor: "amd", category: "main", sha: "4a18f9c2", subject: "Wave64 compute dispatch barrier tune", pushed_at: "Today", commits7d: 31, firewall_ok: true, status: "new" },
+      ],
+      pw_changes: [
+        { date: "Today", kind: "new", text: "PortWatch Scout synced live community efforts & MegaFork candidates." },
+      ],
+      pw_candidates: [
+        { repo: "Linox-IDK/LNX-victory", name: "LNX-victory", description: "NVIDIA 8GB VRAM guard & upscaler fork", stars: 1, pushed_at: "Today" },
+      ],
     };
   }
 }
@@ -170,6 +197,9 @@ function buildPagesSnapshot() {
       { key: "runs", label: "Telemetry Runs", path: "./workspace/runs", exists: PAGES_DB.ws_init, file_count: 0 },
       { key: "game", label: "Game Target Dir", path: "./workspace/miami-simulator", exists: PAGES_DB.ws_init, file_count: 0 },
     ],
+    approvals_count: (PAGES_DB.approvals || []).filter((a) => a.status === "pending").length,
+    updates_count: (PAGES_DB.updates || []).filter((u) => u.status === "new").length,
+    tracker_updated: "Pages Preview Sync",
     ai_config: PAGES_DB.ai_config,
   };
 }
@@ -194,7 +224,66 @@ async function mockPagesApi(path, method, body) {
     };
   }
   if (path === "/api/agent/tools") {
-    return { ok: true, tools: [{ tool: "init_workspace" }, { tool: "select_preset" }, { tool: "toggle_mod" }, { tool: "aggregate_forks" }, { tool: "approve_commit" }] };
+    return {
+      ok: true,
+      tools: [
+        { tool: "init_workspace" }, { tool: "select_preset" }, { tool: "toggle_mod" },
+        { tool: "discover_repos" }, { tool: "check_updates" }, { tool: "integrate_update" },
+        { tool: "build_megafork" }, { tool: "aggregate_forks" }, { tool: "approve_commit" },
+      ],
+    };
+  }
+  if (path === "/api/workshop/curated") {
+    return { ok: true, curated: db.config.tracked_repos };
+  }
+  if (path === "/api/workshop/discover") {
+    const q = String(body?.query || "").toLowerCase();
+    const vf = body?.vendor || "all", cf = body?.category || "all";
+    const rows = (db.config.tracked_repos || []).map((r, i) => ({
+      ...r,
+      category: r.category || "fork",
+      firewall: r.combinable ? "PASS" : "ISOLATED",
+      stars: Math.max(12, 340 - i * 16),
+      commits7d: r.combinable ? Math.max(4, 48 - i * 3) : 0,
+      source: r.category === "main" ? "PortWatch Effort" : "Curated Catalog",
+      score: Math.max(42, 96 - i * 2),
+      score_reasons: [r.category === "megafork" ? "MegaFork" : r.category === "main" ? "Curated Mainline" : "GPU Fork", "PortWatch verified"],
+      already_tracked: true,
+    })).filter((r) => (vf === "all" || r.vendor === vf) && (cf === "all" || r.category === cf) && (!q || `${r.repo} ${r.tag}`.toLowerCase().includes(q)));
+    return { ok: true, count: rows.length, portwatch_updated: "Pages Preview", results: rows };
+  }
+  if (path === "/api/updates/status" || path === "/api/updates/check") {
+    return { ok: true, last_checked: "Preview Live", tracker_updated: "Pages Preview", new_count: (db.updates || []).filter((u) => u.status === "new").length, updates: db.updates || [], portwatch_changes: db.pw_changes || [], portwatch_candidates: db.pw_candidates || [] };
+  }
+  if (path === "/api/updates/integrate") {
+    const u = (db.updates || []).find((x) => x.id === body?.id);
+    if (u) u.status = "integrated";
+    db.approvals.unshift({ id: Math.random().toString(16).slice(2, 8), runtime_id: body?.target_runtime_id || db.config.active_runtime, source_repo: body?.repo || u?.repo || "Marvisak/VIctory", sha: body?.sha || "HEAD", subject: u?.subject || "Upstream update", firewall_ok: true, status: "pending" });
+    savePagesDB(); return { ok: true, message: "Queued & integrated in preview", status: await mockPagesApi("/api/updates/status", "GET", null), approvals: db.approvals };
+  }
+  if (path === "/api/updates/dismiss") {
+    const u = (db.updates || []).find((x) => x.id === body?.id);
+    if (u) u.status = "dismissed";
+    savePagesDB(); return await mockPagesApi("/api/updates/status", "GET", null);
+  }
+  if (path === "/api/megafork/build") {
+    const nm = body?.name || "My Custom MegaFork";
+    const id = "megafork_" + nm.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+    const sources = body?.source_repos || [];
+    const report = sources.map((s) => {
+      const tr = db.config.tracked_repos.find((x) => x.repo === s);
+      const blocked = tr && !tr.combinable;
+      return { repo: s, status: blocked ? "blocked" : (body?.dry_run ? "ready" : "merged"), detail: blocked ? "Blocked by GPL-2.0 Firewall" : "GPL-3.0 Firewall PASS" };
+    });
+    if (!body?.dry_run) {
+      db.config.runtimes = [{ id, name: nm, vendor: body?.vendor || "cross", upstream: body?.base_repo || "Marvisak/VIctory", branch: "megafork/" + id, license: "GPL-3.0-or-later", notes: "Custom MegaFork created in Preview." }, ...db.config.runtimes.filter((r) => r.id !== id)];
+      db.config.active_runtime = id;
+      savePagesDB();
+    }
+    return { ok: true, dry_run: !!body?.dry_run, runtime_id: id, branch: "megafork/" + id, repo_path: `./workspace/runtimes/${id}`, report, message: `${body?.dry_run ? "Dry-run" : "Built & activated"} '${nm}'`, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/dev/fork-self") {
+    return { ok: true, remote_name: "my-fork", remote_url: `https://github.com/${body?.github_user || "you"}/${body?.fork_repo_name || "vicedeck"}.git`, branch: body?.branch || "custom/my-vicedeck", browser_fork_url: "https://github.com/Marvisak/VIctory/fork", message: `Preview configured fork remote -> https://github.com/${body?.github_user || "you"}/${body?.fork_repo_name || "vicedeck"}.git` };
   }
   if (path.startsWith("/api/dev/git-details")) {
     return { ok: true, label: "ViceDeck Preview", branch: "main", dirty_count: 0, remotes: ["origin"], status_lines: [], commits: ["main | Interactive GitHub Pages Preview"] };
@@ -230,7 +319,7 @@ async function mockPagesApi(path, method, body) {
     savePagesDB(); return { ok: true, files: [body?.filename || "mod.ini"], state: buildPagesSnapshot() };
   }
   if (path === "/api/workshop/add-repo") {
-    db.config.tracked_repos.push({ repo: body.repo, tag: body.tag || "Fork", vendor: body.vendor || "cross", license: body.license || "GPL-3.0-or-later", combinable: !String(body.license).includes("GPL-2.0") && body.vendor !== "standalone" });
+    db.config.tracked_repos.push({ repo: body.repo, tag: body.tag || "Fork", category: body.category || "fork", vendor: body.vendor || "cross", license: body.license || "GPL-3.0-or-later", combinable: !String(body.license).includes("GPL-2.0") && body.vendor !== "standalone" });
     savePagesDB(); return { ok: true, state: buildPagesSnapshot() };
   }
   if (path === "/api/workshop/remove-repo") {
@@ -272,11 +361,22 @@ async function mockPagesApi(path, method, body) {
   if (path === "/api/ai/agent") {
     const g = String(body?.goal || "").toLowerCase();
     const isAmd = g.includes("amd");
-    const steps = [
-      { tool: "init_workspace", title: "Initialize portable ./workspace living folders", args: {}, rationale: "Creates overlay, runtimes, saves, and game directories." },
-      { tool: "select_preset", title: isAmd ? "Activate AMD RDNA3 Speed preset" : "Activate NVIDIA 8GB Speed preset", args: { preset_id: isAmd ? "amd_rdna3_speed" : "nvidia_8gb_speed" }, rationale: "Applies balanced hardware defaults." },
-    ];
-    if (isAmd) steps.push({ tool: "toggle_mod", title: "Enable AMD RDNA Wave64 module", args: { id: "amd_rdna_wave64", enabled: true }, rationale: "Turns on Radeon compute optimizations." });
+    const steps = [];
+    if (g.includes("discover") || g.includes("search")) {
+      steps.push({ tool: "discover_repos", title: "Run Discovery Algo across curated mains, MegaForks & PortWatch", args: { query: "", vendor: isAmd ? "amd" : "all", category: "all" }, rationale: "Ranks top-scoring compatible repositories." });
+    }
+    if (g.includes("update") || g.includes("portwatch") || g.includes("aggregate")) {
+      steps.push({ tool: "check_updates", title: "Poll PortWatch & tracked repos for updates", args: {}, rationale: "Detects fresh upstream commits and candidates." });
+    }
+    if (g.includes("megafork")) {
+      const comb = (db.config.tracked_repos || []).filter((r) => r.combinable && r.category !== "main").slice(0, 3).map((r) => r.repo);
+      steps.push({ tool: "build_megafork", title: "Preview custom MegaFork stack build", args: { name: "ViceDeck Community MegaFork", base_repo: "Marvisak/VIctory", source_repos: comb, dry_run: true }, rationale: "Audits license firewall compatibility before merging." });
+    }
+    if (!steps.length) {
+      steps.push({ tool: "init_workspace", title: "Initialize portable ./workspace living folders", args: {}, rationale: "Creates overlay, runtimes, saves, and game directories." });
+      steps.push({ tool: "select_preset", title: isAmd ? "Activate AMD RDNA3 Speed preset" : "Activate NVIDIA 8GB Speed preset", args: { preset_id: isAmd ? "amd_rdna3_speed" : "nvidia_8gb_speed" }, rationale: "Applies balanced hardware defaults." });
+      if (isAmd) steps.push({ tool: "toggle_mod", title: "Enable AMD RDNA Wave64 module", args: { id: "amd_rdna_wave64", enabled: true }, rationale: "Turns on Radeon compute optimizations." });
+    }
     return { ok: true, source: "pages-agent", summary: `Generated ${steps.length}-step plan in browser preview.`, steps };
   }
   if (path === "/api/ai/execute-plan") {
@@ -284,6 +384,9 @@ async function mockPagesApi(path, method, body) {
       if (s.tool === "init_workspace") db.ws_init = true;
       if (s.tool === "select_preset" && s.args?.preset_id) db.config.active_preset = s.args.preset_id;
       if (s.tool === "toggle_mod" && s.args?.id) { const m = db.config.mods.find((x) => x.id === s.args.id); if (m) m.enabled = !!s.args.enabled; }
+      if (s.tool === "discover_repos") await mockPagesApi("/api/workshop/discover", "POST", s.args || {});
+      if (s.tool === "check_updates") await mockPagesApi("/api/updates/check", "POST", {});
+      if (s.tool === "build_megafork") await mockPagesApi("/api/megafork/build", "POST", s.args || {});
     }
     savePagesDB(); return { ok: true, results: (body.steps || []).map((s) => ({ tool: s.tool, ok: true })), state: buildPagesSnapshot() };
   }
@@ -339,9 +442,17 @@ function switchTab(tabId) {
     if (tabId === "dev") { loadRsiRuns(); loadGitDetails(); api("/api/dev/embed-visibility", "POST", { visible: true }); }
     else api("/api/dev/embed-visibility", "POST", { visible: false });
   } else if (tabId === "dev") { loadGitDetails(); }
-  if (tabId === "repositories") loadApprovals();
+  if (tabId === "repositories") { loadApprovals(); loadUpdatesStatus(); renderMegaForkStudio(); }
   if (tabId === "messages") { CHAT_UNREAD = 0; renderChatUnread(); renderChatAll(); }
   syncLiveFramePolling();
+}
+
+function switchRepoSubTab(subId) {
+  document.querySelectorAll("#repoSubTabs .seg-btn[data-reposub]").forEach((el) => el.classList.toggle("active", el.dataset.reposub === subId));
+  document.querySelectorAll(".repo-subpane").forEach((el) => el.classList.toggle("active", el.id === `reposub-${subId}`));
+  if (subId === "updates") loadUpdatesStatus();
+  if (subId === "megafork") renderMegaForkStudio();
+  if (subId === "discover" && !DISCOVER_RESULTS.length) runDiscoverAlgo();
 }
 
 function switchDevSubTab(subId) {
@@ -426,10 +537,19 @@ function renderStatusControls(status, hw, tel) {
   syncLiveFramePolling();
 }
 
+function renderUpdatesPill() {
+  const pill = $("updatesPillBtn");
+  if (!pill) return;
+  const cnt = UPDATES_STATE ? (UPDATES_STATE.new_count ?? (UPDATES_STATE.updates || []).filter((u) => u.status === "new").length) : (STATE?.updates_count || 0);
+  pill.textContent = cnt > 0 ? `🔔 ${cnt} Update${cnt === 1 ? "" : "s"}` : "🔔 0 Updates";
+  pill.classList.toggle("hot", cnt > 0);
+}
+
 function renderTopHeroAndFooter() {
   const cfg = STATE.config;
   $("devModePill").classList.toggle("hidden", PAGES_MODE || !STATE.dev_mode);
   $("pagesModePill")?.classList.toggle("hidden", !PAGES_MODE);
+  renderUpdatesPill();
 
   const dm = cfg.display_mode || (cfg.fullscreen ? "fullscreen" : "windowed");
   const ws = cfg.window_size || "800x450";
@@ -750,24 +870,179 @@ function renderRepositories() {
 
   const tbody = $("workshopRepoTbody"); tbody.innerHTML = "";
   const rawList = STATE.workshop_repos && STATE.workshop_repos.length ? STATE.workshop_repos : cfg.tracked_repos;
-  const list = REPO_VENDOR_FILTER === "all" ? rawList : rawList.filter((r) => (r.vendor || "cross") === REPO_VENDOR_FILTER);
+  const list = REPO_VENDOR_FILTER === "all"
+    ? rawList
+    : REPO_VENDOR_FILTER.startsWith("cat:")
+      ? rawList.filter((r) => (r.category || "fork") === REPO_VENDOR_FILTER.slice(4))
+      : rawList.filter((r) => (r.vendor || "cross") === REPO_VENDOR_FILTER);
   const vendorLabels = { nvidia: "NVIDIA", amd: "AMD", cross: "CROSS", standalone: "STANDALONE" };
+  const catLabels = { main: "MAIN", megafork: "MEGAFORK", fork: "FORK", standalone: "ISOLATED" };
+  const newUpdRepos = new Set((UPDATES_STATE?.updates || []).filter((u) => u.status === "new").map((u) => u.repo));
   list.forEach((r) => {
     const isGpl2 = !r.combinable || (r.license && r.license.includes("GPL-2.0"));
     const v = r.vendor || (isGpl2 ? "standalone" : "cross");
+    const cat = r.category || (isGpl2 ? "standalone" : "fork");
+    const hasUpd = newUpdRepos.has(r.repo);
+    const starsTxt = r.stars ? `${r.stars}${r.commits7d ? ` / ${r.commits7d}c` : ""}` : (r.commits7d ? `${r.commits7d}c/7d` : "-");
     const tr = document.createElement("tr");
     tr.innerHTML = `
       <td><input type="checkbox" class="repo-chk" data-repo-chk="${r.repo}" ${SELECTED_REPOS.has(r.repo) ? "checked" : ""} /></td>
-      <td><strong>${r.repo}</strong></td>
+      <td><strong>${r.repo}</strong>${hasUpd ? ` <span class="news-tag" style="margin-left:4px;">NEW</span>` : ""}</td>
+      <td><span class="cat-pill ${cat}">${catLabels[cat] || cat.toUpperCase()}</span></td>
       <td><span class="vendor-pill ${v}">${vendorLabels[v] || v.toUpperCase()}</span></td>
       <td>${r.tag || ""}</td>
       <td><span class="lic-pill ${isGpl2 ? "lic-gpl2" : "lic-gpl3"}">${r.license || "GPL-3.0"}</span></td>
-      <td>${r.stars || "-"}</td>
-      <td>${r.pushed_at || "-"}</td>
+      <td>${starsTxt}</td>
       <td><div class="pane-actions"><button class="raised-btn raised-xs" data-install-repo="${r.repo}">Install</button><button class="raised-btn raised-xs" data-remove-repo="${r.repo}" title="Remove">×</button></div></td>`;
     tbody.appendChild(tr);
   });
   renderApprovals();
+  renderMegaForkStudio();
+}
+
+function renderDiscoverResults() {
+  const tbody = $("discoverResultsTbody");
+  if (!tbody) return;
+  if (!DISCOVER_RESULTS.length) {
+    tbody.innerHTML = `<tr><td colspan="8" class="muted">No matching repositories found. Try clearing filters or running again.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = "";
+  const vendorLabels = { nvidia: "NVIDIA", amd: "AMD", cross: "CROSS", standalone: "STANDALONE" };
+  const catLabels = { main: "MAIN", megafork: "MEGAFORK", fork: "FORK", standalone: "ISOLATED" };
+  DISCOVER_RESULTS.forEach((r) => {
+    const tr = document.createElement("tr");
+    const isFw = r.combinable !== false && !(r.license || "").includes("GPL-2.0");
+    const reasons = (r.score_reasons || [r.source || "Ranked"]).slice(0, 3).join(" · ");
+    const starsTxt = `${r.stars || 0}${r.commits7d ? ` / ${r.commits7d}c` : ""}`;
+    tr.innerHTML = `
+      <td><span class="score-badge">${r.score || 50}</span></td>
+      <td><strong>${r.repo}</strong><div class="muted" style="font-size:10.5px;">${r.tag || r.description || ""}</div></td>
+      <td><span class="cat-pill ${r.category || "fork"}">${catLabels[r.category || "fork"] || "FORK"}</span></td>
+      <td><span class="vendor-pill ${r.vendor || "cross"}">${vendorLabels[r.vendor || "cross"] || "CROSS"}</span></td>
+      <td><span class="lic-pill ${isFw ? "lic-gpl3" : "lic-gpl2"}">${isFw ? "PASS" : "BLOCKED"}</span></td>
+      <td>${starsTxt}</td>
+      <td style="font-size:11px;color:var(--text-muted);">${reasons}</td>
+      <td><div class="pane-actions">
+        ${r.already_tracked ? `<span class="muted" style="font-size:11px;">Tracked ✓</span>` : `<button class="raised-btn raised-xs" data-track-disc="${encodeURIComponent(JSON.stringify(r))}">+ Track</button>`}
+        <button class="raised-btn raised-xs" data-install-repo="${r.repo}">Clone</button>
+        ${isFw ? `<button class="raised-btn raised-xs" data-mf-add="${r.repo}">+ MegaFork</button>` : ""}
+      </div></td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+async function runDiscoverAlgo() {
+  const btn = $("runDiscoverBtn");
+  if (btn) btn.textContent = "Searching...";
+  const res = await api("/api/workshop/discover", "POST", {
+    query: $("discoverQueryInput")?.value || "",
+    vendor: $("discoverVendorSel")?.value || "all",
+    category: $("discoverCatSel")?.value || "all",
+    include_forks: $("discoverForksChk")?.checked !== false,
+    include_portwatch: $("discoverPwChk")?.checked !== false,
+  });
+  if (btn) btn.textContent = "Run Discovery Algo";
+  if (res.ok) {
+    DISCOVER_RESULTS = res.results || [];
+    $("discoverStatusMeta").textContent = `${res.count || DISCOVER_RESULTS.length} ranked repo(s)${res.portwatch_updated ? ` · PortWatch synced` : ""}${res.rate_limited ? " · GitHub rate-limit fallback active" : ""}`;
+    renderDiscoverResults();
+  } else showToast(res.error || "Discovery failed.");
+}
+
+function renderUpdatesSensor() {
+  renderUpdatesPill();
+  if (!UPDATES_STATE) return;
+  const meta = $("updatesMetaLabel");
+  if (meta) meta.textContent = `Last: ${UPDATES_STATE.last_checked || "Ready"} · PortWatch: ${(UPDATES_STATE.tracker_updated || "Live").slice(0, 10)}`;
+  const pwLbl = $("pwUpdatedLabel");
+  if (pwLbl) pwLbl.textContent = UPDATES_STATE.tracker_updated ? `Snapshot ${(UPDATES_STATE.tracker_updated || "").slice(0, 10)}` : "Live Tracker";
+
+  const listEl = $("updatesSensorList");
+  if (listEl) {
+    listEl.innerHTML = "";
+    const items = UPDATES_STATE.updates || [];
+    if (!items.length) {
+      listEl.innerHTML = `<div class="muted">No pending upstream changes detected yet. Click <strong>Check Now</strong> to baseline &amp; poll PortWatch + repos.</div>`;
+    } else {
+      items.forEach((u) => {
+        const row = document.createElement("div"); row.className = "commit-row";
+        const isDone = u.status !== "new";
+        const actions = isDone
+          ? `<span class="lic-pill ${u.status === "integrated" ? "lic-gpl3" : ""}">${(u.status || "").toUpperCase()}</span>`
+          : `<button class="raised-btn raised-xs" data-upd-act="queue_approval" data-upd-id="${u.id}" data-upd-repo="${u.repo}" data-upd-sha="${u.sha || "HEAD"}" ${u.firewall_ok === false ? "disabled" : ""}>Queue Approval</button>
+             <button class="raised-btn raised-xs" data-upd-act="pull_runtime" data-upd-id="${u.id}" data-upd-repo="${u.repo}" data-upd-sha="${u.sha || "HEAD"}">Pull</button>
+             <button class="raised-btn raised-xs" data-upd-dismiss="${u.id}">×</button>`;
+        row.innerHTML = `
+          <div style="min-width:0;">
+            <div><span class="cat-pill ${u.category || "fork"}" style="margin-right:4px;">${u.source || "Update"}</span> <strong>${u.repo}</strong> <code>${u.sha || "HEAD"}</code></div>
+            <div class="muted" style="font-size:11px;margin-top:2px;">${u.subject || ""}${u.commits7d ? ` · ${u.commits7d} commits/7d` : ""}</div>
+          </div>
+          <div class="pane-actions">${actions}</div>`;
+        listEl.appendChild(row);
+      });
+    }
+  }
+
+  const pwBox = $("portwatchChangesBox");
+  if (pwBox) {
+    pwBox.innerHTML = "";
+    const ch = UPDATES_STATE.portwatch_changes || [];
+    const cands = UPDATES_STATE.portwatch_candidates || [];
+    if (!ch.length && !cands.length) {
+      pwBox.innerHTML = `<div class="muted">Click <strong>Check Now</strong> to fetch PortWatch Scout changes &amp; candidates.</div>`;
+    } else {
+      cands.slice(0, 6).forEach((c) => {
+        const d = document.createElement("div"); d.className = "commit-row";
+        d.innerHTML = `<div style="min-width:0;"><div><span class="cat-pill megafork" style="margin-right:4px;">SCOUT CANDIDATE</span> <strong>${c.repo}</strong> <span class="muted">(${c.stars || 0}★)</span></div><div class="muted" style="font-size:11px;">${c.description || ""}</div></div><button class="raised-btn raised-xs" data-track-cand="${c.repo}" data-cand-tag="${(c.name || c.repo).replace(/"/g, "")}">+ Track</button>`;
+        pwBox.appendChild(d);
+      });
+      ch.slice(0, 8).forEach((x) => {
+        const d = document.createElement("div"); d.className = "commit-row";
+        d.innerHTML = `<div style="min-width:0;"><span class="news-tag" style="margin-right:5px;">${(x.kind || "CHANGE").toUpperCase()}</span><span style="font-size:11.5px;">${x.text || ""}</span> <span class="muted">(${x.date || ""})</span></div>`;
+        pwBox.appendChild(d);
+      });
+    }
+  }
+}
+
+async function loadUpdatesStatus() {
+  const res = await api("/api/updates/status");
+  if (res.ok) { UPDATES_STATE = res; renderUpdatesSensor(); }
+}
+
+function renderMegaForkStudio() {
+  if (!STATE?.config) return;
+  const baseSel = $("mfBaseSelect"), srcList = $("mfSourcesList");
+  if (!baseSel || !srcList) return;
+  const tracked = STATE.config.tracked_repos || [];
+  const curBase = baseSel.value;
+  baseSel.innerHTML = "";
+  const mains = tracked.filter((r) => (r.category === "main" || r.category === "megafork") && r.combinable !== false);
+  (mains.length ? mains : tracked.filter((r) => r.combinable !== false)).forEach((r) => {
+    const o = document.createElement("option"); o.value = r.repo; o.textContent = `${r.repo} (${r.tag || r.vendor})`;
+    if (r.repo === curBase) o.selected = true;
+    baseSel.appendChild(o);
+  });
+
+  const checkedBefore = new Set(Array.from(srcList.querySelectorAll("input:checked")).map((i) => i.value));
+  srcList.innerHTML = "";
+  let defCount = 0;
+  const order = { fork: 0, megafork: 1, main: 2, standalone: 3 };
+  [...tracked].sort((a, b) => (order[a.category || "fork"] ?? 9) - (order[b.category || "fork"] ?? 9)).forEach((r) => {
+    const isFw = r.combinable !== false && !(r.license || "").includes("GPL-2.0");
+    const row = document.createElement("label"); row.className = "mf-source-row";
+    const defChk = checkedBefore.size ? checkedBefore.has(r.repo) : (isFw && r.category === "fork" && defCount < 4);
+    if (defChk) defCount++;
+    row.innerHTML = `
+      <span style="display:flex;align-items:center;gap:7px;min-width:0;">
+        <input type="checkbox" class="mf-src-chk" value="${r.repo}" ${defChk ? "checked" : ""} ${isFw ? "" : "disabled"} />
+        <strong style="font-size:11.5px;">${r.repo}</strong>
+        <span class="muted" style="font-size:10.5px;">${r.tag || ""}</span>
+      </span>
+      <span class="lic-pill ${isFw ? "lic-gpl3" : "lic-gpl2"}">${isFw ? "PASS" : "GPL-2.0 BLOCK"}</span>`;
+    srcList.appendChild(row);
+  });
 }
 
 function renderLogs() {
@@ -879,6 +1154,8 @@ function bindEvents() {
 
   document.querySelectorAll(".nav-item[data-tab]").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
   document.querySelectorAll("#devSubTabs .seg-btn[data-devsub]").forEach((b) => b.addEventListener("click", () => switchDevSubTab(b.dataset.devsub)));
+  document.querySelectorAll("#repoSubTabs .seg-btn[data-reposub]").forEach((b) => b.addEventListener("click", () => switchRepoSubTab(b.dataset.reposub)));
+  $("updatesPillBtn")?.addEventListener("click", () => { switchTab("repositories"); switchRepoSubTab("updates"); });
   document.querySelectorAll("#repoVendorFilter .seg-btn[data-vendor]").forEach((b) => {
     b.addEventListener("click", () => {
       REPO_VENDOR_FILTER = b.dataset.vendor || "all";
@@ -978,10 +1255,92 @@ function bindEvents() {
     else showToast(r.error);
   });
   $("addRepoSubmitBtn").addEventListener("click", async () => {
-    const r = await api("/api/workshop/add-repo", "POST", { repo: $("addRepoSlugInput").value, vendor: $("addRepoVendorSelect").value, tag: $("addRepoTagInput").value, license: $("addRepoLicSelect").value });
+    const r = await api("/api/workshop/add-repo", "POST", {
+      repo: $("addRepoSlugInput").value,
+      category: $("addRepoCatSelect")?.value || "fork",
+      vendor: $("addRepoVendorSelect").value,
+      tag: $("addRepoTagInput").value,
+      license: $("addRepoLicSelect").value,
+    });
     if (r.ok) { STATE = r.state; $("addRepoSlugInput").value = ""; $("addRepoTagInput").value = ""; $("addRepoForm").classList.add("hidden"); renderRepositories(); showToast("Shared repository added."); }
     else showToast(r.error);
   });
+  document.querySelectorAll("[data-discover-preset]").forEach((b) => b.addEventListener("click", () => {
+    const p = b.dataset.discoverPreset;
+    $("discoverQueryInput").value = "";
+    $("discoverVendorSel").value = (p === "nvidia" || p === "amd") ? p : "all";
+    $("discoverCatSel").value = p === "megafork" ? "megafork" : "all";
+    if (p === "dxil") $("discoverQueryInput").value = "dxil";
+    runDiscoverAlgo();
+  }));
+  $("runDiscoverBtn")?.addEventListener("click", runDiscoverAlgo);
+  $("discoverQueryInput")?.addEventListener("keydown", (e) => { if (e.key === "Enter") runDiscoverAlgo(); });
+  $("checkUpdatesBtn")?.addEventListener("click", async () => {
+    $("checkUpdatesBtn").textContent = "Checking...";
+    const r = await api("/api/updates/check", "POST", {});
+    $("checkUpdatesBtn").textContent = "⟳ Check Now";
+    if (r.ok) { UPDATES_STATE = r; renderUpdatesSensor(); renderRepositories(); await loadFeed24h(); showToast(`Checked updates (${r.new_count || 0} active).`); }
+  });
+  $("buildMegaforkBtn")?.addEventListener("click", async () => {
+    const srcs = Array.from(document.querySelectorAll(".mf-src-chk:checked")).map((i) => i.value);
+    const btn = $("buildMegaforkBtn");
+    btn.textContent = "Building MegaFork...";
+    const r = await api("/api/megafork/build", "POST", {
+      name: $("mfNameInput").value,
+      base_repo: $("mfBaseSelect").value,
+      source_repos: srcs,
+      vendor: $("mfVendorSelect").value,
+      dry_run: $("mfDryRunChk")?.checked,
+      auto_build: $("mfAutoBuildChk")?.checked,
+    });
+    btn.textContent = "⚡ Build & Activate MegaFork";
+    if (r.ok) {
+      MEGAFORK_LAST = r;
+      if (r.state) { STATE = r.state; renderAll(); }
+      $("mfResultBox").textContent = JSON.stringify({ runtime_id: r.runtime_id, branch: r.branch, repo_path: r.repo_path, dry_run: r.dry_run, report: r.report }, null, 2);
+      showToast(r.message || "MegaFork step completed!");
+    } else {
+      $("mfResultBox").textContent = `Error: ${r.error}`;
+      showToast(r.error || "MegaFork build failed.");
+    }
+  });
+  $("mfBuildRuntimeBtn")?.addEventListener("click", async () => {
+    const rid = MEGAFORK_LAST?.runtime_id || STATE?.config?.active_runtime;
+    if (!rid) return;
+    switchTab("dev"); switchDevSubTab("viewport");
+    const r = await api("/api/runtime/build", "POST", { runtime_id: rid });
+    showToast(r.ok ? `Building ${rid}...` : r.error);
+  });
+  $("mfLaunchGameBtn")?.addEventListener("click", () => doPlay(STATE?.config?.display_mode === "dev_docked"));
+
+  $("saveGhTokenBtn")?.addEventListener("click", async () => {
+    const tok = $("ghTokenInput").value;
+    const r = await api("/api/ai/config", "POST", { github_token: tok === "" ? "__KEEP__" : tok });
+    if (r.ok) showToast("Saved GitHub token strictly to .vicedeck.local.json");
+  });
+  const doSelfFork = async (autoPush) => {
+    const r = await api("/api/dev/fork-self", "POST", {
+      target: $("selfForkTargetSel").value,
+      github_user: $("selfForkUserInput").value,
+      fork_repo_name: $("selfForkRepoInput").value,
+      branch: $("selfForkBranchInput").value,
+      create_via_api: true,
+      auto_push: autoPush,
+    });
+    if (r.ok) {
+      LAST_FORK_BROWSER_URL = r.browser_fork_url || LAST_FORK_BROWSER_URL;
+      $("selfForkStatusLine").textContent = r.message;
+      await loadGitDetails(); await refreshState();
+      showToast(autoPush ? "Forked & pushed!" : "Fork remote & branch ready!");
+    } else {
+      $("selfForkStatusLine").textContent = r.error || "Fork setup failed.";
+      if (r.browser_fork_url) LAST_FORK_BROWSER_URL = r.browser_fork_url;
+      showToast(r.error || "Fork setup failed.");
+    }
+  };
+  $("runSelfForkBtn")?.addEventListener("click", () => doSelfFork(false));
+  $("pushSelfForkBtn")?.addEventListener("click", () => doSelfFork(true));
+  $("openGhForkUrlBtn")?.addEventListener("click", () => api("/api/open-external", "POST", { url: LAST_FORK_BROWSER_URL }));
   $("submitManualApprovalBtn").addEventListener("click", async () => {
     const r = await api("/api/approvals/submit", "POST", { runtime_id: $("combinerTarget").value, source_repo: $("appRepoInput").value, sha: $("appShaInput").value, subject: $("appSubjInput").value, share_to_chat: $("approvalShareChatChk").checked });
     if (r.ok) { APPROVALS = r.approvals; $("appShaInput").value = ""; $("appSubjInput").value = ""; $("manualApprovalForm").classList.add("hidden"); renderApprovals(); await loadChatState(); showToast("Submitted for approval."); }
@@ -1073,6 +1432,33 @@ function bindEvents() {
     if (d.removeRepo) { SELECTED_REPOS.delete(d.removeRepo); const r = await api("/api/workshop/remove-repo", "POST", { repo: d.removeRepo }); if (r.ok) { STATE = r.state; renderRepositories(); showToast(`Removed ${d.removeRepo}`); } return; }
     if (d.approveId) { const r = await api("/api/approvals/approve", "POST", { id: d.approveId }); if (r.ok) { APPROVALS = r.approvals; renderApprovals(); await loadChatState(); showToast(r.message || "Approved!"); } else showToast(r.error); return; }
     if (d.rejectId) { const r = await api("/api/approvals/reject", "POST", { id: d.rejectId }); if (r.ok) { APPROVALS = r.approvals; renderApprovals(); showToast("Rejected commit."); } return; }
+    if (d.trackDisc) {
+      try {
+        const it = JSON.parse(decodeURIComponent(d.trackDisc));
+        const r = await api("/api/workshop/add-repo", "POST", { repo: it.repo, category: it.category || "fork", vendor: it.vendor || "cross", tag: it.tag || "Discovered", license: it.license || "GPL-3.0-or-later" });
+        if (r.ok) { STATE = r.state; it.already_tracked = true; renderRepositories(); renderDiscoverResults(); showToast(`Added ${it.repo} to tracked repos!`); }
+      } catch (_) {}
+      return;
+    }
+    if (d.mfAdd) {
+      switchRepoSubTab("megafork");
+      const chk = Array.from(document.querySelectorAll(".mf-src-chk")).find((c) => c.value === d.mfAdd);
+      if (chk && !chk.disabled) { chk.checked = true; showToast(`Selected ${d.mfAdd} in MegaFork Studio!`); }
+      else showToast("Track or verify license compatibility first.");
+      return;
+    }
+    if (d.updAct) {
+      const r = await api("/api/updates/integrate", "POST", { id: d.updId, repo: d.updRepo, sha: d.updSha, target_runtime_id: $("combinerTarget")?.value || STATE?.config?.active_runtime, strategy: d.updAct });
+      if (r.ok) { UPDATES_STATE = r.status; APPROVALS = r.approvals || APPROVALS; renderUpdatesSensor(); renderApprovals(); renderRepositories(); showToast(r.message || "Integrated!"); }
+      else showToast(r.error);
+      return;
+    }
+    if (d.updDismiss) { const r = await api("/api/updates/dismiss", "POST", { id: d.updDismiss }); if (r.ok) { UPDATES_STATE = r; renderUpdatesSensor(); } return; }
+    if (d.trackCand) {
+      const r = await api("/api/workshop/add-repo", "POST", { repo: d.trackCand, category: "fork", vendor: "cross", tag: d.candTag || "PortWatch Scout", license: "GPL-3.0-or-later" });
+      if (r.ok) { STATE = r.state; renderRepositories(); showToast(`Tracked ${d.trackCand}!`); }
+      return;
+    }
     if (d.activateRt) { const r = await api("/api/settings", "POST", { active_runtime: d.activateRt }); if (r.ok) { STATE = r.state; renderAll(); } }
     if (d.buildRt) { switchTab("dev"); switchDevSubTab("viewport"); const r = await api("/api/runtime/build", "POST", { runtime_id: d.buildRt }); showToast(r.ok ? `Building ${d.buildRt}...` : r.error); }
     if (d.restoreSave) { const r = await api("/api/saves/restore", "POST", { slot: d.restoreSave }); showToast(r.ok ? r.message : r.error); await refreshState(); }
@@ -1178,6 +1564,7 @@ function connectSSE() {
     else location.reload();
   });
   es.addEventListener("job_done", async (ev) => { const d = JSON.parse(ev.data); showToast(`Job ${d.kind} finished (exit ${d.exit_code}).`); await refreshState(); });
+  es.addEventListener("updates_found", (ev) => { try { UPDATES_STATE = JSON.parse(ev.data); renderUpdatesSensor(); renderRepositories(); } catch (_) {} });
 }
 
 window.addEventListener("DOMContentLoaded", async () => {
@@ -1188,7 +1575,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     await initPagesDB();
   }
   await refreshState();
-  await Promise.all([loadFeed24h(), loadChatState(), loadApprovals()]);
+  await Promise.all([loadFeed24h(), loadChatState(), loadApprovals(), loadUpdatesStatus()]);
   renderHomeLower();
   connectSSE();
   if (PAGES_MODE) showToast("GitHub Pages Interactive Preview active");

@@ -90,6 +90,7 @@
               <span class="tray-dot" id="trayDot"></span>
               <span>Tray</span>
             </span>
+            <button class="raised-btn raised-xs updates-pill" id="updatesPillBtn" title="PortWatch & Repo Update Sensor">🔔 0 Updates</button>
             <button class="raised-btn raised-xs" id="topFocusBtn" title="Center / Focus Active Game Window">Focus Game</button>
             <span class="dev-badge hidden" id="devModePill">DEV HOT</span>
             <span class="pages-badge hidden" id="pagesModePill" title="Running interactively in GitHub Pages Static Preview">PAGES PREVIEW</span>
@@ -185,16 +186,22 @@
           <div class="mods-full-grid" id="modsFullGrid"></div>
         </section>
 
-        <!-- REPOSITORIES & COMMIT APPROVALS -->
+        <!-- REPOSITORIES, DISCOVERY ALGO, UPDATE SENSOR & MEGAFORK STUDIO -->
         <section class="tab-pane" id="tab-repositories">
           <div class="pane-head">
             <div>
-              <h2>Shared Repositories, Stack Aggregator &amp; Approvals</h2>
-              <p class="sub">Clone community AMD &amp; NVIDIA forks, aggregate compatible GPL-3.0 stacks safely, and approve commits against the GPL-2.0 Firewall.</p>
+              <h2>Repositories, Discovery Algo, Update Sensor &amp; MegaFork Studio</h2>
+              <p class="sub">Curated mainlines, community forks &amp; MegaForks, ranked discovery, live PortWatch update sensing, and GPL-2.0 Firewall enforcement.</p>
             </div>
             <div class="pane-actions">
-              <button class="raised-btn raised-sm" id="toggleAddRepoBtn">+ Add Shared Repo</button>
-              <button class="raised-btn raised-play-sm" id="scanWorkshopBtn">⟳ Scan Repos &amp; Tracker</button>
+              <div class="seg-group" id="repoSubTabs">
+                <button class="seg-btn active" data-reposub="tracked">Curated &amp; Tracked</button>
+                <button class="seg-btn" data-reposub="discover">Discover Algo</button>
+                <button class="seg-btn" data-reposub="updates">Update Sensor</button>
+                <button class="seg-btn" data-reposub="megafork">MegaFork Studio</button>
+              </div>
+              <button class="raised-btn raised-sm" id="toggleAddRepoBtn">+ Add Repo</button>
+              <button class="raised-btn raised-play-sm" id="scanWorkshopBtn">⟳ Sync Tracker</button>
             </div>
           </div>
 
@@ -202,6 +209,12 @@
             <div class="card-head"><span>ADD SHARED GITHUB REPOSITORY</span></div>
             <div class="combiner-bar">
               <input type="text" id="addRepoSlugInput" class="grey-input" style="flex:1.4;" placeholder="owner/repository-name" />
+              <select id="addRepoCatSelect" class="grey-input">
+                <option value="fork">Fork</option>
+                <option value="main">Mainline</option>
+                <option value="megafork">MegaFork</option>
+                <option value="standalone">Standalone</option>
+              </select>
               <select id="addRepoVendorSelect" class="grey-input">
                 <option value="nvidia">NVIDIA</option>
                 <option value="amd">AMD</option>
@@ -218,60 +231,176 @@
             </div>
           </div>
 
-          <div class="two-col" style="margin-bottom:12px;">
-            <div class="grey-card">
-              <div class="card-head"><span>ROLLING COMBINER (CHERRY-PICK OR SUBMIT FOR APPROVAL)</span></div>
-              <div class="combiner-bar">
-                <select id="combinerTarget" class="grey-input"></select>
-                <select id="combinerSource" class="grey-input"></select>
-                <button class="raised-btn raised-sm" id="fetchCommitsBtn">Load Commits</button>
+          <!-- Sub-pane 1: Curated & Tracked -->
+          <div class="repo-subpane active" id="reposub-tracked">
+            <div class="two-col" style="margin-bottom:12px;">
+              <div class="grey-card">
+                <div class="card-head"><span>ROLLING COMBINER (CHERRY-PICK OR SUBMIT FOR APPROVAL)</span></div>
+                <div class="combiner-bar">
+                  <select id="combinerTarget" class="grey-input"></select>
+                  <select id="combinerSource" class="grey-input"></select>
+                  <button class="raised-btn raised-sm" id="fetchCommitsBtn">Load Commits</button>
+                </div>
+                <div class="commits-list" id="combinerCommitsList"><div class="muted">Select a shared fork and click Load Commits.</div></div>
               </div>
-              <div class="commits-list" id="combinerCommitsList"><div class="muted">Select a shared fork and click Load Commits.</div></div>
+
+              <div class="grey-card">
+                <div class="card-head">
+                  <span>COMMIT APPROVALS QUEUE</span>
+                  <div class="pane-actions">
+                    <label class="check-row" style="font-size:11px;color:var(--text-muted);display:flex;align-items:center;gap:5px;">
+                      <input type="checkbox" id="approvalShareChatChk" checked /> Share to #fork-approvals
+                    </label>
+                    <button class="raised-btn raised-xs" id="toggleManualApprovalBtn">+ Submit Commit</button>
+                  </div>
+                </div>
+                <div class="combiner-bar hidden" id="manualApprovalForm">
+                  <input type="text" id="appRepoInput" class="grey-input rect-sm" style="flex:1;" placeholder="owner/repo" />
+                  <input type="text" id="appShaInput" class="grey-input rect-sm" style="width:95px;" placeholder="SHA" />
+                  <input type="text" id="appSubjInput" class="grey-input rect-sm" style="flex:1.2;" placeholder="Commit summary..." />
+                  <button class="raised-btn raised-play-sm" id="submitManualApprovalBtn">Submit</button>
+                </div>
+                <div class="commits-list" id="approvalsList"><div class="muted">No pending commit approvals yet.</div></div>
+              </div>
             </div>
 
             <div class="grey-card">
-              <div class="card-head">
-                <span>COMMIT APPROVALS QUEUE</span>
+              <div class="card-head" style="flex-wrap:wrap;">
+                <span>CURATED CATALOG &amp; TRACKED REPOS (LICENSE FIREWALL ENFORCED)</span>
                 <div class="pane-actions">
-                  <label class="check-row" style="font-size:11px;color:var(--text-muted);display:flex;align-items:center;gap:5px;">
-                    <input type="checkbox" id="approvalShareChatChk" checked /> Share to #fork-approvals
-                  </label>
-                  <button class="raised-btn raised-xs" id="toggleManualApprovalBtn">+ Submit Commit</button>
+                  <select id="aggregateModeSelect" class="grey-input rect-sm" title="Stack Aggregation Mode">
+                    <option value="approval_queue">Mode: Queue Approvals</option>
+                    <option value="combine_branch">Mode: Combine Branch</option>
+                  </select>
+                  <button class="raised-btn raised-play-sm" id="aggregateSelectedBtn">⚡ Aggregate Selected</button>
+                  <div class="seg-group seg-sm" id="repoVendorFilter">
+                    <button class="seg-btn active" data-vendor="all">All</button>
+                    <button class="seg-btn" data-vendor="cat:main">Mains</button>
+                    <button class="seg-btn" data-vendor="cat:megafork">MegaForks</button>
+                    <button class="seg-btn" data-vendor="nvidia">NVIDIA</button>
+                    <button class="seg-btn" data-vendor="amd">AMD</button>
+                    <button class="seg-btn" data-vendor="standalone">Standalone</button>
+                  </div>
                 </div>
               </div>
-              <div class="combiner-bar hidden" id="manualApprovalForm">
-                <input type="text" id="appRepoInput" class="grey-input rect-sm" style="flex:1;" placeholder="owner/repo" />
-                <input type="text" id="appShaInput" class="grey-input rect-sm" style="width:95px;" placeholder="SHA" />
-                <input type="text" id="appSubjInput" class="grey-input rect-sm" style="flex:1.2;" placeholder="Commit summary..." />
-                <button class="raised-btn raised-play-sm" id="submitManualApprovalBtn">Submit</button>
+              <div class="repo-table-wrap">
+                <table class="repo-table">
+                  <thead><tr><th style="width:28px;"><input type="checkbox" id="repoSelectAllChk" title="Select all shown" /></th><th>Repo</th><th>Type</th><th>Vendor</th><th>Role</th><th>License</th><th>Stars / 7d</th><th>Actions</th></tr></thead>
+                  <tbody id="workshopRepoTbody"></tbody>
+                </table>
               </div>
-              <div class="commits-list" id="approvalsList"><div class="muted">No pending commit approvals yet.</div></div>
             </div>
           </div>
 
-          <div class="grey-card">
-            <div class="card-head" style="flex-wrap:wrap;">
-              <span>TRACKED REPOSITORIES (LICENSE FIREWALL ENFORCED)</span>
-              <div class="pane-actions">
-                <select id="aggregateModeSelect" class="grey-input rect-sm" title="Stack Aggregation Mode">
-                  <option value="approval_queue">Mode: Queue Approvals</option>
-                  <option value="combine_branch">Mode: Combine Branch</option>
+          <!-- Sub-pane 2: Repo Search & Ranking Discovery Algo -->
+          <div class="repo-subpane" id="reposub-discover">
+            <div class="grey-card">
+              <div class="card-head">
+                <span>REPO DISCOVERY &amp; RANKING ALGORITHM (PORTWATCH + GITHUB + FORK TREES)</span>
+                <span class="muted" id="discoverStatusMeta" style="font-size:11px;">Scored 0–100 by recency, stars, forks &amp; technical match</span>
+              </div>
+              <div class="discover-chips">
+                <button class="raised-btn raised-xs" data-discover-preset="megafork">MegaForks</button>
+                <button class="raised-btn raised-xs" data-discover-preset="nvidia">NVIDIA 8GB Stack</button>
+                <button class="raised-btn raised-xs" data-discover-preset="amd">AMD RDNA3 / Wave64</button>
+                <button class="raised-btn raised-xs" data-discover-preset="dxil">DXIL / Async Queues</button>
+              </div>
+              <div class="combiner-bar">
+                <input type="text" id="discoverQueryInput" class="grey-input" style="flex:1.4;" placeholder="Search keywords (e.g. megafork, wave64, 8gb, kelvaroq) or leave blank for top ranked..." />
+                <select id="discoverVendorSel" class="grey-input">
+                  <option value="all">All Vendors</option>
+                  <option value="nvidia">NVIDIA</option>
+                  <option value="amd">AMD</option>
+                  <option value="cross">Cross-Vendor</option>
+                  <option value="standalone">Standalone</option>
                 </select>
-                <button class="raised-btn raised-play-sm" id="aggregateSelectedBtn">⚡ Aggregate Selected</button>
-                <div class="seg-group seg-sm" id="repoVendorFilter">
-                  <button class="seg-btn active" data-vendor="all">All</button>
-                  <button class="seg-btn" data-vendor="nvidia">NVIDIA</button>
-                  <button class="seg-btn" data-vendor="amd">AMD</button>
-                  <button class="seg-btn" data-vendor="cross">Cross</button>
-                  <button class="seg-btn" data-vendor="standalone">Standalone</button>
+                <select id="discoverCatSel" class="grey-input">
+                  <option value="all">All Types</option>
+                  <option value="main">Mains</option>
+                  <option value="megafork">MegaForks</option>
+                  <option value="fork">Forks</option>
+                  <option value="standalone">Standalone</option>
+                </select>
+                <label class="check-row" style="font-size:11px;color:var(--text-muted);display:flex;align-items:center;gap:4px;"><input type="checkbox" id="discoverForksChk" checked /> Crawl Fork Trees</label>
+                <label class="check-row" style="font-size:11px;color:var(--text-muted);display:flex;align-items:center;gap:4px;"><input type="checkbox" id="discoverPwChk" checked /> PortWatch</label>
+                <button class="raised-btn raised-play-sm" id="runDiscoverBtn">Run Discovery Algo</button>
+              </div>
+              <div class="repo-table-wrap" style="max-height:360px;">
+                <table class="repo-table">
+                  <thead><tr><th>Score</th><th>Repo</th><th>Type</th><th>Vendor</th><th>Firewall</th><th>Stars / 7d</th><th>Why Ranked</th><th>Actions</th></tr></thead>
+                  <tbody id="discoverResultsTbody"><tr><td colspan="8" class="muted">Click <strong>Run Discovery Algo</strong> to rank curated mainlines, MegaForks, PortWatch efforts &amp; live GitHub forks.</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-pane 3: Automatic PortWatch + Repo Update Sensor -->
+          <div class="repo-subpane" id="reposub-updates">
+            <div class="two-col">
+              <div class="grey-card">
+                <div class="card-head">
+                  <span>SENSED UPSTREAM &amp; PORTWATCH UPDATES</span>
+                  <div class="pane-actions">
+                    <span class="muted" id="updatesMetaLabel" style="font-size:11px;">Not checked yet</span>
+                    <button class="raised-btn raised-play-sm" id="checkUpdatesBtn">⟳ Check Now</button>
+                  </div>
+                </div>
+                <div class="commits-list" id="updatesSensorList" style="max-height:390px;">
+                  <div class="muted">Click <strong>Check Now</strong> to poll PortWatch &amp; tracked GitHub commits for newly pushed updates.</div>
+                </div>
+              </div>
+
+              <div class="grey-card">
+                <div class="card-head">
+                  <span>PORTWATCH SCOUT CHANGES &amp; NEW CANDIDATES</span>
+                  <span class="muted" id="pwUpdatedLabel" style="font-size:11px;">Live Tracker</span>
+                </div>
+                <div class="commits-list" id="portwatchChangesBox" style="max-height:390px;">
+                  <div class="muted">PortWatch scout updates &amp; newly spotted efforts appear here after scanning.</div>
                 </div>
               </div>
             </div>
-            <div class="repo-table-wrap">
-              <table class="repo-table">
-                <thead><tr><th style="width:28px;"><input type="checkbox" id="repoSelectAllChk" title="Select all shown" /></th><th>Repo</th><th>Vendor</th><th>Role</th><th>License</th><th>Stars</th><th>Last Push</th><th>Actions</th></tr></thead>
-                <tbody id="workshopRepoTbody"></tbody>
-              </table>
+          </div>
+
+          <!-- Sub-pane 4: Personal MegaFork Studio -->
+          <div class="repo-subpane" id="reposub-megafork">
+            <div class="two-col">
+              <div class="grey-card">
+                <div class="card-head"><span>COMBINE BASE MAIN + FORKS INTO YOUR OWN MEGAFORK</span></div>
+                <div class="form-stack">
+                  <label>Custom MegaFork Name <input type="text" id="mfNameInput" class="grey-input" value="My Custom MegaFork" /></label>
+                  <div class="two-col">
+                    <label>Base Mainline Repository
+                      <select id="mfBaseSelect" class="grey-input"></select>
+                    </label>
+                    <label>Target GPU Stack
+                      <select id="mfVendorSelect" class="grey-input">
+                        <option value="cross">Cross-Vendor (AMD + NVIDIA)</option>
+                        <option value="nvidia">NVIDIA Optimized</option>
+                        <option value="amd">AMD RDNA Optimized</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div class="muted" style="font-size:11.5px;">Select GPL-3.0 forks to merge onto your MegaFork branch (GPL-2.0 Firewall enforced):</div>
+                  <div id="mfSourcesList" style="display:flex;flex-direction:column;gap:5px;max-height:175px;overflow-y:auto;"></div>
+                  <div class="pane-actions">
+                    <label class="check-row" style="font-size:11.5px;"><input type="checkbox" id="mfDryRunChk" checked /> Dry-Run Plan First</label>
+                    <label class="check-row" style="font-size:11.5px;"><input type="checkbox" id="mfAutoBuildChk" /> Cargo Build After Merge</label>
+                    <button class="raised-btn raised-play-sm" id="buildMegaforkBtn">⚡ Build &amp; Activate MegaFork</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="grey-card">
+                <div class="card-head">
+                  <span>MEGAFORK MANIFEST &amp; RUNTIME LAUNCH</span>
+                  <div class="pane-actions">
+                    <button class="raised-btn raised-xs" id="mfBuildRuntimeBtn">Cargo Build</button>
+                    <button class="raised-btn raised-play-sm" id="mfLaunchGameBtn">▶ Run With MegaFork</button>
+                  </div>
+                </div>
+                <pre class="env-preview" id="mfResultBox" style="max-height:360px;">Configure your base mainline and check forks on the left, then click ⚡ Build &amp; Activate MegaFork. (Uncheck Dry-Run to clone &amp; merge locally into ./workspace/runtimes/)</pre>
+              </div>
             </div>
           </div>
         </section>
@@ -466,6 +595,37 @@
                 </div>
               </div>
             </div>
+
+            <div class="grey-card">
+              <div class="card-head">
+                <span>FORK IT YOURSELF (OWN YOUR DECK OR RUNTIME MEGAFORK)</span>
+                <div class="pane-actions">
+                  <button class="raised-btn raised-xs" id="openGhForkUrlBtn">Open GitHub Fork ↗</button>
+                </div>
+              </div>
+              <div class="form-stack">
+                <div class="two-col">
+                  <label>Target Repository
+                    <select id="selfForkTargetSel" class="grey-input rect-sm">
+                      <option value="launcher">ViceDeck Launcher (Self-Fork)</option>
+                      <option value="runtime">Active Runtime / MegaFork</option>
+                    </select>
+                  </label>
+                  <label>Your GitHub Username <input type="text" id="selfForkUserInput" class="grey-input rect-sm" placeholder="your-github-handle" /></label>
+                </div>
+                <div class="two-col">
+                  <label>Fork Repository Name <input type="text" id="selfForkRepoInput" class="grey-input rect-sm" placeholder="vicedeck (or custom-megafork)" /></label>
+                  <label>Working Branch Name <input type="text" id="selfForkBranchInput" class="grey-input rect-sm" value="custom/my-vicedeck" /></label>
+                </div>
+                <div class="path-browse-row">
+                  <input type="password" id="ghTokenInput" class="grey-input rect-sm" style="flex:1;" placeholder="Optional GitHub PAT for 1-click API fork (saved strictly to .vicedeck.local.json)" />
+                  <button class="raised-btn raised-sm" id="saveGhTokenBtn">Save Token</button>
+                  <button class="raised-btn raised-sm" id="runSelfForkBtn">Configure My Fork &amp; Branch</button>
+                  <button class="raised-btn raised-play-sm" id="pushSelfForkBtn">Push to My Fork ↑</button>
+                </div>
+                <div class="muted" id="selfForkStatusLine" style="font-size:11.5px;">Preserves upstream tracking, sets up your personal remote (my-fork), and lets you push your own customized builds.</div>
+              </div>
+            </div>
           </div>
 
           <div class="dev-subpane" id="devsub-ai">
@@ -478,8 +638,9 @@
                 <div class="form-stack">
                   <div class="agent-chips">
                     <button class="raised-btn raised-xs" data-agent-goal="Auto-tune my GPU and initialize living workspace">Auto-Tune My GPU</button>
-                    <button class="raised-btn raised-xs" data-agent-goal="Initialize living workspace folders">Setup Living Workspace</button>
-                    <button class="raised-btn raised-xs" data-agent-goal="Scan and aggregate compatible shared forks">Aggregate Forks</button>
+                    <button class="raised-btn raised-xs" data-agent-goal="Discover top ranked AMD and NVIDIA forks">Discover Top Forks</button>
+                    <button class="raised-btn raised-xs" data-agent-goal="Check PortWatch for updates and aggregate compatible forks">Check &amp; Integrate Updates</button>
+                    <button class="raised-btn raised-xs" data-agent-goal="Preview building my custom MegaFork stack">Build My MegaFork</button>
                     <button class="raised-btn raised-xs" data-agent-goal="Audit pending commit approvals">Audit Approvals</button>
                   </div>
                   <input type="text" id="agentGoalInput" class="grey-input" placeholder="Describe goal (e.g. Setup workspace, tune AMD RDNA3, aggregate forks)..." />
@@ -589,6 +750,7 @@
                 <button class="guide-link-btn" data-guide-target="g-approvals">4. Aggregator &amp; Approvals</button>
                 <button class="guide-link-btn" data-guide-target="g-ai">5. Agentic AI &amp; Tooling</button>
                 <button class="guide-link-btn" data-guide-target="g-dev">6. Non-Edge Window &amp; Pages</button>
+                <button class="guide-link-btn" data-guide-target="g-discover">7. Discovery, Updates &amp; MegaFork</button>
               </div>
             </aside>
 
@@ -674,6 +836,18 @@ python dev.py --port 18420
 
 # Optional: enable embedded frameless window + live PrintWindow capture
 pip install -r requirements.txt</pre>
+                </div>
+              </div>
+
+              <div class="grey-card guide-card" id="g-discover">
+                <div class="card-head"><span>7. REPO DISCOVERY ALGO, PORTWATCH SENSOR, MEGAFORK &amp; SELF-FORK</span></div>
+                <div class="guide-content">
+                  <ul class="guide-list">
+                    <li><strong>Curated Mains, Forks &amp; MegaForks:</strong> ViceDeck ships 19 pre-vetted upstream repositories grouped by <em>Mains</em>, <em>MegaForks</em>, <em>GPU Forks</em>, and <em>Standalone</em>.</li>
+                    <li><strong>Discovery &amp; Ranking Algo:</strong> Inside <strong>Repositories → Discover Algo</strong>, search across PortWatch efforts, PortWatch Scout candidates, live GitHub search results, and upstream fork trees scored 0–100.</li>
+                    <li><strong>Update Sensor:</strong> Polls PortWatch and tracked commits automatically, surfacing a topbar <em>Updates</em> alert so you can Pull, Cherry-Pick, Queue Approval, or Merge into your active stack.</li>
+                    <li><strong>MegaFork Studio &amp; Fork It Yourself:</strong> Build your own combined GPL-3.0 stack inside <strong>MegaFork Studio</strong>, then configure your own GitHub fork &amp; branch inside <strong>Developer Dashboard → Git, Fork &amp; Push</strong>.</li>
+                  </ul>
                 </div>
               </div>
             </div>

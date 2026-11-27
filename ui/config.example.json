@@ -1,7 +1,8 @@
 {
-  "launcher_version": "2.0.0",
+  "launcher_version": "2.1.0",
   "workspace_dir": "./workspace",
-  "tracker_url": "",
+  "tracker_url": "https://portwatch-vi.xyz/data/tracker.json",
+  "update_check_interval_min": 15,
   "game": {
     "title": "Miami Simulator",
     "studio": "Sim Runtime Target",
@@ -78,14 +79,14 @@
   "runtimes": [
     {
       "id": "nvidia_combined_diag",
-      "name": "NVIDIA 8GB Stack (Diag)",
+      "name": "NVIDIA 8GB Stack (MiniVI Diag)",
       "vendor": "nvidia",
-      "repo_path": "./workspace/runtimes/nvidia-stack",
+      "repo_path": "./workspace/runtimes/minivi",
       "branch": "main",
-      "upstream": "vicedeck-community/nvidia-vram-stack",
+      "upstream": "Androtim/MiniVI",
       "license": "GPL-3.0-or-later",
       "standalone_only": false,
-      "exe_path": "./workspace/runtimes/nvidia-stack/target/diag/runtime-host.exe",
+      "exe_path": "./workspace/runtimes/minivi/target/diag/victory.exe",
       "cache_dir": "./workspace/cache/nvidia-diag",
       "build_profile": "diag",
       "build_args": ["--locked", "--profile", "diag"],
@@ -93,44 +94,59 @@
     },
     {
       "id": "amd_rdna_diag",
-      "name": "AMD RDNA3 / Wave64 Stack (Diag)",
+      "name": "AMD RDNA3 / Wave64 (Belobug Diag)",
       "vendor": "amd",
-      "repo_path": "./workspace/runtimes/amd-rdna-stack",
+      "repo_path": "./workspace/runtimes/belobug-amd",
       "branch": "main",
-      "upstream": "vicedeck-community/amd-rdna-wave64",
+      "upstream": "Belobug/VIctory-Belobug-AMD",
       "license": "GPL-3.0-or-later",
       "standalone_only": false,
-      "exe_path": "./workspace/runtimes/amd-rdna-stack/target/diag/runtime-host.exe",
+      "exe_path": "./workspace/runtimes/belobug-amd/target/diag/victory.exe",
       "cache_dir": "./workspace/cache/amd-diag",
       "build_profile": "diag",
       "build_args": ["--locked", "--profile", "diag"],
       "notes": "RDNA2/RDNA3 Wave64 compute tuning, descriptor sync optimization, and high-throughput shader cache."
     },
     {
-      "id": "cross_release",
-      "name": "Cross-Vendor Optimized (Release)",
-      "vendor": "cross",
-      "repo_path": "./workspace/runtimes/miami-runtime-core",
+      "id": "nvidia_megafork_release",
+      "name": "NVIDIA MegaFork (Combined Release)",
+      "vendor": "nvidia",
+      "repo_path": "./workspace/runtimes/nvidia-megafork",
       "branch": "main",
-      "upstream": "vicedeck-community/miami-runtime-core",
+      "upstream": "rorodev6/victory-nvidia-megafork",
       "license": "GPL-3.0-or-later",
       "standalone_only": false,
-      "exe_path": "./workspace/runtimes/miami-runtime-core/target/release/runtime-host.exe",
+      "exe_path": "./workspace/runtimes/nvidia-megafork/target/release/victory.exe",
+      "cache_dir": "./workspace/cache/megafork-release",
+      "build_profile": "release",
+      "build_args": ["--locked", "--release"],
+      "notes": "Community MegaFork combining NVIDIA 8GB reclaim, async submission, and multi-fork rendering patches."
+    },
+    {
+      "id": "cross_release",
+      "name": "Kelvaroq / Upstream Core (Release)",
+      "vendor": "cross",
+      "repo_path": "./workspace/runtimes/kelvaroq",
+      "branch": "main",
+      "upstream": "stellarr-studio/kelvaroq",
+      "license": "GPL-3.0-or-later",
+      "standalone_only": false,
+      "exe_path": "./workspace/runtimes/kelvaroq/target/release/kelvaroq.exe",
       "cache_dir": "./workspace/cache/cross-release",
       "build_profile": "release",
       "build_args": ["--locked", "--release"],
-      "notes": "Release LTO runtime supporting cross-vendor DXIL async pipeline compilation and offline warming."
+      "notes": "Release LTO runtime supporting cross-vendor DXIL async pipeline compilation and extended playtests."
     },
     {
       "id": "isolated_gpl2",
       "name": "Isolated Standalone [GPL-2.0-only]",
       "vendor": "standalone",
-      "repo_path": "./workspace/runtimes/isolated-standalone",
+      "repo_path": "./workspace/runtimes/xcl",
       "branch": "main",
-      "upstream": "vicedeck-community/isolated-gpl2-core",
+      "upstream": "xcl-dev/xcl",
       "license": "GPL-2.0-only",
       "standalone_only": true,
-      "exe_path": "./workspace/runtimes/isolated-standalone/target/release/standalone-host.exe",
+      "exe_path": "./workspace/runtimes/xcl/target/release/xcl.exe",
       "cache_dir": "./workspace/cache/isolated",
       "build_profile": "release",
       "build_args": ["--release", "--locked"],
@@ -422,43 +438,153 @@
   ],
   "tracked_repos": [
     {
-      "repo": "vicedeck-community/nvidia-vram-stack",
-      "tag": "NVIDIA 8GB Stack",
+      "repo": "Marvisak/VIctory",
+      "tag": "Upstream Core Mainline",
+      "category": "main",
+      "vendor": "cross",
+      "license": "GPL-3.0-or-later",
+      "combinable": true
+    },
+    {
+      "repo": "stellarr-studio/kelvaroq",
+      "tag": "Mainline Playable Runtime",
+      "category": "main",
       "vendor": "nvidia",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
     {
-      "repo": "vicedeck-community/amd-rdna-wave64",
-      "tag": "AMD Wave64 Compute",
+      "repo": "Belobug/VIctory-Belobug-AMD",
+      "tag": "AMD Mainline (#1 PortWatch)",
+      "category": "main",
       "vendor": "amd",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
     {
-      "repo": "vicedeck-community/miami-runtime-core",
-      "tag": "Cross-Vendor Core",
+      "repo": "DexNom/VIctory",
+      "tag": "AMD RDNA / FidelityFX Main",
+      "category": "main",
+      "vendor": "amd",
+      "license": "GPL-3.0-or-later",
+      "combinable": true
+    },
+    {
+      "repo": "fxceless/victory-fork",
+      "tag": "DXIL & WC-Skip Mainline",
+      "category": "main",
       "vendor": "cross",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
     {
-      "repo": "vicedeck-community/dxil-async-pipelines",
-      "tag": "DXIL & Async Queues",
+      "repo": "rorodev6/victory-nvidia-megafork",
+      "tag": "NVIDIA 8GB MegaFork",
+      "category": "megafork",
+      "vendor": "nvidia",
+      "license": "GPL-3.0-or-later",
+      "combinable": true
+    },
+    {
+      "repo": "Fayberr/Victory-United",
+      "tag": "Cross-Vendor United MegaFork",
+      "category": "megafork",
       "vendor": "cross",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
     {
-      "repo": "vicedeck-community/overlay-script-sdk",
-      "tag": "Living Overlay SDK",
-      "vendor": "standalone",
-      "license": "MIT",
-      "combinable": false
+      "repo": "NitricAcidDev/VIctory-Omega-Fork",
+      "tag": "Omega Combined MegaFork",
+      "category": "megafork",
+      "vendor": "cross",
+      "license": "GPL-3.0-or-later",
+      "combinable": true
     },
     {
-      "repo": "vicedeck-community/isolated-gpl2-core",
-      "tag": "Standalone Only (GPL-2.0)",
+      "repo": "Bebrik229/VIctory-NVIDIA-Hybrid",
+      "tag": "Hybrid NVIDIA MegaFork",
+      "category": "megafork",
+      "vendor": "nvidia",
+      "license": "GPL-3.0-or-later",
+      "combinable": true
+    },
+    {
+      "repo": "Androtim/MiniVI",
+      "tag": "8GB VRAM Guard Fork",
+      "category": "fork",
+      "vendor": "nvidia",
+      "license": "GPL-3.0-or-later",
+      "combinable": true
+    },
+    {
+      "repo": "trustno1-coder/VIctory-NVIDIA",
+      "tag": "NVIDIA Frame Pacing Fork",
+      "category": "fork",
+      "vendor": "nvidia",
+      "license": "GPL-3.0-or-later",
+      "combinable": true
+    },
+    {
+      "repo": "avatarmanz/VIctory-7900XTX",
+      "tag": "AMD 7900XTX Wave64 Fork",
+      "category": "fork",
+      "vendor": "amd",
+      "license": "GPL-3.0-or-later",
+      "combinable": true
+    },
+    {
+      "repo": "uiliannn/VItoriaBr",
+      "tag": "Descriptor Sync Fork",
+      "category": "fork",
+      "vendor": "nvidia",
+      "license": "GPL-3.0-or-later",
+      "combinable": true
+    },
+    {
+      "repo": "Zettrox/ztrx",
+      "tag": "NVIDIA Compute & Shader Fork",
+      "category": "fork",
+      "vendor": "nvidia",
+      "license": "GPL-3.0-or-later",
+      "combinable": true
+    },
+    {
+      "repo": "DoubleGhosty/cool_fox",
+      "tag": "Formats & Porting Fork",
+      "category": "fork",
+      "vendor": "cross",
+      "license": "GPL-3.0-or-later",
+      "combinable": true
+    },
+    {
+      "repo": "CuteBooty/victory-8gb",
+      "tag": "8GB Memory Trim Fork",
+      "category": "fork",
+      "vendor": "nvidia",
+      "license": "GPL-3.0-or-later",
+      "combinable": true
+    },
+    {
+      "repo": "Yaekai/victory-scarlett-3070",
+      "tag": "RTX 3070 8GB Fork",
+      "category": "fork",
+      "vendor": "nvidia",
+      "license": "GPL-3.0-or-later",
+      "combinable": true
+    },
+    {
+      "repo": "JMAN730/project-flamingo",
+      "tag": "Project Flamingo Fork",
+      "category": "fork",
+      "vendor": "cross",
+      "license": "GPL-3.0-or-later",
+      "combinable": true
+    },
+    {
+      "repo": "xcl-dev/xcl",
+      "tag": "Standalone Only (GPL-2.0 Firewall)",
+      "category": "standalone",
       "vendor": "standalone",
       "license": "GPL-2.0-only",
       "combinable": false

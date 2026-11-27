@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>Unified AMD + NVIDIA Runtime Hub, Off-Discord P2P Chat, Agentic Workbench &amp; Non-Edge Native Deck &mdash; Compatible with Miami Simulator</strong>
+  <strong>Unified AMD + NVIDIA Runtime Hub, Repo Discovery Algo, PortWatch Update Sensor, MegaFork Studio &amp; P2P Chat &mdash; Compatible with Miami Simulator</strong>
 </p>
 
 <p align="center">
@@ -16,7 +16,7 @@
 
 ---
 
-**ViceDeck** is a lightweight, zero-compile desktop runtime hub and community collaboration workspace built for **Miami Simulator** across **AMD** and **NVIDIA** GPUs. Run it straight from a ZIP or clone in its own **Edge-free native window** (`pywebview` + stdlib `tkinter` host), pick your own game files, install mod ZIPs and community forks in-app, aggregate compatible GPL-3.0 stacks behind a strict **GPL-2.0 Firewall**, collaborate off-Discord over direct P2P chat, and run **approval-gated agentic automation** or preview the interactive deck directly on **GitHub Pages**.
+**ViceDeck** is a lightweight, zero-compile desktop runtime hub and community collaboration workspace built for **Miami Simulator** across **AMD** and **NVIDIA** GPUs. Grab the ZIP or clone to run in its **Edge-free native window** (`pywebview` + stdlib `tkinter` host), browse your own game files, rank community repositories via the **Discovery Algorithm**, pull live **PortWatch & GitHub updates**, stitch multiple GPL-3.0 forks into your own **MegaFork**, fork the deck for yourself, collaborate off-Discord over direct P2P chat, or test interactively right on **GitHub Pages**.
 
 ## GitHub Pages Interactive Preview
 
@@ -25,26 +25,31 @@ ViceDeck includes a zero-404 static preview mode (`PAGES PREVIEW`) that runs int
 1. Enable **Settings → Pages** using either:
    - **GitHub Actions** (already configured in [`.github/workflows/pages.yml`](.github/workflows/pages.yml)), or
    - **Deploy from branch:** `main` / `/ (root)` (root [`index.html`](index.html) redirects cleanly to `./ui/`).
-2. Try out **Hardware Presets**, **Mod toggles**, **Stack Aggregation**, **Agentic Planner**, **P2P Message mockups**, and the **Guide** right in the browser before downloading the ZIP.
+2. Try out the **Curated Mains/Forks/MegaForks Catalog**, **Repo Discovery Algo**, **Update Sensor**, **MegaFork Studio**, **Self-Fork**, **Agentic Planner**, **P2P Chat**, and the **Guide** right in your browser before downloading the ZIP.
 
 ---
 
 ## Screenshots Tour
 
-| Home Deck & Preset Bar | Mods & ZIP Archive Installer |
+| Home Deck & Live Update Pulse | Mods & ZIP Archive Installer |
 | :---: | :---: |
 | ![ViceDeck Home Deck](docs/screenshots/01-home.png) | ![Mods and ZIP Installer](docs/screenshots/02-mods.png) |
-| *Unified AMD + NVIDIA hero panel, rotating ticker, quick mods, and bottom Play bar.* | *Toggle hardware optimizations, stage mod ZIPs into `./workspace/mods/overlay/`, or add custom switches.* |
+| *Unified AMD + NVIDIA hero panel, live Update Sensor ticker, quick mods, and bottom Play bar.* | *Toggle hardware optimizations, stage mod ZIPs into `./workspace/mods/overlay/`, or add custom switches.* |
 
-| Shared Repositories & Stack Aggregator | Off-Discord P2P Chat & Fork Sharing |
+| Curated Mains, Forks & MegaForks | Repo Discovery & Ranking Algo (0–100) |
 | :---: | :---: |
-| ![Repositories and Aggregator](docs/screenshots/03-repositories.png) | ![P2P Messages](docs/screenshots/04-messages.png) |
-| *Install upstream forks, aggregate compatible GPL-3.0 branches, and enforce the GPL-2.0 Firewall.* | *Automatic LAN UDP `18429` discovery, VPN peer links, and one-click `Push Active Fork` cards.* |
+| ![Repositories and Aggregator](docs/screenshots/03-repositories.png) | ![Repo Discovery and Ranking Algo](docs/screenshots/08-discovery-algo.png) |
+| *19 curated Mains, MegaForks, GPU Forks, and Isolated repos behind the GPL-2.0 Firewall.* | *Ranks Curated, PortWatch efforts/candidates, live GitHub search, and fork trees 0–100.* |
+
+| Personal MegaFork Studio | Off-Discord P2P Chat & Fork Sharing |
+| :---: | :---: |
+| ![Personal MegaFork Studio](docs/screenshots/09-megafork-studio.png) | ![P2P Messages](docs/screenshots/04-messages.png) |
+| *Combine a mainline base with firewall-approved GPL-3.0 forks into your own custom runtime.* | *Automatic LAN UDP `18429` discovery, VPN peer links, and one-click `Push Active Fork` cards.* |
 
 | Developer Dashboard & Agentic AI Workbench | Built-In Interactive Guide |
 | :---: | :---: |
 | ![Agentic AI Workbench](docs/screenshots/05-agentic-workbench.png) | ![Built-In Guide](docs/screenshots/06-guide.png) |
-| *9 inspectable deck tools, approval-gated plan execution, Ollama/LM Studio & Zero-Key Prompt Bundles.* | *Six-section in-app setup manual covering files, P2P mesh, forks, aggregator, and agentic AI.* |
+| *13 inspectable deck tools, approval-gated plan execution, Ollama/LM Studio & Zero-Key Prompt Bundles.* | *Seven-section in-app setup manual covering discovery, MegaForks, updates, P2P, and agentic AI.* |
 
 <p align="center">
   <img src="docs/screenshots/07-settings.png" alt="ViceDeck Settings, Browse Pickers and Living Workspace" width="760" /><br />
@@ -55,26 +60,20 @@ ViceDeck includes a zero-404 static preview mode (`PAGES PREVIEW`) that runs int
 
 ## Features at a Glance
 
+- **Curated Mainlines, Forks & MegaForks Catalog**
+  - Ships 19 pre-vetted upstream repositories grouped by **Mains** (`Marvisak/VIctory`, `stellarr-studio/kelvaroq`, `Belobug/VIctory-Belobug-AMD`, `DexNom/VIctory`, `fxceless/victory-fork`), **MegaForks** (`rorodev6/victory-nvidia-megafork`, `Fayberr/Victory-United`, `NitricAcidDev/VIctory-Omega-Fork`, `Bebrik229/VIctory-NVIDIA-Hybrid`), popular GPU **Forks** (`Androtim/MiniVI`, `trustno1-coder/VIctory-NVIDIA`, `avatarmanz/VIctory-7900XTX`, etc.), and **Standalone** (`xcl-dev/xcl`).
+- **Repo Discovery & Ranking Algorithm (`/api/workshop/discover`)**
+  - Combines **PortWatch efforts & Scout candidates** (`portwatch-vi.xyz/data/tracker.json`), **GitHub Repository Search API**, **upstream fork-tree crawls**, and the **Curated Catalog**, scoring every repo `0–100` by recency, stars, forks, 7-day commit velocity, and technical match while gracefully handling GitHub rate limits.
+- **Automatic PortWatch & Repo Update Sensor (`/api/updates/*`)**
+  - Periodically polls PortWatch snapshots, tracked GitHub commit SHAs, and local clones in `./workspace/runtimes/`, lighting up the topbar **`🔔 Updates`** indicator so you can **Queue Approval**, **Cherry-Pick**, **Pull Runtime**, or **Merge** updates in one click.
+- **Personal MegaFork Studio (`/api/megafork/build`) & Fork It Yourself (`/api/dev/fork-self`)**
+  - Clone a GPL-3.0 base mainline into `./workspace/runtimes/<your-megafork>`, merge multiple selected community forks onto a clean `megafork/<slug>` branch with automatic conflict rollback and GPL-2.0 Firewall protection, activate it, `cargo build`, and launch **Miami Simulator** directly.
+  - Configure your own GitHub fork remote (`my-fork`), custom branch, and optional PAT in **Developer Dashboard → Git, Fork & Push** to fork, branch, and push your own deck or runtime build.
 - **ZIP-Ready Onboarding & Non-Edge Native Window (`vicedeck_window.py`)**
   - Launches inside an isolated **`pywebview` frameless window** or built-in **`tkinter` matte-charcoal host** (no Edge browser dependency or kiosk profile needed).
-  - Native **Browse...** pickers in **Settings → Living Folders** let ZIP users select `MiamiSimulator.exe`, `./workspace/`, or any custom mods folder in one click.
-- **Unified AMD + NVIDIA Profiles, Mod ZIP Installer & Runtimes**
-  - Pre-configured profiles for NVIDIA 8 GB / 12 GB+ GPUs and AMD RDNA2 / RDNA3 GPUs (`Wave64` compute, descriptor sync, mip caps, async pipeline tuning).
-  - Drag or pick any `.zip` / `.ini` / `.cfg` via **Mods → + Install Mod ZIP / File** to unpack safely into `./workspace/mods/overlay/<pack>/` and register a toggleable card.
-  - One-click **Install / Pull** on any community repository or Runtime card clones upstream repos cleanly into `./workspace/runtimes/`.
-- **Stack Aggregator, Rolling Combiner & License Firewall**
-  - Select multiple tracked community forks and click **⚡ Aggregate Selected** to generate a unified stack plan and queue commits for review.
-  - Enforces a strict **GPL-2.0 License Firewall** (blocks GPL-2.0-only / standalone repos from cross-branch aggregation or cherry-picking).
-  - Audit commits inside the **Commit Approvals Queue**, mirror updates to `#fork-approvals`, and auto-rollback cleanly on merge conflicts.
-- **Miami Simulator Launch & Display Control**
-  - Persistent bottom bar with **Title**, **Hardware Profile**, **Play Mode** (`Single Player` / `Multiplayer`), **Window Mode** (`800×450`, `1280×720`, `Borderless`, `Fullscreen`, or docked **In Dev Window**), and the signature Vice-gradient **▶ PLAY** control.
-- **Off-Discord P2P Chat Mesh**
-  - Built-in direct chat workspace (`#general-lobby`, `#nvidia-tuning`, `#amd-rdna-tuning`, `#fork-approvals`, `#multiplayer-coop`).
-  - Automatic LAN peer discovery on **UDP port `18429`** plus manual peer URLs over **Tailscale / ZeroTier** and one-click **Push Active Fork ↑** cards.
-- **Developer Dashboard & Agentic AI Integration**
-  - In-launcher viewport embedding (`SetParent` child window or live capture stream when `Pillow` is installed), searchable logs, telemetry history, and Git fork/commit/push.
-  - **Approval-Gated Agentic Planner (`/api/agent/tools`, `/api/ai/agent`, `/api/ai/execute-plan`):** Pick a quick goal chip or enter an objective; ViceDeck generates a structured multi-step tool plan using an offline Local Agent or your Ollama/LM Studio endpoint, previewing every action until you click **Approve & Execute Plan**.
-  - **Zero-Key Prompt Bundles:** Copy Markdown bundles containing GPU specs, active switches, pending approvals, and recent logs for any external chat or IDE assistant.
+  - Native **Browse...** pickers in **Settings → Living Folders**, safe Mod ZIP unpacking into `./workspace/mods/overlay/`, and `VD_*` → upstream `VICTORY_*` environment bridge at game launch.
+- **Off-Discord P2P Chat Mesh & Approval-Gated Agentic AI (`13` Tools)**
+  - LAN auto-discovery on **UDP `18429`**, VPN peer links, and `#fork-approvals` notifications paired with **13 inspectable Agentic tools** (`/api/agent/tools`) and offline + Ollama/LM Studio plan execution.
 
 ---
 
@@ -150,7 +149,7 @@ workspace/
 
 ViceDeck supports agentic automation and AI-assisted debugging without requiring anyone to share API keys:
 
-1. **Approval-Gated Agentic Planner (Always Available Offline):** Under **Developer Dashboard → AI Workbench**, click any quick goal chip (`Auto-Tune My GPU`, `Setup Living Workspace`, `Aggregate Forks`, `Audit Approvals`) or write a custom objective. ViceDeck inspects your live deck state, proposes explicit tool calls (`GET /api/agent/tools` exposes 9 inspectable actions), and waits for you to click **Approve & Execute Plan**.
+1. **Approval-Gated Agentic Planner (Always Available Offline):** Under **Developer Dashboard → AI Workbench**, click any quick goal chip (`Auto-Tune My GPU`, `Discover Top Forks`, `Check & Integrate Updates`, `Build My MegaFork`, `Audit Approvals`) or write a custom objective. ViceDeck inspects your live deck state, proposes explicit tool calls (`GET /api/agent/tools` exposes 13 inspectable actions), and waits for you to click **Approve & Execute Plan**.
 2. **Local Ollama / LM Studio (Private On-Device):** Click **Ollama** (`http://127.0.0.1:11434/v1`) or **LM Studio** (`http://127.0.0.1:1234/v1`), click **Save AI Config**, check *Use Configured LLM Endpoint* (or run **Triage Recent Logs** / **Review Pending Approvals**). Endpoint settings and optional keys save strictly to gitignored `.vicedeck.local.json`.
 3. **Zero-Key Prompt & Tool Bundles:** Click **Copy Zero-Key Prompt Bundle** or **Copy Tool Manifest** to copy structured Markdown or JSON schemas for external coding agents and AI chats.
 
