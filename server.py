@@ -1,5 +1,6 @@
 import argparse
 import atexit
+import base64
 import ctypes
 import io
 import json
@@ -15,6 +16,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+import zipfile
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -1351,6 +1353,391 @@ def run_ai_analysis(mode: str, user_prompt: str) -> dict[str, Any]:
         return {"ok": False, "error": f"AI endpoint request failed ({exc}). Make sure Ollama/LM Studio is running or use Copy Prompt Bundle."}
 
 
+AGENT_TOOLS = [
+    {"tool": "init_workspace", "description": "Create portable ./workspace living folders (overlay, runtimes, saves, runs, game dir).", "args_schema": {}},
+    {"tool": "select_preset", "description": "Activate a hardware optimization preset (e.g. nvidia_8gb_speed, amd_rdna3_speed).", "args_schema": {"preset_id": "string"}},
+    {"tool": "toggle_mod", "description": "Enable or disable a ViceDeck module by ID.", "args_schema": {"id": "string", "enabled": "boolean"}},
+    {"tool": "set_env", "description": "Set a runtime environment switch (VD_*).", "args_schema": {"key": "string", "value": "string"}},
+    {"tool": "scan_repos", "description": "Scan tracked shared GitHub forks and optional remote tracker.", "args_schema": {}},
+    {"tool": "install_runtime", "description": "Clone or pull an upstream runtime fork into ./workspace/runtimes.", "args_schema": {"runtime_id": "string"}},
+    {"tool": "aggregate_forks", "description": "Audit and queue/combine multiple GPL-3.0 forks onto a runtime target.", "args_schema": {"target_runtime_id": "string", "repos": ["owner/repo"], "mode": "approval_queue|combine_branch"}},
+    {"tool": "submit_approval", "description": "Submit a fork commit to the GPL-2.0 Firewall & Commit Approvals Queue.", "args_schema": {"runtime_id": "string", "source_repo": "string", "sha": "string", "subject": "string"}},
+    {"tool": "approve_commit", "description": "Approve a pending commit approval request by ID.", "args_schema": {"id": "string"}},
+]
+
+
+def _pick_os_path(kind: str, title: str, filetypes: str = "all") -> dict[str, Any]:
+    if os.name != "nt":
+        return {"ok": False, "error": "Native file picker requires a desktop session."}
+    if kind == "folder":
+        py_code = (
+            "import tkinter as tk; from tkinter import filedialog; "
+            "r=tk.Tk(); r.withdraw(); r.attributes('-topmost', True); "
+            f"p=filedialog.askdirectory(title={title!r}); r.destroy(); print(p or '')"
+        )
+    else:
+        ft = [("Executable", "*.exe"), ("All Files", "*.*")] if filetypes == "exe" else [("Mod Archives / Files", "*.zip;*.ini;*.cfg;*.json;*.dll;*.txt"), ("All Files", "*.*")]
+        py_code = (
+            "import tkinter as tk; from tkinter import filedialog; "
+            "r=tk.Tk(); r.withdraw(); r.attributes('-topmost', True); "
+            f"p=filedialog.askopenfilename(title={title!r}, filetypes={ft!r}); r.destroy(); print(p or '')"
+        )
+    try:
+        out = subprocess.check_output([sys.executable, "-c", py_code], stderr=subprocess.DEVNULL, text=True, timeout=120).strip()
+        if out:
+            return {"ok": True, "path": out}
+        return {"ok": False, "cancelled": True, "error": "Selection cancelled."}
+    except Exception as exc:
+        return {"ok": False, "error": f"Picker unavailable: {exc}"}
+
+
+def install_mod_archive(body: dict[str, Any]) -> dict[str, Any]:
+    src_path_raw = str(body.get("source_path", "")).strip()
+    filename = str(body.get("filename", "")).strip()
+    content_b64 = str(body.get("content_b64", "")).strip()
+    raw_name = str(body.get("name", "")).strip()
+    desc = str(body.get("description", "")).strip() or "Installed directly into living overlay workspace."
+
+    tmp_file: Path | None = None
+    if src_path_raw:
+        src = Path(src_path_raw)
+        if not src.is_file():
+            return {"ok": False, "error": f"File not found: {src}"}
+        filename = src.name
+    elif filename and content_b64:
+        raw_bytes = base64.b64decode(content_b64)
+        tmp_file = LOGS_DIR / f"upload_{uuid.uuid4().hex[:8]}_{Path(filename).name}"
+        tmp_file.write_bytes(raw_bytes)
+        src = tmp_file
+    else:
+        return {"ok": False, "error": "Provide either a local file path or uploaded mod archive."}
+
+    mod_title = raw_name or Path(filename).stem.replace("_", " ").replace("-", " ").strip() or "Installed Mod"
+    mod_slug = re.sub(r"[^a-z0-9_]+", "_", mod_title.lower()).strip("_") or f"mod_{int(time.time())}"
+    dest_dir = _resolve_path(STATE.config["game"]["mods_dir"]) / "overlay" / mod_slug
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    installed_files: list[str] = []
+
+    try:
+        if src.suffix.lower() == ".zip":
+            with zipfile.ZipFile(src, "r") as zf:
+                for member in zf.infolist():
+                    if member.is_dir():
+                        continue
+                    rel = Path(member.filename)
+                    if rel.is_absolute() or ".." in rel.parts:
+                        continue
+                    out_p = (dest_dir / rel).resolve()
+                    if not str(out_p).startswith(str(dest_dir.resolve())):
+                        continue
+                    out_p.parent.mkdir(parents=True, exist_ok=True)
+                    with zf.open(member, "r") as mf, out_p.open("wb") as wf:
+                        shutil.copyfileobj(mf, wf)
+                    installed_files.append(str(rel))
+        else:
+            out_p = dest_dir / Path(filename).name
+            shutil.copy2(src, out_p)
+            installed_files.append(out_p.name)
+    finally:
+        if tmp_file and tmp_file.exists():
+            tmp_file.unlink(missing_ok=True)
+
+    new_mod = {
+        "id": mod_slug,
+        "name": mod_title,
+        "game_label": STATE.config.get("game", {}).get("title", "Miami Simulator"),
+        "version": "v1.0",
+        "rating": 5.0,
+        "author": "Installed Pack",
+        "enabled": True,
+        "icon": "assets/mod-controls.png",
+        "description": f"{desc} ({len(installed_files)} file(s) staged in ./workspace/mods/overlay/{mod_slug})",
+        "env_overrides": {},
+        "config_fields": [],
+    }
+    with STATE.lock:
+        mods = [m for m in STATE.config.get("mods", []) if m.get("id") != mod_slug]
+        mods.append(new_mod)
+        STATE.config["mods"] = mods
+        STATE.save_config()
+    STATE.append_log(f"[mods] Installed '{mod_title}' ({len(installed_files)} file(s)) to {dest_dir}")
+    return {"ok": True, "mod": new_mod, "files": installed_files, "state": STATE.snapshot()}
+
+
+def install_runtime_repo(runtime_id: str) -> dict[str, Any]:
+    rt = STATE.get_runtime(runtime_id)
+    repo_dir = _resolve_path(rt["repo_path"])
+    upstream = str(rt.get("upstream", "")).strip()
+    if not upstream or "/" not in upstream:
+        return {"ok": False, "error": "No valid upstream owner/repo configured on this runtime."}
+    if (repo_dir / ".git").exists():
+        return start_background_job(f"pull:{rt['id']}", ["git", "-C", str(repo_dir), "pull", "--ff-only"], repo_dir)
+    repo_dir.parent.mkdir(parents=True, exist_ok=True)
+    url = f"https://github.com/{upstream}.git"
+    return start_background_job(f"clone:{rt['id']}", ["git", "clone", "--depth=50", url, str(repo_dir)], repo_dir.parent)
+
+
+def aggregate_repos(target_runtime_id: str, repos: list[str], mode: str = "approval_queue") -> dict[str, Any]:
+    if not repos:
+        return {"ok": False, "error": "Select one or more tracked repositories to aggregate."}
+    results: list[dict[str, str]] = []
+    approvals = load_approvals() if mode == "approval_queue" else []
+    rt = STATE.get_runtime(target_runtime_id)
+    repo_dir = _resolve_path(rt["repo_path"])
+
+    if mode == "combine_branch":
+        if rt.get("standalone_only") or "GPL-2.0" in rt.get("license", ""):
+            return {"ok": False, "error": "Target runtime is GPL-2.0 standalone and cannot be combined."}
+        if not (repo_dir / ".git").exists():
+            return {"ok": False, "error": f"Target runtime repo is not cloned yet at {repo_dir}. Click Install / Clone first."}
+        _run_git(repo_dir, ["checkout", "-B", "aggregated-stack"])
+
+    for slug in repos:
+        fw_ok, fw_reason = check_license_firewall(target_runtime_id, slug)
+        if not fw_ok:
+            results.append({"repo": slug, "status": "blocked", "detail": fw_reason})
+            continue
+        if mode == "approval_queue":
+            item = {
+                "id": uuid.uuid4().hex[:8],
+                "runtime_id": target_runtime_id,
+                "source_repo": slug,
+                "sha": "HEAD",
+                "full_sha": "HEAD",
+                "subject": f"Aggregated stack sync from {slug}",
+                "note": "Queued via Stack Aggregator",
+                "author": CHAT_HUB.store.get("handle", "Pilot"),
+                "firewall_ok": True,
+                "firewall_reason": fw_reason,
+                "status": "pending",
+                "reviewer": "",
+                "created_at": time.strftime("%Y-%m-%d %H:%M"),
+            }
+            approvals.insert(0, item)
+            results.append({"repo": slug, "status": "queued", "detail": f"Queued as approval #{item['id']} ({fw_reason})"})
+        else:
+            remote_name = re.sub(r"[^A-Za-z0-9_-]+", "-", slug.lower())
+            url = f"https://github.com/{slug}.git"
+            remotes = _run_git(repo_dir, ["remote"])[1].splitlines()
+            if remote_name not in remotes:
+                _run_git(repo_dir, ["remote", "add", remote_name, url])
+            rc_f, out_f = _run_git(repo_dir, ["fetch", remote_name, "--depth=20", "--no-tags"], timeout=20)
+            if rc_f != 0:
+                results.append({"repo": slug, "status": "error", "detail": out_f[:140]})
+                continue
+            rc_m, out_m = _run_git(repo_dir, ["merge", "--no-ff", "-m", f"Aggregate {slug} via ViceDeck", "FETCH_HEAD"], timeout=15)
+            if rc_m != 0:
+                _run_git(repo_dir, ["merge", "--abort"])
+                results.append({"repo": slug, "status": "conflict", "detail": "Merge conflict rolled back cleanly."})
+            else:
+                results.append({"repo": slug, "status": "merged", "detail": f"Merged into aggregated-stack ({out_m.splitlines()[0] if out_m else 'OK'})."})
+
+    if mode == "approval_queue":
+        save_approvals(approvals[:60])
+        queued_cnt = sum(1 for r in results if r["status"] == "queued")
+        blocked_cnt = sum(1 for r in results if r["status"] == "blocked")
+        CHAT_HUB.send_text("fork-approvals", f"[Aggregator] Queued {queued_cnt} fork(s) for {rt['name']} ({blocked_cnt} blocked by License Firewall).")
+
+    return {"ok": True, "mode": mode, "results": results, "approvals": approvals[:60] if mode == "approval_queue" else load_approvals()}
+
+
+def generate_agent_plan(goal: str, use_llm: bool = False) -> dict[str, Any]:
+    snap = STATE.snapshot()
+    hw = snap["hw"]
+    cfg = snap["config"]
+    gpu_name = str(hw.get("gpu_name", ""))
+    is_amd = any(tok in gpu_name.upper() for tok in ("AMD", "RADEON", "RX "))
+    vram_mb = int(hw.get("vram_total_mb") or 8192)
+    folders = snap.get("workspace_folders", [])
+    uninit = [f["label"] for f in folders if not f.get("exists")]
+    pending = load_approvals()
+    pending_ok = [a for a in pending if a.get("status") == "pending" and a.get("firewall_ok")]
+    clean_goal = goal.strip() or "Auto-configure ViceDeck for my GPU and initialize living workspace"
+    g_low = clean_goal.lower()
+
+    if use_llm:
+        llm_cfg = _load_local_ai_cfg()
+        if llm_cfg.get("endpoint") and llm_cfg.get("model"):
+            sys_msg = (
+                "You are the ViceDeck Agent Planner. Respond ONLY with strict JSON: "
+                "{\"summary\": string, \"steps\": [{\"tool\": string, \"title\": string, \"args\": object, \"rationale\": string}]}. "
+                f"Allowed tools: {[t['tool'] for t in AGENT_TOOLS]}."
+            )
+            payload = {
+                "model": llm_cfg["model"],
+                "messages": [
+                    {"role": "system", "content": sys_msg},
+                    {"role": "user", "content": f"Goal: {clean_goal}\nGPU: {gpu_name} ({vram_mb} MB)\nActive preset: {cfg.get('active_preset')}\nUninitialized folders: {uninit}\nPending approvals: {len(pending_ok)}"},
+                ],
+                "temperature": 0.1,
+            }
+            headers = {"Content-Type": "application/json", "User-Agent": "ViceDeck-Agent/2.0"}
+            if llm_cfg.get("api_key"):
+                headers["Authorization"] = f"Bearer {llm_cfg['api_key']}"
+            try:
+                req = urllib.request.Request(f"{llm_cfg['endpoint']}/chat/completions", data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+                with urllib.request.urlopen(req, timeout=18) as resp:
+                    raw = json.loads(resp.read().decode("utf-8"))
+                txt = (((raw.get("choices") or [{}])[0]).get("message") or {}).get("content", "")
+                m = re.search(r"\{.*\}", txt, re.DOTALL)
+                if m:
+                    plan = json.loads(m.group(0))
+                    allowed = {t["tool"] for t in AGENT_TOOLS}
+                    valid_steps = [s for s in (plan.get("steps") or []) if isinstance(s, dict) and s.get("tool") in allowed]
+                    if valid_steps:
+                        return {"ok": True, "source": f"llm:{llm_cfg['model']}", "summary": plan.get("summary", ""), "steps": valid_steps}
+            except Exception:
+                pass
+
+    steps: list[dict[str, Any]] = []
+    if uninit or any(w in g_low for w in ("setup", "init", "workspace", "folder", "zip", "prepare")):
+        steps.append({
+            "tool": "init_workspace",
+            "title": "Initialize portable ./workspace living folders",
+            "args": {},
+            "rationale": f"Creates missing folders ({', '.join(uninit) or 'all verified'}) for overlays, saves, and runtimes.",
+        })
+
+    if any(w in g_low for w in ("gpu", "tune", "amd", "nvidia", "vram", "fps", "auto", "setup")):
+        if "amd" in g_low or (is_amd and "nvidia" not in g_low):
+            preset_id = "amd_8gb_rdna2_balanced" if vram_mb <= 8500 else "amd_rdna3_speed"
+            steps.append({
+                "tool": "select_preset",
+                "title": f"Activate AMD preset ({preset_id})",
+                "args": {"preset_id": preset_id},
+                "rationale": f"Detected AMD hardware profile target ({gpu_name}, {vram_mb} MB VRAM).",
+            })
+            steps.append({
+                "tool": "toggle_mod",
+                "title": "Enable AMD RDNA Wave64 & Upscaler module",
+                "args": {"id": "amd_rdna_wave64", "enabled": True},
+                "rationale": "Activates Wave64 compute dispatch and fast descriptor ring synchronization.",
+            })
+        else:
+            preset_id = "nvidia_12gb_quality" if vram_mb > 10000 else "nvidia_8gb_speed"
+            steps.append({
+                "tool": "select_preset",
+                "title": f"Activate NVIDIA preset ({preset_id})",
+                "args": {"preset_id": preset_id},
+                "rationale": f"Matches detected GPU ({gpu_name}, {vram_mb} MB VRAM) without spilling memory.",
+            })
+            steps.append({
+                "tool": "toggle_mod",
+                "title": "Ensure NVIDIA 8GB VRAM Guard & Async Pipeline are enabled",
+                "args": {"id": "nvidia_vram_guard", "enabled": True},
+                "rationale": "Clamps top mips safely and keeps frame pacing responsive.",
+            })
+
+    if any(w in g_low for w in ("repo", "fork", "aggregate", "scan", "sync")):
+        steps.append({
+            "tool": "scan_repos",
+            "title": "Scan tracked AMD & NVIDIA repositories",
+            "args": {},
+            "rationale": "Refreshes upstream fork stars, license checks, and commit readiness.",
+        })
+        if "aggregate" in g_low:
+            comb = [r["repo"] for r in cfg.get("tracked_repos", []) if r.get("combinable")][:3]
+            if comb:
+                steps.append({
+                    "tool": "aggregate_forks",
+                    "title": f"Audit & queue {len(comb)} compatible GPL-3.0 forks",
+                    "args": {"target_runtime_id": cfg.get("active_runtime", "nvidia_combined_diag"), "repos": comb, "mode": "approval_queue"},
+                    "rationale": "Runs the GPL-2.0 License Firewall and prepares peer review items safely.",
+                })
+
+    if pending_ok and any(w in g_low for w in ("approv", "audit", "commit", "review")):
+        steps.append({
+            "tool": "approve_commit",
+            "title": f"Approve top firewall-verified commit #{pending_ok[0]['id']}",
+            "args": {"id": pending_ok[0]["id"]},
+            "rationale": f"{pending_ok[0]['source_repo']} passed GPL-3.0 compatibility validation.",
+        })
+
+    if not steps:
+        steps.append({
+            "tool": "init_workspace",
+            "title": "Verify portable ./workspace folders",
+            "args": {},
+            "rationale": "Ensures living folders are ready for mods and saves.",
+        })
+        steps.append({
+            "tool": "scan_repos",
+            "title": "Refresh tracked shared repositories",
+            "args": {},
+            "rationale": "Checks upstream fork availability.",
+        })
+
+    summary = f"Built a {len(steps)}-step plan for {gpu_name or 'your system'} ({vram_mb} MB VRAM) targeting '{clean_goal}'. Review and approve execution below."
+    return {"ok": True, "source": "local-agent", "summary": summary, "steps": steps}
+
+
+def execute_agent_plan(steps: list[dict[str, Any]]) -> dict[str, Any]:
+    results: list[dict[str, Any]] = []
+    for step in steps:
+        tool = str(step.get("tool", ""))
+        args = step.get("args") if isinstance(step.get("args"), dict) else {}
+        try:
+            if tool == "init_workspace":
+                f = init_workspace_folders(STATE.config)
+                results.append({"tool": tool, "ok": True, "detail": f"Initialized {len(f)} living folders."})
+            elif tool == "select_preset":
+                pid = str(args.get("preset_id", ""))
+                if pid in STATE.config.get("presets", {}):
+                    with STATE.lock:
+                        STATE.config["active_preset"] = pid
+                        STATE.save_config()
+                    results.append({"tool": tool, "ok": True, "detail": f"Active preset set to '{pid}'."})
+                else:
+                    results.append({"tool": tool, "ok": False, "detail": f"Unknown preset '{pid}'."})
+            elif tool == "toggle_mod":
+                mid = str(args.get("id", ""))
+                en = bool(args.get("enabled", True))
+                found = False
+                with STATE.lock:
+                    for m in STATE.config.get("mods", []):
+                        if m.get("id") == mid:
+                            m["enabled"] = en
+                            found = True
+                    STATE.save_config()
+                results.append({"tool": tool, "ok": found, "detail": f"{mid} -> {'enabled' if en else 'disabled'}" if found else f"Mod '{mid}' not found."})
+            elif tool == "set_env":
+                k, v = str(args.get("key", "")).strip(), str(args.get("value", "")).strip()
+                if k:
+                    with STATE.lock:
+                        STATE.config.setdefault("custom_env", {})[k] = v
+                        STATE.save_config()
+                    results.append({"tool": tool, "ok": True, "detail": f"Set {k}={v}"})
+                else:
+                    results.append({"tool": tool, "ok": False, "detail": "Missing key."})
+            elif tool == "scan_repos":
+                r = scan_workshop_repos()
+                results.append({"tool": tool, "ok": True, "detail": f"Scanned {len(r.get('repos', []))} shared repos."})
+            elif tool == "install_runtime":
+                r = install_runtime_repo(str(args.get("runtime_id", STATE.config.get("active_runtime"))))
+                results.append({"tool": tool, "ok": bool(r.get("ok")), "detail": r.get("kind") or r.get("error", "")})
+            elif tool == "aggregate_forks":
+                r = aggregate_repos(str(args.get("target_runtime_id", STATE.config.get("active_runtime"))), list(args.get("repos") or []), str(args.get("mode", "approval_queue")))
+                results.append({"tool": tool, "ok": bool(r.get("ok")), "detail": f"Processed {len(r.get('results', []))} repo(s)."})
+            elif tool == "approve_commit":
+                aid = str(args.get("id", ""))
+                items = load_approvals()
+                tgt = next((x for x in items if x.get("id") == aid), None)
+                if tgt and check_license_firewall(tgt["runtime_id"], tgt["source_repo"])[0]:
+                    tgt["status"] = "approved"
+                    tgt["reviewer"] = "ViceDeck-Agent"
+                    tgt["resolution"] = "Approved via Agent Plan"
+                    save_approvals(items)
+                    results.append({"tool": tool, "ok": True, "detail": f"Approved #{aid}."})
+                else:
+                    results.append({"tool": tool, "ok": False, "detail": f"Approval #{aid} missing or blocked."})
+            else:
+                results.append({"tool": tool, "ok": False, "detail": f"Unsupported tool '{tool}'."})
+        except Exception as exc:
+            results.append({"tool": tool, "ok": False, "detail": str(exc)})
+    STATE.append_log(f"[agent] Executed {len(results)} approved action(s).")
+    return {"ok": True, "results": results, "state": STATE.snapshot()}
+
+
 def _resolve_dev_repo(repo_key: str) -> tuple[Path, str]:
     if repo_key == "runtime":
         rt = STATE.get_runtime()
@@ -1433,6 +1820,8 @@ DEFAULT_CHAT_ROOMS = [
 
 
 def _get_local_ip() -> str:
+    if os.environ.get("VICEDECK_MASK_IP") == "1":
+        return "127.0.0.1"
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.connect(("8.8.8.8", 80))
@@ -1841,6 +2230,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/ai/config":
             cfg = _load_local_ai_cfg()
             return self._send_json(200, {"ok": True, "endpoint": cfg["endpoint"], "model": cfg["model"], "has_key": bool(cfg["api_key"])})
+        if path == "/api/agent/tools":
+            return self._send_json(200, {"ok": True, "tools": AGENT_TOOLS})
         if path == "/api/config/export":
             bundle = {
                 "format": "vicedeck-bundle-v1",
@@ -1885,6 +2276,8 @@ class Handler(BaseHTTPRequestHandler):
         if not str(target).startswith(str(UI_DIR.resolve())) or not target.is_file():
             self.send_error(HTTPStatus.NOT_FOUND, "Not found"); return
         data = target.read_bytes()
+        if rel == "index.html":
+            data = data.replace(b'name="vicedeck-backend" content="static"', b'name="vicedeck-backend" content="live"')
         self.send_response(200); self.send_header("Content-Type", MIME_TYPES.get(target.suffix.lower(), "application/octet-stream")); self.send_header("Content-Length", str(len(data))); self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(data)
 
     def do_POST(self) -> None:
@@ -1941,20 +2334,56 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json(200, {"ok": True, "state": STATE.snapshot()})
         if path == "/api/config/import":
             b = body.get("bundle") if isinstance(body.get("bundle"), dict) else body
+            merge = bool(body.get("merge", True))
             with STATE.lock:
                 if isinstance(b.get("tracked_repos"), list):
-                    STATE.config["tracked_repos"] = b["tracked_repos"]
+                    if merge:
+                        cur_r = {r["repo"]: r for r in STATE.config.get("tracked_repos", []) if r.get("repo")}
+                        for r in b["tracked_repos"]:
+                            if isinstance(r, dict) and r.get("repo"):
+                                cur_r[r["repo"]] = r
+                        STATE.config["tracked_repos"] = list(cur_r.values())
+                    else:
+                        STATE.config["tracked_repos"] = b["tracked_repos"]
                 if isinstance(b.get("presets"), dict):
-                    STATE.config["presets"] = b["presets"]
+                    if merge:
+                        STATE.config.setdefault("presets", {}).update(b["presets"])
+                    else:
+                        STATE.config["presets"] = b["presets"]
                 if isinstance(b.get("mods"), list):
-                    STATE.config["mods"] = b["mods"]
-                if "tracker_url" in b:
+                    if merge:
+                        cur_m = {m["id"]: m for m in STATE.config.get("mods", []) if m.get("id")}
+                        for m in b["mods"]:
+                            if isinstance(m, dict) and m.get("id"):
+                                cur_m[m["id"]] = m
+                        STATE.config["mods"] = list(cur_m.values())
+                    else:
+                        STATE.config["mods"] = b["mods"]
+                if b.get("tracker_url"):
                     STATE.config["tracker_url"] = str(b["tracker_url"]).strip()
                 STATE.save_config()
             return self._send_json(200, {"ok": True, "state": STATE.snapshot()})
 
+        if path == "/api/dialog/pick-file":
+            return self._send_json(200, _pick_os_path("file", str(body.get("title", "Select File")), str(body.get("filetypes", "all"))))
+        if path == "/api/dialog/pick-folder":
+            return self._send_json(200, _pick_os_path("folder", str(body.get("title", "Select Folder"))))
+
         if path == "/api/workshop/scan":
             return self._send_json(200, scan_workshop_repos())
+        if path == "/api/workshop/install-repo":
+            slug = str(body.get("repo", "")).strip()
+            if "/" not in slug:
+                return self._send_json(400, {"ok": False, "error": "Invalid repo slug."})
+            safe = re.sub(r"[^a-z0-9_-]+", "-", slug.lower()).strip("-")
+            dest = _resolve_path(STATE.config.get("workspace_dir", "./workspace")) / "runtimes" / safe
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if (dest / ".git").exists():
+                return self._send_json(200, start_background_job(f"pull:{safe}", ["git", "-C", str(dest), "pull", "--ff-only"], dest))
+            return self._send_json(200, start_background_job(f"clone:{safe}", ["git", "clone", "--depth=50", f"https://github.com/{slug}.git", str(dest)], dest.parent))
+        if path == "/api/workshop/aggregate":
+            res = aggregate_repos(str(body.get("target_runtime_id", STATE.config.get("active_runtime"))), list(body.get("repos") or []), str(body.get("mode", "approval_queue")))
+            return self._send_json(200 if res.get("ok") else 400, res)
         if path == "/api/workshop/add-repo":
             repo = str(body.get("repo", "")).strip()
             if "/" not in repo:
@@ -2057,6 +2486,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json(200, {"ok": True, "ai_config": saved})
         if path == "/api/ai/analyze":
             return self._send_json(200, run_ai_analysis(str(body.get("mode", "logs")), str(body.get("prompt", ""))))
+        if path == "/api/ai/agent":
+            return self._send_json(200, generate_agent_plan(str(body.get("goal", "")), bool(body.get("use_llm", False))))
+        if path == "/api/ai/execute-plan":
+            return self._send_json(200, execute_agent_plan(list(body.get("steps") or [])))
         if path == "/api/dev/prompt-bundle":
             return self._send_json(200, build_dev_prompt_bundle())
 
@@ -2151,6 +2584,8 @@ class Handler(BaseHTTPRequestHandler):
                 STATE.save_config()
             return self._send_json(200, {"ok": True, "state": STATE.snapshot()})
 
+        if path == "/api/mods/install-archive":
+            return self._send_json(200, install_mod_archive(body))
         if path == "/api/mods/open-folder":
             mods_dir = _resolve_path(STATE.config["game"]["mods_dir"]) / "overlay"
             mods_dir.mkdir(parents=True, exist_ok=True)
@@ -2174,6 +2609,9 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:
                 return self._send_json(400, {"ok": False, "error": str(exc)})
 
+        if path == "/api/runtime/install":
+            res = install_runtime_repo(str(body.get("runtime_id", "")))
+            return self._send_json(200 if res.get("ok") else 400, res)
         if path == "/api/runtime/build":
             rt = STATE.get_runtime(body.get("runtime_id"))
             return self._send_json(200, start_background_job(f"build:{rt['id']}", ["cargo", "build", *rt.get("build_args", [])], _resolve_path(rt["repo_path"])))

@@ -161,6 +161,10 @@ h1, h2, .brand-title, .nav-item, .raised-btn, .seg-btn, .footer-lbl, .card-head,
 .tray-dot { width: 6px; height: 6px; border-radius: 2px; background: #64748b; }
 .tray-dot.on { background: var(--accent-green); }
 .dev-badge { padding: 4px 8px; border-radius: 4px; font-size: 10px; font-weight: 800; letter-spacing: 0.4px; background: rgba(56, 217, 107, 0.14); border: 1px solid rgba(56, 217, 107, 0.35); color: #6ef097; }
+.pages-badge { padding: 4px 8px; border-radius: 4px; font-size: 10px; font-weight: 800; letter-spacing: 0.4px; background: rgba(139, 92, 246, 0.2); border: 1px solid rgba(232, 93, 153, 0.45); color: #f6dbe9; }
+.path-browse-row { display: flex; gap: 6px; align-items: center; }
+.agent-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.agent-step-row { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; background: var(--bg-input); border-radius: 6px; border: 1px solid var(--border-subtle); font-size: 12px; }
 .win-controls { display: flex; align-items: center; gap: 3px; padding-left: 6px; border-left: 1px solid var(--border-subtle); }
 .win-ctl { width: 28px; height: 28px; border-radius: 6px; background: transparent; border: 1px solid transparent; color: #b4bccb; cursor: pointer; display: flex; align-items: center; justify-content: center; }
 .win-ctl svg { width: 12px; height: 12px; }

@@ -1,6 +1,8 @@
 let STATE = null;
 let CHAT = null;
 let APPROVALS = [];
+let AGENT_PLAN = [];
+let SELECTED_REPOS = new Set();
 let ACTIVE_ROOM = "general-lobby";
 let CHAT_UNREAD = 0;
 let EDITING_MOD_ID = null;
@@ -13,11 +15,20 @@ let LIVE_FRAME_TIMER = null;
 let LIVE_FRAME_ACTIVE = false;
 let LOG_RENDER_TIMER = null;
 let REPO_VENDOR_FILTER = "all";
+let PAGES_MODE = false;
+let PAGES_TIMER = null;
 
 const $ = (id) => document.getElementById(id);
 
 function ipc(msg) {
   try {
+    if (window.pywebview && window.pywebview.api) {
+      const m = window.pywebview.api;
+      if (msg === "win:minimize" && m.minimize) { m.minimize(); return true; }
+      if (msg === "win:maximize" && m.maximize) { m.maximize(); return true; }
+      if (msg === "win:close" && m.close) { m.close(); return true; }
+      if (msg === "win:drag" && m.drag) { m.drag(); return true; }
+    }
     if (window.ipc && typeof window.ipc.postMessage === "function") {
       window.ipc.postMessage(msg);
       return true;
@@ -34,7 +45,264 @@ function showToast(msg) {
   box._t = setTimeout(() => box.classList.add("hidden"), 3500);
 }
 
+// Built-in GitHub Pages / Static Preview Backend Simulator
+const PAGES_STORE_KEY = "vicedeck_pages_preview_v2";
+let PAGES_DB = null;
+
+function defaultStaticConfig() {
+  return {
+    workspace_dir: "./workspace",
+    tracker_url: "",
+    game: { title: "Miami Simulator", exe: "./workspace/miami-simulator/MiamiSimulator.exe", mods_dir: "./workspace/mods" },
+    active_game: "miami_sim",
+    games: [{ id: "miami_sim", name: "Miami Simulator" }, { id: "miami_sim_perf", name: "Miami Simulator (Low-VRAM)" }],
+    active_runtime: "nvidia_combined_diag",
+    active_preset: "nvidia_8gb_speed",
+    master_mods_enabled: true,
+    console: "profile-s",
+    window_size: "800x450",
+    display_mode: "windowed",
+    play_mode: "single_player",
+    custom_env: {},
+    runtimes: [
+      { id: "nvidia_combined_diag", name: "NVIDIA 8GB Stack (Diag)", vendor: "nvidia", upstream: "vicedeck-community/nvidia-vram-stack", branch: "main", license: "GPL-3.0-or-later", notes: "8 GB VRAM reclamation & async pipeline stack." },
+      { id: "amd_rdna_diag", name: "AMD RDNA3 / Wave64 Stack (Diag)", vendor: "amd", upstream: "vicedeck-community/amd-rdna-wave64", branch: "main", license: "GPL-3.0-or-later", notes: "RDNA2/RDNA3 Wave64 compute & descriptor sync." },
+      { id: "cross_release", name: "Cross-Vendor Optimized (Release)", vendor: "cross", upstream: "vicedeck-community/miami-runtime-core", branch: "main", license: "GPL-3.0-or-later", notes: "Cross-vendor LTO runtime & shader warmup." },
+      { id: "isolated_gpl2", name: "Isolated Standalone [GPL-2.0-only]", vendor: "standalone", upstream: "vicedeck-community/isolated-gpl2-core", branch: "main", license: "GPL-2.0-only", standalone_only: true, notes: "Firewall-isolated GPL-2.0 runtime." },
+    ],
+    presets: {
+      nvidia_8gb_speed: { label: "NVIDIA 8GB Speed (540p -> 1080p)", env: { VD_RENDER_SCALE: "0.5", VD_LEVELS_MAX_DIM: "1024", VD_CARD_BUFFERS_MB: "1024" } },
+      nvidia_12gb_quality: { label: "NVIDIA 12GB+ Quality (1080p High Mips)", env: { VD_RENDER_SCALE: "0.75", VD_LEVELS_MAX_DIM: "2048", VD_CARD_BUFFERS_MB: "1536" } },
+      amd_rdna3_speed: { label: "AMD RDNA3 Speed (Wave64 + 720p)", env: { VD_RENDER_SCALE: "0.6666667", VD_AMD_WAVE64: "1", VD_LEVELS_MAX_DIM: "2048" } },
+      amd_8gb_rdna2_balanced: { label: "AMD 8GB RDNA2 Balanced (540p -> 1080p)", env: { VD_RENDER_SCALE: "0.5", VD_AMD_WAVE64: "1", VD_LEVELS_MAX_DIM: "1024" } },
+    },
+    mods: [
+      { id: "nvidia_vram_guard", name: "NVIDIA 8GB VRAM Guard", version: "v2.0", author: "ViceDeck Community", enabled: true, icon: "assets/mod-nvidia.png", description: "VRAM reclamation & 1024px mip guard.", env_overrides: { VD_LEVELS_MAX_DIM: "1024" }, config_fields: [] },
+      { id: "visuals_ambient_fix", name: "Visuals & Ambient Stabilizer", version: "v1.8", author: "ViceDeck Community", enabled: true, icon: "assets/mod-visuals.png", description: "Clean temporal scaling & light balance.", env_overrides: { VD_NAN_SCRUB: "1" }, config_fields: [] },
+      { id: "kbm_mouse_camera", name: "KBM + Mouse Camera", version: "v1.4", author: "ViceDeck Input", enabled: true, icon: "assets/mod-controls.png", description: "Responsive mouse look with WASD bindings.", env_overrides: { VD_MOUSE_CAMERA: "1" }, config_fields: [] },
+      { id: "async_pipeline_boost", name: "Async Pipeline & Frame Pacing", version: "v2.2", author: "ViceDeck Performance", enabled: true, icon: "assets/mod-fps.png", description: "Skips redundant readbacks & smooths frame pacing.", env_overrides: { VD_ASYNC_TEXBACK: "1" }, config_fields: [] },
+      { id: "amd_rdna_wave64", name: "AMD RDNA Wave64 & Upscaler", version: "v1.5", author: "ViceDeck AMD Team", enabled: false, icon: "assets/mod-fps.png", description: "Wave64 compute dispatch tuning for Radeon GPUs.", env_overrides: { VD_AMD_WAVE64: "1" }, config_fields: [] },
+    ],
+    tracked_repos: [
+      { repo: "vicedeck-community/nvidia-vram-stack", tag: "NVIDIA 8GB Stack", vendor: "nvidia", license: "GPL-3.0-or-later", combinable: true },
+      { repo: "vicedeck-community/amd-rdna-wave64", tag: "AMD Wave64 Compute", vendor: "amd", license: "GPL-3.0-or-later", combinable: true },
+      { repo: "vicedeck-community/miami-runtime-core", tag: "Cross-Vendor Core", vendor: "cross", license: "GPL-3.0-or-later", combinable: true },
+      { repo: "vicedeck-community/dxil-async-pipelines", tag: "DXIL & Async Queues", vendor: "cross", license: "GPL-3.0-or-later", combinable: true },
+      { repo: "vicedeck-community/overlay-script-sdk", tag: "Living Overlay SDK", vendor: "standalone", license: "MIT", combinable: false },
+      { repo: "vicedeck-community/isolated-gpl2-core", tag: "Standalone Only (GPL-2.0)", vendor: "standalone", license: "GPL-2.0-only", combinable: false },
+    ],
+    news: [
+      { title: "ViceDeck GitHub Pages Interactive Preview", body: "Full client-side preview running cleanly in your browser. Clone & run python dev.py for live local hardware & Git orchestration.", tag: "PAGES" },
+      { title: "AMD + NVIDIA Presets & Stack Aggregator", body: "Switch hardware profiles, inspect GPL-2.0 firewall boundaries, install Mod ZIPs, and test Agentic AI plans directly.", tag: "FEATURES" },
+    ],
+  };
+}
+
+async function initPagesDB() {
+  if (PAGES_DB) return;
+  let cfg = null;
+  try {
+    const saved = localStorage.getItem(PAGES_STORE_KEY);
+    if (saved) PAGES_DB = JSON.parse(saved);
+  } catch (_) {}
+  if (!PAGES_DB) {
+    try {
+      const r = await fetch("./config.example.json");
+      if (r.ok) cfg = await r.json();
+    } catch (_) {}
+    cfg = cfg || defaultStaticConfig();
+    PAGES_DB = {
+      config: cfg,
+      status: "READY",
+      uptime_s: 0,
+      ws_init: false,
+      approvals: [
+        { id: "demo01", runtime_id: "nvidia_combined_diag", source_repo: "vicedeck-community/amd-rdna-wave64", sha: "a41c92e0", subject: "Align Wave64 & NVIDIA descriptor flush timing", author: "Teammate-A", firewall_ok: true, status: "pending", created_at: "Today" },
+      ],
+      chat: {
+        ok: true, handle: "PreviewPilot", local_addr: "http://127.0.0.1:18420",
+        rooms: [
+          { id: "general-lobby", name: "general-lobby", topic: "Off-Discord community lobby & Miami Simulator setups" },
+          { id: "nvidia-tuning", name: "nvidia-tuning", topic: "NVIDIA 8GB/12GB VRAM presets & shaders" },
+          { id: "amd-rdna-tuning", name: "amd-rdna-tuning", topic: "AMD RDNA2/RDNA3 Wave64 tuning" },
+          { id: "fork-approvals", name: "fork-approvals", topic: "Commit approval requests & GPL-3.0 diffs" },
+          { id: "multiplayer-coop", name: "multiplayer-coop", topic: "LAN / VPN P2P sessions" },
+        ],
+        peers: [{ id: "lan1", name: "LAN-RDNA3-Node", url: "http://127.0.0.1:18421", online: true, latency_ms: 2 }],
+        messages_by_room: {
+          "general-lobby": [{ id: "w1", author: "ViceDeck P2P", text: "Interactive GitHub Pages Preview active — test P2P chat, Approvals, Mod ZIPs, and Agentic Plans right here!", ts: Math.floor(Date.now() / 1000) }],
+          "fork-approvals": [{ id: "w2", author: "ViceDeck Approvals", text: "Demo commit #demo01 queued for GPL-3.0 review in Repositories.", ts: Math.floor(Date.now() / 1000) }],
+        },
+      },
+      ai_config: { endpoint: "http://127.0.0.1:11434/v1", model: "llama3.1", has_key: false },
+    };
+  }
+}
+
+function savePagesDB() {
+  try { localStorage.setItem(PAGES_STORE_KEY, JSON.stringify(PAGES_DB)); } catch (_) {}
+}
+
+function buildPagesSnapshot() {
+  const c = PAGES_DB.config;
+  const p = c.presets[c.active_preset] || Object.values(c.presets)[0] || { env: {} };
+  const eff = { ...(p.env || {}), VD_WINDOW_SIZE: c.window_size || "800x450", ...(c.custom_env || {}) };
+  if (c.master_mods_enabled) (c.mods || []).forEach((m) => { if (m.enabled) Object.assign(eff, m.env_overrides || {}); });
+  return {
+    config: c,
+    status: PAGES_DB.status,
+    job_kind: "",
+    dev_mode: false,
+    tray_active: false,
+    hw: { gpu_name: "Preview GPU (8GB)", vram_used_mb: 2048, vram_total_mb: 8192, ram_used_gb: 6.4, ram_total_gb: 16.0 },
+    telemetry: { fps: PAGES_DB.status === "RUNNING" ? 60.0 : 0.0, ms: PAGES_DB.status === "RUNNING" ? 16.6 : 0.0, draws: PAGES_DB.status === "RUNNING" ? 1420 : 0, uptime_s: PAGES_DB.uptime_s, window_rect: null },
+    active_runtime_info: (c.runtimes || []).find((r) => r.id === c.active_runtime) || c.runtimes[0],
+    runtimes_info: (c.runtimes || []).map((r) => ({ ...r, repo_exists: true, exe_exists: true, cache_size_mb: 42.0 })),
+    saves: [{ name: "checkpoint_preview_01", files: 4, size_kb: 128 }],
+    effective_env: eff,
+    log_tail: ["[pages-preview] GitHub Pages static preview mode active.", "[pages-preview] Run `python dev.py` locally for live game window launch & Git operations."],
+    git_info: { branch: "main", head: "pages-preview", dirty: 0 },
+    milestones: { milestones: [{ id: "m1", title: "M1: Portable Living Workspace", status: "ready", description: "Interactive GitHub Pages + Desktop wrapper.", checks: ["Runs cleanly offline", "AMD + NVIDIA presets"] }] },
+    workspace_folders: [
+      { key: "overlay", label: "Mods Overlay", path: "./workspace/mods/overlay", exists: PAGES_DB.ws_init, file_count: PAGES_DB.ws_init ? 1 : 0 },
+      { key: "runtimes", label: "Shared Runtimes", path: "./workspace/runtimes", exists: PAGES_DB.ws_init, file_count: 0 },
+      { key: "saves", label: "Save Checkpoints", path: "./workspace/saves", exists: PAGES_DB.ws_init, file_count: 1 },
+      { key: "runs", label: "Telemetry Runs", path: "./workspace/runs", exists: PAGES_DB.ws_init, file_count: 0 },
+      { key: "game", label: "Game Target Dir", path: "./workspace/miami-simulator", exists: PAGES_DB.ws_init, file_count: 0 },
+    ],
+    ai_config: PAGES_DB.ai_config,
+  };
+}
+
+async function mockPagesApi(path, method, body) {
+  await initPagesDB();
+  const db = PAGES_DB;
+  if (path === "/api/state") return buildPagesSnapshot();
+  if (path === "/api/chat/state") return db.chat;
+  if (path === "/api/approvals") return { ok: true, approvals: db.approvals };
+  if (path === "/api/feed24h") {
+    return {
+      ok: true,
+      items: [
+        { id: "p1", category: "PAGES PREVIEW", source: "GitHub Pages", age: "Live", title: "ViceDeck Running Interactively on GitHub Pages", body: "Explore AMD + NVIDIA presets, Aggregator, P2P UI, Guide, and Agentic Plans live in-browser.", action_tab: "guide", cta: "Open Guide" },
+        ...(db.config.news || []).map((n, i) => ({ id: `n${i}`, category: n.tag || "UPDATE", source: "ViceDeck", age: "Today", title: n.title, body: n.body, action_tab: "repositories", cta: "Inspect Repos" })),
+      ],
+      socials: [
+        { title: "AMD + NVIDIA Unified Presets", handle: "Miami Simulator", platform: "PRESETS", body: "Toggle presets & mods cleanly in Settings.", url: "tab:settings" },
+        { title: "Agentic AI Workbench", handle: "Local Plan Builder", platform: "AI AGENT", body: "Build & run approval-gated tuning plans.", url: "tab:dev" },
+      ],
+    };
+  }
+  if (path === "/api/agent/tools") {
+    return { ok: true, tools: [{ tool: "init_workspace" }, { tool: "select_preset" }, { tool: "toggle_mod" }, { tool: "aggregate_forks" }, { tool: "approve_commit" }] };
+  }
+  if (path.startsWith("/api/dev/git-details")) {
+    return { ok: true, label: "ViceDeck Preview", branch: "main", dirty_count: 0, remotes: ["origin"], status_lines: [], commits: ["main | Interactive GitHub Pages Preview"] };
+  }
+  if (path === "/api/rsi-runs") return { ok: true, runs: [] };
+  if (path === "/api/settings" && method === "POST") {
+    Object.assign(db.config, body || {}); savePagesDB(); return { ok: true, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/paths" && method === "POST") {
+    if (body?.game_exe) db.config.game.exe = body.game_exe;
+    if (body?.workspace_dir) db.config.workspace_dir = body.workspace_dir;
+    if (body?.mods_dir) db.config.game.mods_dir = body.mods_dir;
+    if ("tracker_url" in (body || {})) db.config.tracker_url = body.tracker_url;
+    savePagesDB(); return { ok: true, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/workspace/init") { db.ws_init = true; savePagesDB(); return { ok: true, state: buildPagesSnapshot() }; }
+  if (path === "/api/play") {
+    db.status = "RUNNING"; db.uptime_s = 1;
+    clearInterval(PAGES_TIMER);
+    PAGES_TIMER = setInterval(() => { db.uptime_s++; if (STATE) { STATE.status = "RUNNING"; renderStatusControls(db.status, buildPagesSnapshot().hw, buildPagesSnapshot().telemetry); } }, 1000);
+    return { ok: true };
+  }
+  if (path === "/api/stop") { clearInterval(PAGES_TIMER); db.status = "READY"; db.uptime_s = 0; return { ok: true }; }
+  if (path === "/api/mods/toggle") {
+    if (body?.master !== undefined) db.config.master_mods_enabled = !!body.master;
+    if (body?.id) { const m = db.config.mods.find((x) => x.id === body.id); if (m) m.enabled = !!body.enabled; }
+    savePagesDB(); return { ok: true, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/mods/create" || path === "/api/mods/install-archive") {
+    const nm = body?.name || (body?.filename || "Installed Mod").replace(/\.[^.]+$/, "");
+    const id = nm.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+    db.config.mods.push({ id, name: nm, version: "v1.0", author: "Installed Pack", enabled: true, icon: "assets/mod-controls.png", description: "Added in preview session.", env_overrides: {}, config_fields: [] });
+    savePagesDB(); return { ok: true, files: [body?.filename || "mod.ini"], state: buildPagesSnapshot() };
+  }
+  if (path === "/api/workshop/add-repo") {
+    db.config.tracked_repos.push({ repo: body.repo, tag: body.tag || "Fork", vendor: body.vendor || "cross", license: body.license || "GPL-3.0-or-later", combinable: !String(body.license).includes("GPL-2.0") && body.vendor !== "standalone" });
+    savePagesDB(); return { ok: true, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/workshop/remove-repo") {
+    db.config.tracked_repos = db.config.tracked_repos.filter((r) => r.repo !== body.repo);
+    savePagesDB(); return { ok: true, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/workshop/aggregate") {
+    const res = [];
+    (body.repos || []).forEach((slug) => {
+      const e = db.config.tracked_repos.find((r) => r.repo === slug);
+      if (!e?.combinable) res.push({ repo: slug, status: "blocked", detail: "Blocked by GPL-2.0 Firewall" });
+      else {
+        const aid = Math.random().toString(16).slice(2, 8);
+        db.approvals.unshift({ id: aid, runtime_id: body.target_runtime_id, source_repo: slug, sha: "HEAD", subject: `Aggregated sync from ${slug}`, firewall_ok: true, status: "pending" });
+        res.push({ repo: slug, status: "queued", detail: `Queued #${aid}` });
+      }
+    });
+    savePagesDB(); return { ok: true, results: res, approvals: db.approvals };
+  }
+  if (path === "/api/approvals/submit") {
+    const e = db.config.tracked_repos.find((r) => r.repo === body.source_repo);
+    const fw = !e || !!e.combinable;
+    db.approvals.unshift({ id: Math.random().toString(16).slice(2, 8), runtime_id: body.runtime_id, source_repo: body.source_repo, sha: body.sha || "HEAD", subject: body.subject || "Commit proposal", firewall_ok: fw, status: "pending" });
+    savePagesDB(); return { ok: true, approvals: db.approvals };
+  }
+  if (path === "/api/approvals/approve") {
+    const it = db.approvals.find((a) => a.id === body.id); if (it) it.status = "approved"; savePagesDB(); return { ok: true, message: "Approved in preview", approvals: db.approvals };
+  }
+  if (path === "/api/approvals/reject") {
+    const it = db.approvals.find((a) => a.id === body.id); if (it) it.status = "rejected"; savePagesDB(); return { ok: true, approvals: db.approvals };
+  }
+  if (path === "/api/chat/send") {
+    const rid = body.room_id || "general-lobby";
+    (db.chat.messages_by_room[rid] = db.chat.messages_by_room[rid] || []).push({ id: String(Date.now()), author: db.chat.handle, text: body.text, ts: Math.floor(Date.now() / 1000) });
+    savePagesDB(); return { ok: true, chat: db.chat };
+  }
+  if (path === "/api/chat/handle") { db.chat.handle = body.handle; savePagesDB(); return db.chat; }
+  if (path === "/api/chat/rooms") { const id = body.name.toLowerCase().replace(/[^a-z0-9-]+/g, "-"); db.chat.rooms.push({ id, name: id, topic: "Preview channel" }); savePagesDB(); return db.chat; }
+  if (path === "/api/ai/agent") {
+    const g = String(body?.goal || "").toLowerCase();
+    const isAmd = g.includes("amd");
+    const steps = [
+      { tool: "init_workspace", title: "Initialize portable ./workspace living folders", args: {}, rationale: "Creates overlay, runtimes, saves, and game directories." },
+      { tool: "select_preset", title: isAmd ? "Activate AMD RDNA3 Speed preset" : "Activate NVIDIA 8GB Speed preset", args: { preset_id: isAmd ? "amd_rdna3_speed" : "nvidia_8gb_speed" }, rationale: "Applies balanced hardware defaults." },
+    ];
+    if (isAmd) steps.push({ tool: "toggle_mod", title: "Enable AMD RDNA Wave64 module", args: { id: "amd_rdna_wave64", enabled: true }, rationale: "Turns on Radeon compute optimizations." });
+    return { ok: true, source: "pages-agent", summary: `Generated ${steps.length}-step plan in browser preview.`, steps };
+  }
+  if (path === "/api/ai/execute-plan") {
+    for (const s of (body.steps || [])) {
+      if (s.tool === "init_workspace") db.ws_init = true;
+      if (s.tool === "select_preset" && s.args?.preset_id) db.config.active_preset = s.args.preset_id;
+      if (s.tool === "toggle_mod" && s.args?.id) { const m = db.config.mods.find((x) => x.id === s.args.id); if (m) m.enabled = !!s.args.enabled; }
+    }
+    savePagesDB(); return { ok: true, results: (body.steps || []).map((s) => ({ tool: s.tool, ok: true })), state: buildPagesSnapshot() };
+  }
+  if (path === "/api/dev/prompt-bundle") return { ok: true, markdown: "# ViceDeck Agentic & Telemetry Bundle\nMode: GitHub Pages Interactive Preview\nPreset: " + db.config.active_preset };
+  if (path === "/api/config/export") return { ok: true, bundle: { format: "vicedeck-bundle-v1", presets: db.config.presets, mods: db.config.mods, tracked_repos: db.config.tracked_repos } };
+  if (path === "/api/config/import") {
+    const b = body.bundle || body;
+    if (Array.isArray(b.tracked_repos)) db.config.tracked_repos = b.tracked_repos;
+    if (Array.isArray(b.mods)) db.config.mods = b.mods;
+    savePagesDB(); return { ok: true, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/dialog/pick-file" || path === "/api/dialog/pick-folder") {
+    return { ok: false, error: "Native OS file dialogs require running `python dev.py` locally; type a path directly or upload a file in browser preview." };
+  }
+  return { ok: true, message: "Preview mode action simulated." };
+}
+
 async function api(path, method = "GET", body = null) {
+  if (PAGES_MODE) return mockPagesApi(path, method, body);
   const opts = { method, headers: { "Content-Type": "application/json" } };
   if (body !== null) opts.body = JSON.stringify(body);
   try {
@@ -67,19 +335,12 @@ function switchTab(tabId) {
   document.querySelectorAll(".nav-item[data-tab]").forEach((el) => el.classList.toggle("active", el.dataset.tab === tabId));
   document.querySelectorAll(".tab-pane").forEach((el) => el.classList.toggle("active", el.id === `tab-${tabId}`));
   document.querySelector(".stage")?.classList.toggle("flush-stage", tabId === "messages");
-  if (tabId === "dev") {
-    loadRsiRuns();
-    loadGitDetails();
-    api("/api/dev/embed-visibility", "POST", { visible: true });
-  } else {
-    api("/api/dev/embed-visibility", "POST", { visible: false });
-  }
+  if (!PAGES_MODE) {
+    if (tabId === "dev") { loadRsiRuns(); loadGitDetails(); api("/api/dev/embed-visibility", "POST", { visible: true }); }
+    else api("/api/dev/embed-visibility", "POST", { visible: false });
+  } else if (tabId === "dev") { loadGitDetails(); }
   if (tabId === "repositories") loadApprovals();
-  if (tabId === "messages") {
-    CHAT_UNREAD = 0;
-    renderChatUnread();
-    renderChatAll();
-  }
+  if (tabId === "messages") { CHAT_UNREAD = 0; renderChatUnread(); renderChatAll(); }
   syncLiveFramePolling();
 }
 
@@ -94,7 +355,7 @@ function switchDevSubTab(subId) {
 function syncLiveFramePolling() {
   const devOpen = $("tab-dev")?.classList.contains("active") && $("devsub-viewport")?.classList.contains("active");
   const running = STATE?.status === "RUNNING";
-  if (devOpen && running && !STATE?.embedded_in_launcher) {
+  if (!PAGES_MODE && devOpen && running && !STATE?.embedded_in_launcher) {
     if (!LIVE_FRAME_ACTIVE) {
       LIVE_FRAME_ACTIVE = true;
       const scheduleNext = (delay) => { if (LIVE_FRAME_ACTIVE) LIVE_FRAME_TIMER = setTimeout(tick, delay); };
@@ -105,17 +366,11 @@ function syncLiveFramePolling() {
         const probe = new Image();
         let settled = false;
         const done = (ok) => {
-          if (settled) return;
-          settled = true;
-          if (ok && LIVE_FRAME_ACTIVE) {
-            img.src = probe.src;
-            img.classList.remove("hidden");
-            $("devVpPlaceholder")?.classList.add("hidden");
-          }
+          if (settled) return; settled = true;
+          if (ok && LIVE_FRAME_ACTIVE) { img.src = probe.src; img.classList.remove("hidden"); $("devVpPlaceholder")?.classList.add("hidden"); }
           scheduleNext(850);
         };
-        probe.onload = () => done(true);
-        probe.onerror = () => done(false);
+        probe.onload = () => done(true); probe.onerror = () => done(false);
         probe.src = `/api/dev/live-frame?t=${Date.now()}`;
       };
       scheduleNext(450);
@@ -123,10 +378,7 @@ function syncLiveFramePolling() {
   } else {
     LIVE_FRAME_ACTIVE = false;
     if (LIVE_FRAME_TIMER) { clearTimeout(LIVE_FRAME_TIMER); LIVE_FRAME_TIMER = null; }
-    if (!running) {
-      $("devLiveImg")?.classList.add("hidden");
-      $("devVpPlaceholder")?.classList.remove("hidden");
-    }
+    if (!running) { $("devLiveImg")?.classList.add("hidden"); $("devVpPlaceholder")?.classList.remove("hidden"); }
   }
 }
 
@@ -154,33 +406,31 @@ function renderStatusControls(status, hw, tel) {
   $("vhudStopBtn").classList.toggle("hidden", !running);
 
   if (running) {
-    $("sideStatusBadge").textContent = "LIVE";
-    $("sideStatusBadge").className = "status-badge running";
+    $("sideStatusBadge").textContent = "LIVE"; $("sideStatusBadge").className = "status-badge running";
     $("sideStatusDot").className = "status-dot running";
     $("sideStatusText").textContent = `Playing... ${fmtTime(tel.uptime_s)}`;
     $("footerPlayingText").textContent = `Playing... ${fmtTime(tel.uptime_s)}`;
   } else if (building) {
-    $("sideStatusBadge").textContent = "BUILD";
-    $("sideStatusBadge").className = "status-badge";
+    $("sideStatusBadge").textContent = "BUILD"; $("sideStatusBadge").className = "status-badge";
     $("sideStatusDot").className = "status-dot building";
     $("sideStatusText").textContent = STATE?.job_kind || "Working";
   } else {
-    $("sideStatusBadge").textContent = "READY";
-    $("sideStatusBadge").className = "status-badge ready";
+    $("sideStatusBadge").textContent = "READY"; $("sideStatusBadge").className = "status-badge ready";
     $("sideStatusDot").className = "status-dot ready";
     $("sideStatusText").textContent = "Standby";
   }
-
   $("hudFps").textContent = tel.fps > 0 ? tel.fps.toFixed(1) : "--";
   $("hudMs").textContent = tel.ms > 0 ? `${tel.ms.toFixed(1)} ms · ${tel.draws || 0}d` : "-- ms";
-  $("hudWin").textContent = tel.window_rect ? `${tel.window_rect.w}×${tel.window_rect.h} (${tel.window_rect.x},${tel.window_rect.y})` : winTxt;
+  $("hudWin").textContent = tel.window_rect ? `${tel.window_rect.w}×${tel.window_rect.h}` : winTxt;
   $("hudUptime").textContent = fmtTime(tel.uptime_s);
   syncLiveFramePolling();
 }
 
 function renderTopHeroAndFooter() {
   const cfg = STATE.config;
-  $("devModePill").classList.toggle("hidden", !STATE.dev_mode);
+  $("devModePill").classList.toggle("hidden", PAGES_MODE || !STATE.dev_mode);
+  $("pagesModePill")?.classList.toggle("hidden", !PAGES_MODE);
+
   const dm = cfg.display_mode || (cfg.fullscreen ? "fullscreen" : "windowed");
   const ws = cfg.window_size || "800x450";
   $("footerWindowSelect").value = dm === "fullscreen" ? "fullscreen:1920x1080" : dm === "borderless" ? "borderless:1280x720" : dm === "dev_docked" ? "dev_docked:800x450" : `windowed:${ws}`;
@@ -189,20 +439,16 @@ function renderTopHeroAndFooter() {
   const presetInfo = cfg.presets[cfg.active_preset];
   $("heroStackSubtitle").textContent = `${rtInfo ? rtInfo.name : "NVIDIA 8GB Stack"} · ${presetInfo ? presetInfo.label : "NVIDIA 8GB Speed"}`;
 
-  const gSel = $("footerGameSelect");
-  gSel.innerHTML = "";
+  const gSel = $("footerGameSelect"); gSel.innerHTML = "";
   (cfg.games || [{ id: "miami_sim", name: "Miami Simulator" }]).forEach((g) => {
-    const o = document.createElement("option");
-    o.value = g.id; o.textContent = g.name;
+    const o = document.createElement("option"); o.value = g.id; o.textContent = g.name;
     if (g.id === cfg.active_game) o.selected = true;
     gSel.appendChild(o);
   });
 
-  const pSel = $("footerProfileSelect");
-  pSel.innerHTML = "";
+  const pSel = $("footerProfileSelect"); pSel.innerHTML = "";
   Object.entries(cfg.presets || {}).forEach(([pid, p]) => {
-    const o = document.createElement("option");
-    o.value = pid; o.textContent = p.label.split(" (")[0];
+    const o = document.createElement("option"); o.value = pid; o.textContent = p.label.split(" (")[0];
     if (pid === cfg.active_preset) o.selected = true;
     pSel.appendChild(o);
   });
@@ -222,8 +468,7 @@ function renderFeedSlide() {
   const actBtn = $("feedActionBtn");
   actBtn.textContent = item.cta || "Inspect →";
   actBtn.dataset.actionTab = item.action_tab || "guide";
-  const bars = $("feedBars");
-  bars.innerHTML = "";
+  const bars = $("feedBars"); bars.innerHTML = "";
   FEED_ITEMS.forEach((_, idx) => {
     const b = document.createElement("div");
     b.className = `feed24-bar ${idx === FEED_IDX ? "active" : ""}`;
@@ -233,24 +478,15 @@ function renderFeedSlide() {
 }
 
 function renderNewsSocials() {
-  const box = $("newsSocialsBox");
-  if (!box) return;
+  const box = $("newsSocialsBox"); if (!box) return;
   box.innerHTML = "";
   if (!FEED_SOCIALS.length) { box.innerHTML = `<div class="muted">No channels loaded yet.</div>`; return; }
   FEED_SOCIALS.forEach((s) => {
-    const row = document.createElement("div");
-    row.className = "social-row";
-    row.innerHTML = `
-      <div class="news-title"><span><strong>${s.title}</strong> <span class="muted">· ${s.handle || ""}</span></span><span class="news-tag">${s.platform || "CHANNEL"}</span></div>
-      <div class="news-body">${s.body || ""}</div>
-    `;
+    const row = document.createElement("div"); row.className = "social-row";
+    row.innerHTML = `<div class="news-title"><span><strong>${s.title}</strong> <span class="muted">· ${s.handle || ""}</span></span><span class="news-tag">${s.platform || "CHANNEL"}</span></div><div class="news-body">${s.body || ""}</div>`;
     row.addEventListener("click", () => {
-      if (s.url && s.url.startsWith("tab:")) {
-        switchTab(s.url.slice(4));
-        if (s.url === "tab:dev") switchDevSubTab("ai");
-      } else if (s.url && s.url.startsWith("https://")) {
-        api("/api/open-external", "POST", { url: s.url });
-      }
+      if (s.url && s.url.startsWith("tab:")) { switchTab(s.url.slice(4)); if (s.url === "tab:dev") switchDevSubTab("ai"); }
+      else if (s.url && s.url.startsWith("https://")) api("/api/open-external", "POST", { url: s.url });
     });
     box.appendChild(row);
   });
@@ -264,29 +500,22 @@ async function loadFeed24h() {
       if (Array.isArray(res.socials)) { FEED_SOCIALS = res.socials; renderNewsSocials(); }
     }
   } catch (_) {}
-  if (!FEED_TIMER) {
-    FEED_TIMER = setInterval(() => {
-      if (!FEED_PAUSED && FEED_ITEMS.length > 1) { FEED_IDX = (FEED_IDX + 1) % FEED_ITEMS.length; renderFeedSlide(); }
-    }, 7000);
-  }
+  if (!FEED_TIMER) FEED_TIMER = setInterval(() => { if (!FEED_PAUSED && FEED_ITEMS.length > 1) { FEED_IDX = (FEED_IDX + 1) % FEED_ITEMS.length; renderFeedSlide(); } }, 7000);
 }
 
 function renderHomeLower() {
   if (!STATE) return;
   const cfg = STATE.config;
   $("masterModSwitch").checked = !!cfg.master_mods_enabled;
-  const grid = $("homeModCards");
-  grid.innerHTML = "";
+  const grid = $("homeModCards"); grid.innerHTML = "";
   cfg.mods.slice(0, 4).forEach((m) => {
-    const card = document.createElement("div");
-    card.className = "mod-mini-card";
+    const card = document.createElement("div"); card.className = "mod-mini-card";
     card.innerHTML = `
       <div class="mod-mini-left"><img src="${m.icon}" class="mod-mini-thumb" alt="${m.name}" /><div class="mod-mini-name">${m.name}</div></div>
       <div style="display:flex;align-items:center;gap:6px;">
         <label class="grey-switch"><input type="checkbox" ${m.enabled ? "checked" : ""} data-toggle-id="${m.id}" /><span class="slider"></span></label>
         <button class="raised-btn raised-xs" data-config-id="${m.id}">Edit</button>
-      </div>
-    `;
+      </div>`;
     grid.appendChild(card);
   });
 
@@ -294,18 +523,13 @@ function renderHomeLower() {
   if (pulseEl) {
     pulseEl.innerHTML = "";
     const msgs = [];
-    if (CHAT && CHAT.messages_by_room) {
-      Object.entries(CHAT.messages_by_room).forEach(([rid, arr]) => arr.forEach((m) => msgs.push({ ...m, room_id: rid })));
-    }
+    if (CHAT && CHAT.messages_by_room) Object.entries(CHAT.messages_by_room).forEach(([rid, arr]) => arr.forEach((m) => msgs.push({ ...m, room_id: rid })));
     msgs.sort((a, b) => (b.ts || 0) - (a.ts || 0));
-    const peerCount = CHAT?.peers?.length || 0;
-    const hdr = document.createElement("div");
-    hdr.className = "news-item";
-    hdr.innerHTML = `<div class="news-title"><span>${CHAT?.rooms?.length || 5} P2P Channels Active</span><span class="news-tag">${peerCount} peer(s)</span></div><div class="news-body">UDP 18429 LAN/VPN discovery ready (${CHAT?.local_addr || "http://127.0.0.1:18420"}).</div>`;
+    const hdr = document.createElement("div"); hdr.className = "news-item";
+    hdr.innerHTML = `<div class="news-title"><span>${CHAT?.rooms?.length || 5} P2P Channels Active</span><span class="news-tag">${CHAT?.peers?.length || 0} peer(s)</span></div><div class="news-body">UDP 18429 LAN/VPN discovery ready (${CHAT?.local_addr || "http://127.0.0.1:18420"}).</div>`;
     pulseEl.appendChild(hdr);
     msgs.slice(0, 3).forEach((m) => {
-      const d = document.createElement("div");
-      d.className = "news-item";
+      const d = document.createElement("div"); d.className = "news-item";
       d.innerHTML = `<div class="news-title"><span>${m.author} in #${m.room_id}</span><span class="news-tag">${m.type === "fork_push" ? "FORK PUSH" : "CHAT"}</span></div><div class="news-body">${m.text}</div>`;
       pulseEl.appendChild(d);
     });
@@ -314,11 +538,9 @@ function renderHomeLower() {
   const fullNewsEl = $("newsFullList");
   if (fullNewsEl) {
     fullNewsEl.innerHTML = "";
-    const combined = (cfg.news || []).map((n) => ({ title: n.title, body: n.body, category: n.tag || "UPDATE" }));
-    combined.forEach((n) => {
-      const card = document.createElement("div");
-      card.className = "news-card-entry";
-      card.innerHTML = `<div class="news-title"><span>${n.title}</span><span class="news-tag">${n.category}</span></div><div class="news-body">${n.body}</div>`;
+    (cfg.news || []).forEach((n) => {
+      const card = document.createElement("div"); card.className = "news-card-entry";
+      card.innerHTML = `<div class="news-title"><span>${n.title}</span><span class="news-tag">${n.tag || "UPDATE"}</span></div><div class="news-body">${n.body}</div>`;
       fullNewsEl.appendChild(card);
     });
   }
@@ -342,11 +564,9 @@ function renderChatAll() {
   if ($("chatMeAvatar")) $("chatMeAvatar").textContent = avatarInitials(h);
   $("chatLocalEndpoint").textContent = CHAT.local_addr || "http://127.0.0.1:18420";
 
-  const rList = $("chatRoomList");
-  rList.innerHTML = "";
+  const rList = $("chatRoomList"); rList.innerHTML = "";
   (CHAT.rooms || []).forEach((r) => {
-    const b = document.createElement("button");
-    b.className = `chat-room-btn ${r.id === ACTIVE_ROOM ? "active" : ""}`;
+    const b = document.createElement("button"); b.className = `chat-room-btn ${r.id === ACTIVE_ROOM ? "active" : ""}`;
     const count = (CHAT.messages_by_room?.[r.id] || []).length;
     b.innerHTML = `<span># ${r.name}</span>${count > 0 ? `<span class="chat-count-pill">${count}</span>` : ""}`;
     b.addEventListener("click", () => { ACTIVE_ROOM = r.id; renderChatAll(); });
@@ -358,50 +578,27 @@ function renderChatAll() {
   $("chatActiveRoomTopic").textContent = activeMeta.topic || "";
   if ($("chatMessageInput")) $("chatMessageInput").placeholder = `Message #${activeMeta.name}...`;
 
-  const feed = $("chatMessageFeed");
-  feed.innerHTML = "";
+  const feed = $("chatMessageFeed"); feed.innerHTML = "";
   (CHAT.messages_by_room?.[ACTIVE_ROOM] || []).forEach((m) => {
-    const row = document.createElement("div");
-    row.className = "chat-row";
+    const row = document.createElement("div"); row.className = "chat-row";
     const tsStr = m.ts ? new Date(m.ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
     let extra = "";
     if (m.type === "fork_push" && m.fork) {
-      extra = `
-        <div class="chat-fork-embed">
-          <div class="news-title"><span>${m.fork.label || m.fork.repo_key} · <code>${m.fork.branch}</code></span><span class="news-tag">${m.fork.sha || "HEAD"}</span></div>
-          <div class="news-body">${m.fork.subject || ""}</div>
-          <div class="pane-actions" style="margin-top:3px;">
-            <button class="raised-btn raised-xs" data-copy-sha="${m.fork.sha || ""}">Copy SHA</button>
-            ${m.fork.remote_url ? `<button class="raised-btn raised-xs" data-copy-remote="${m.fork.remote_url}">Copy Remote</button>` : ""}
-          </div>
-        </div>`;
+      extra = `<div class="chat-fork-embed"><div class="news-title"><span>${m.fork.label || m.fork.repo_key} · <code>${m.fork.branch}</code></span><span class="news-tag">${m.fork.sha || "HEAD"}</span></div><div class="news-body">${m.fork.subject || ""}</div><div class="pane-actions" style="margin-top:3px;"><button class="raised-btn raised-xs" data-copy-sha="${m.fork.sha || ""}">Copy SHA</button>${m.fork.remote_url ? `<button class="raised-btn raised-xs" data-copy-remote="${m.fork.remote_url}">Copy Remote</button>` : ""}</div></div>`;
     }
-    row.innerHTML = `
-      <div class="chat-avatar">${avatarInitials(m.author)}</div>
-      <div class="chat-row-body">
-        <div class="chat-msg-head"><span class="chat-msg-author">${m.author || "Peer"}</span><span class="chat-msg-time">${tsStr}</span></div>
-        <div class="chat-msg-text">${m.text || ""}</div>
-        ${extra}
-      </div>`;
+    row.innerHTML = `<div class="chat-avatar">${avatarInitials(m.author)}</div><div class="chat-row-body"><div class="chat-msg-head"><span class="chat-msg-author">${m.author || "Peer"}</span><span class="chat-msg-time">${tsStr}</span></div><div class="chat-msg-text">${m.text || ""}</div>${extra}</div>`;
     feed.appendChild(row);
   });
   feed.scrollTop = feed.scrollHeight;
 
-  const pList = $("chatPeerList");
-  pList.innerHTML = "";
+  const pList = $("chatPeerList"); pList.innerHTML = "";
   const peers = CHAT.peers || [];
-  if (!peers.length) {
-    pList.innerHTML = `<div class="muted" style="padding:10px;font-size:11.5px;line-height:1.45;">Listening on UDP 18429 for LAN/VPN peers. Click <strong>+</strong> above to add any friend or server URL.</div>`;
-  } else {
-    peers.forEach((p) => {
-      const d = document.createElement("div");
-      d.className = "chat-peer-row";
-      d.innerHTML = `
-        <div class="news-title"><span><span class="tray-dot ${p.online ? "on" : ""}" style="display:inline-block;margin-right:5px;"></span>${p.name}</span><span class="news-tag">${p.online ? `${p.latency_ms ?? 1}ms` : "offline"}</span></div>
-        <div class="muted" style="font-size:10.5px;">${p.url}</div>`;
-      pList.appendChild(d);
-    });
-  }
+  if (!peers.length) pList.innerHTML = `<div class="muted" style="padding:10px;font-size:11.5px;line-height:1.45;">Listening on UDP 18429 for LAN/VPN peers. Click <strong>+</strong> above to add any friend or server URL.</div>`;
+  else peers.forEach((p) => {
+    const d = document.createElement("div"); d.className = "chat-peer-row";
+    d.innerHTML = `<div class="news-title"><span><span class="tray-dot ${p.online ? "on" : ""}" style="display:inline-block;margin-right:5px;"></span>${p.name}</span><span class="news-tag">${p.online ? `${p.latency_ms ?? 1}ms` : "offline"}</span></div><div class="muted" style="font-size:10.5px;">${p.url}</div>`;
+    pList.appendChild(d);
+  });
 }
 
 async function loadChatState() {
@@ -410,27 +607,19 @@ async function loadChatState() {
 }
 
 function renderApprovals() {
-  const box = $("approvalsList");
-  const badge = $("approvalsBadge");
+  const box = $("approvalsList"), badge = $("approvalsBadge");
   const pendingCount = APPROVALS.filter((a) => a.status === "pending").length;
   if (badge) { badge.textContent = String(pendingCount); badge.classList.toggle("hidden", pendingCount <= 0); }
   if (!box) return;
   box.innerHTML = "";
-  if (!APPROVALS.length) { box.innerHTML = `<div class="muted">No commit approval requests yet. Submit from a fork or click + Submit Commit.</div>`; return; }
+  if (!APPROVALS.length) { box.innerHTML = `<div class="muted">No commit approval requests yet. Submit from a fork or Aggregate Selected below.</div>`; return; }
   APPROVALS.forEach((a) => {
-    const d = document.createElement("div");
-    d.className = "commit-row";
+    const d = document.createElement("div"); d.className = "commit-row";
     const stCls = a.status === "approved" ? "lic-gpl3" : a.status === "rejected" ? "lic-gpl2" : "";
     const actions = a.status === "pending"
       ? `<button class="raised-btn raised-xs" data-approve-id="${a.id}" ${a.firewall_ok ? "" : "disabled"}>Approve &amp; Apply</button><button class="raised-btn raised-xs" data-reject-id="${a.id}">Reject</button>`
       : `<span class="lic-pill ${stCls}">${a.status.toUpperCase()}</span>`;
-    d.innerHTML = `
-      <div style="min-width:0;">
-        <div><span class="commit-sha">${a.sha}</span> <strong>${a.source_repo}</strong> → <code>${a.runtime_id}</code></div>
-        <div class="muted" style="font-size:11px;">${a.subject} · <span style="color:${a.firewall_ok ? "#6ef097" : "#ff8e8e"}">${a.firewall_ok ? "Firewall PASS" : "Firewall BLOCK"}</span></div>
-      </div>
-      <div class="pane-actions">${actions}</div>
-    `;
+    d.innerHTML = `<div style="min-width:0;"><div><span class="commit-sha">${a.sha}</span> <strong>${a.source_repo}</strong> → <code>${a.runtime_id}</code></div><div class="muted" style="font-size:11px;">${a.subject} · <span style="color:${a.firewall_ok ? "#6ef097" : "#ff8e8e"}">${a.firewall_ok ? "Firewall PASS" : "Firewall BLOCK"}</span></div></div><div class="pane-actions">${actions}</div>`;
     box.appendChild(d);
   });
 }
@@ -440,56 +629,60 @@ async function loadApprovals() {
   if (res.ok) { APPROVALS = res.approvals || []; renderApprovals(); }
 }
 
+function renderAgentPlan() {
+  const box = $("agentPlanBox"), btn = $("execAgentPlanBtn");
+  if (!box) return;
+  box.innerHTML = "";
+  if (!AGENT_PLAN.length) { btn?.classList.add("hidden"); return; }
+  btn?.classList.remove("hidden");
+  AGENT_PLAN.forEach((st, idx) => {
+    const row = document.createElement("div"); row.className = "agent-step-row";
+    row.innerHTML = `
+      <input type="checkbox" data-agent-step-idx="${idx}" ${st._checked !== false ? "checked" : ""} style="margin-top:3px;" />
+      <div style="flex:1;min-width:0;">
+        <div><span class="news-tag" style="margin-right:6px;">${st.tool}</span><strong>${st.title || st.tool}</strong></div>
+        <div class="muted" style="font-size:11px;margin-top:2px;">${st.rationale || ""}</div>
+      </div>`;
+    row.querySelector("input").addEventListener("change", (e) => { st._checked = e.target.checked; });
+    box.appendChild(row);
+  });
+}
+
 function renderDevRuntimesAndMilestones() {
   const git = STATE.git_info || {};
   $("gitBranchLabel").textContent = `Branch: ${git.branch || "main"} · HEAD: ${git.head || "--"}`;
   $("gitDirtyLabel").textContent = `${git.dirty || 0} pending working tree change(s)`;
 
-  const mGrid = $("milestonesGrid");
-  mGrid.innerHTML = "";
+  const mGrid = $("milestonesGrid"); mGrid.innerHTML = "";
   ((STATE.milestones || {}).milestones || []).forEach((m) => {
-    const card = document.createElement("div");
-    card.className = "ms-card";
+    const card = document.createElement("div"); card.className = "ms-card";
     const checks = (m.checks || []).map((c) => `<li>• ${c}</li>`).join("");
     const canMerge = m.status !== "merged" && m.id !== "m4_release_exe_freeze";
-    card.innerHTML = `
-      <div class="ms-top"><strong>${m.title}</strong><span class="ms-pill ${m.status}">${m.status}</span></div>
-      <div class="rt-meta">${m.description}</div>
-      <ul class="ms-checks">${checks}</ul>
-      <div class="rt-btns">
-        ${canMerge ? `<button class="raised-btn raised-xs" data-merge-ms="${m.id}">Promote</button>` : ""}
-        ${m.status === "in_progress" ? `<button class="raised-btn raised-xs" data-mark-ready="${m.id}">Mark Ready</button>` : ""}
-      </div>`;
+    card.innerHTML = `<div class="ms-top"><strong>${m.title}</strong><span class="ms-pill ${m.status}">${m.status}</span></div><div class="rt-meta">${m.description}</div><ul class="ms-checks">${checks}</ul><div class="rt-btns">${canMerge ? `<button class="raised-btn raised-xs" data-merge-ms="${m.id}">Promote</button>` : ""}</div>`;
     mGrid.appendChild(card);
   });
 
-  const rtGrid = $("runtimeCardsGrid");
-  rtGrid.innerHTML = "";
+  const rtGrid = $("runtimeCardsGrid"); rtGrid.innerHTML = "";
   STATE.runtimes_info.forEach((rt) => {
     const isActive = STATE.config.active_runtime === rt.id;
-    const isGpl2 = rt.license.includes("GPL-2.0") || rt.standalone_only;
-    const card = document.createElement("div");
-    card.className = `rt-card ${isActive ? "active" : ""}`;
+    const isGpl2 = (rt.license || "").includes("GPL-2.0") || rt.standalone_only;
+    const card = document.createElement("div"); card.className = `rt-card ${isActive ? "active" : ""}`;
     card.innerHTML = `
-      <div class="rt-top">
-        <div><div class="rt-name">${rt.name}</div><div class="rt-meta">${rt.upstream} · <code>${rt.git_branch || rt.branch}</code></div></div>
-        <span class="lic-pill ${isGpl2 ? "lic-gpl2" : "lic-gpl3"}">${rt.license}</span>
-      </div>
+      <div class="rt-top"><div><div class="rt-name">${rt.name}</div><div class="rt-meta">${rt.upstream} · <code>${rt.git_branch || rt.branch}</code></div></div><span class="lic-pill ${isGpl2 ? "lic-gpl2" : "lic-gpl3"}">${rt.license}</span></div>
       <div class="rt-meta">${rt.notes}</div>
-      <div class="rt-meta">Repo: <strong>${rt.repo_exists ? "Cloned ✓" : "Not cloned"}</strong> · Binary: <strong>${rt.exe_exists ? "Built ✓" : "Optional"}</strong> · Cache: <strong>${rt.cache_size_mb} MB</strong></div>
+      <div class="rt-meta">Repo: <strong>${rt.repo_exists ? "Cloned ✓" : "Not cloned"}</strong> · Binary: <strong>${rt.exe_exists ? "Built ✓" : "Optional"}</strong></div>
       <div class="rt-btns">
         <button class="raised-btn ${isActive ? "raised-play-sm" : "raised-sm"}" data-activate-rt="${rt.id}">${isActive ? "Active" : "Activate"}</button>
+        <button class="raised-btn raised-sm" data-install-rt="${rt.id}">${rt.repo_exists ? "Pull Latest" : "Install / Clone"}</button>
         <button class="raised-btn raised-sm" data-build-rt="${rt.id}">Build</button>
       </div>`;
     rtGrid.appendChild(card);
   });
 
   $("activeSaveLabel").textContent = STATE.config.save_slot || "(live save)";
-  const sList = $("savesList");
-  sList.innerHTML = "";
+  const sList = $("savesList"); sList.innerHTML = "";
   STATE.saves.forEach((s) => {
-    const row = document.createElement("div");
-    row.className = "save-row";
+    const row = document.createElement("div"); row.className = "save-row";
     row.innerHTML = `<span><strong>${s.name}</strong> <span class="muted">· ${s.files} files · ${s.size_kb} KB</span></span><button class="raised-btn raised-xs" data-restore-save="${s.name}">Restore</button>`;
     sList.appendChild(row);
   });
@@ -501,19 +694,11 @@ function renderDevRuntimesAndMilestones() {
 }
 
 function renderModsFull() {
-  const grid = $("modsFullGrid");
-  grid.innerHTML = "";
+  const grid = $("modsFullGrid"); grid.innerHTML = "";
   STATE.config.mods.forEach((m) => {
-    const card = document.createElement("div");
-    card.className = "rt-card";
+    const card = document.createElement("div"); card.className = "rt-card";
     card.innerHTML = `
-      <div class="rt-top">
-        <div style="display:flex;gap:10px;align-items:center;">
-          <img src="${m.icon}" style="width:40px;height:40px;border-radius:6px;" />
-          <div><div class="rt-name">${m.name}</div><div class="rt-meta">${m.version} · ${m.author}</div></div>
-        </div>
-        <label class="grey-switch"><input type="checkbox" ${m.enabled ? "checked" : ""} data-toggle-id="${m.id}" /><span class="slider"></span></label>
-      </div>
+      <div class="rt-top"><div style="display:flex;gap:10px;align-items:center;"><img src="${m.icon}" style="width:40px;height:40px;border-radius:6px;" /><div><div class="rt-name">${m.name}</div><div class="rt-meta">${m.version} · ${m.author}</div></div></div><label class="grey-switch"><input type="checkbox" ${m.enabled ? "checked" : ""} data-toggle-id="${m.id}" /><span class="slider"></span></label></div>
       <div class="rt-meta">${m.description}</div>
       <div class="rt-btns"><button class="raised-btn raised-sm" data-config-id="${m.id}">Configure</button></div>`;
     grid.appendChild(card);
@@ -522,22 +707,10 @@ function renderModsFull() {
 
 function renderSettings() {
   const cfg = STATE.config;
-  const pSel = $("settingPreset");
-  pSel.innerHTML = "";
-  Object.entries(cfg.presets).forEach(([pid, p]) => {
-    const o = document.createElement("option");
-    o.value = pid; o.textContent = p.label;
-    if (pid === cfg.active_preset) o.selected = true;
-    pSel.appendChild(o);
-  });
-  const rSel = $("settingRuntime");
-  rSel.innerHTML = "";
-  cfg.runtimes.forEach((rt) => {
-    const o = document.createElement("option");
-    o.value = rt.id; o.textContent = rt.name;
-    if (rt.id === cfg.active_runtime) o.selected = true;
-    rSel.appendChild(o);
-  });
+  const pSel = $("settingPreset"); pSel.innerHTML = "";
+  Object.entries(cfg.presets).forEach(([pid, p]) => { const o = document.createElement("option"); o.value = pid; o.textContent = p.label; if (pid === cfg.active_preset) o.selected = true; pSel.appendChild(o); });
+  const rSel = $("settingRuntime"); rSel.innerHTML = "";
+  cfg.runtimes.forEach((rt) => { const o = document.createElement("option"); o.value = rt.id; o.textContent = rt.name; if (rt.id === cfg.active_runtime) o.selected = true; rSel.appendChild(o); });
 
   $("settingConsole").value = cfg.console || "profile-s";
   $("settingWindowSize").value = cfg.window_size || "800x450";
@@ -554,8 +727,7 @@ function renderSettings() {
   if (wfList && Array.isArray(STATE.workspace_folders)) {
     wfList.innerHTML = "";
     STATE.workspace_folders.forEach((f) => {
-      const r = document.createElement("div");
-      r.className = "save-row";
+      const r = document.createElement("div"); r.className = "save-row";
       r.innerHTML = `<span><strong>${f.label}</strong> <span class="muted">· ${f.exists ? `${f.file_count} files` : "not initialized"}</span></span><button class="raised-btn raised-xs" data-open-ws="${f.key}">Open</button>`;
       wfList.appendChild(r);
     });
@@ -564,27 +736,19 @@ function renderSettings() {
 
 function renderRepositories() {
   const cfg = STATE.config;
-  const tgt = $("combinerTarget");
-  tgt.innerHTML = "";
-  STATE.runtimes_info.filter((r) => !r.standalone_only && !r.license.includes("GPL-2.0")).forEach((r) => {
-    const o = document.createElement("option");
-    o.value = r.id; o.textContent = r.name;
-    if (r.id === cfg.active_runtime) o.selected = true;
-    tgt.appendChild(o);
+  const tgt = $("combinerTarget"); tgt.innerHTML = "";
+  STATE.runtimes_info.filter((r) => !r.standalone_only && !(r.license || "").includes("GPL-2.0")).forEach((r) => {
+    const o = document.createElement("option"); o.value = r.id; o.textContent = r.name;
+    if (r.id === cfg.active_runtime) o.selected = true; tgt.appendChild(o);
   });
 
-  const src = $("combinerSource");
-  const curSrc = src.value;
-  src.innerHTML = "";
+  const src = $("combinerSource"), curSrc = src.value; src.innerHTML = "";
   cfg.tracked_repos.filter((r) => r.combinable).forEach((r) => {
-    const o = document.createElement("option");
-    o.value = r.repo; o.textContent = `${r.repo} (${r.tag})`;
-    if (r.repo === curSrc) o.selected = true;
-    src.appendChild(o);
+    const o = document.createElement("option"); o.value = r.repo; o.textContent = `${r.repo} (${r.tag})`;
+    if (r.repo === curSrc) o.selected = true; src.appendChild(o);
   });
 
-  const tbody = $("workshopRepoTbody");
-  tbody.innerHTML = "";
+  const tbody = $("workshopRepoTbody"); tbody.innerHTML = "";
   const rawList = STATE.workshop_repos && STATE.workshop_repos.length ? STATE.workshop_repos : cfg.tracked_repos;
   const list = REPO_VENDOR_FILTER === "all" ? rawList : rawList.filter((r) => (r.vendor || "cross") === REPO_VENDOR_FILTER);
   const vendorLabels = { nvidia: "NVIDIA", amd: "AMD", cross: "CROSS", standalone: "STANDALONE" };
@@ -593,24 +757,21 @@ function renderRepositories() {
     const v = r.vendor || (isGpl2 ? "standalone" : "cross");
     const tr = document.createElement("tr");
     tr.innerHTML = `
+      <td><input type="checkbox" class="repo-chk" data-repo-chk="${r.repo}" ${SELECTED_REPOS.has(r.repo) ? "checked" : ""} /></td>
       <td><strong>${r.repo}</strong></td>
       <td><span class="vendor-pill ${v}">${vendorLabels[v] || v.toUpperCase()}</span></td>
       <td>${r.tag || ""}</td>
       <td><span class="lic-pill ${isGpl2 ? "lic-gpl2" : "lic-gpl3"}">${r.license || "GPL-3.0"}</span></td>
       <td>${r.stars || "-"}</td>
       <td>${r.pushed_at || "-"}</td>
-      <td style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-        <span>${r.latest_commit || "Tracked fork"}</span>
-        <button class="raised-btn raised-xs" data-remove-repo="${r.repo}" title="Remove repo">×</button>
-      </td>`;
+      <td><div class="pane-actions"><button class="raised-btn raised-xs" data-install-repo="${r.repo}">Install</button><button class="raised-btn raised-xs" data-remove-repo="${r.repo}" title="Remove">×</button></div></td>`;
     tbody.appendChild(tr);
   });
   renderApprovals();
 }
 
 function renderLogs() {
-  const pre = $("drawerLog");
-  if (!pre || !STATE) return;
+  const pre = $("drawerLog"); if (!pre || !STATE) return;
   const f = ($("logFilterInput")?.value || "").trim().toLowerCase();
   pre.textContent = (STATE.log_tail || []).filter((l) => !f || l.toLowerCase().includes(f)).slice(-120).join("\n");
   pre.scrollTop = pre.scrollHeight;
@@ -622,22 +783,12 @@ function scheduleRenderLogs() {
 }
 
 async function loadRsiRuns() {
-  const tbody = $("rsiRunsTbody");
-  if (!tbody) return;
-  const res = await api("/api/rsi-runs");
-  if (!res.ok) return;
-  tbody.innerHTML = "";
-  if (!res.runs.length) {
-    tbody.innerHTML = `<tr><td colspan="7" class="muted">No telemetry runs recorded under ./workspace/runs yet.</td></tr>`;
-    return;
-  }
+  const tbody = $("rsiRunsTbody"); if (!tbody) return;
+  const res = await api("/api/rsi-runs"); if (!res.ok) return;
+  tbody.innerHTML = res.runs.length ? "" : `<tr><td colspan="7" class="muted">No telemetry runs recorded under ./workspace/runs yet.</td></tr>`;
   res.runs.forEach((r) => {
     const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td><strong>${r.run_name}</strong><div class="muted" style="font-size:10.5px;">${r.mtime}</div></td>
-      <td>${r.console}</td><td>${r.elapsed_s}s</td><td>${r.peak_vram_mb} MB</td>
-      <td>${r.peak_ws_mb} MB / ${r.peak_priv_mb} MB</td><td>${r.pso_before_kb} → ${r.pso_after_kb} KB</td>
-      <td><strong>${r.non_black_count}</strong> / ${r.captured_count}</td>`;
+    tr.innerHTML = `<td><strong>${r.run_name}</strong><div class="muted" style="font-size:10.5px;">${r.mtime}</div></td><td>${r.console}</td><td>${r.elapsed_s}s</td><td>${r.peak_vram_mb} MB</td><td>${r.peak_ws_mb} MB / ${r.peak_priv_mb} MB</td><td>${r.pso_before_kb} → ${r.pso_after_kb} KB</td><td><strong>${r.non_black_count}</strong> / ${r.captured_count}</td>`;
     tbody.appendChild(tr);
   });
 }
@@ -647,10 +798,9 @@ async function loadGitDetails() {
   const res = await api(`/api/dev/git-details?repo=${encodeURIComponent(repoKey)}`);
   if (!res.ok) { $("devGitSummary").textContent = res.error; $("devGitLogBox").textContent = ""; return; }
   $("devGitSummary").textContent = `${res.label} · Branch: ${res.branch} · Dirty: ${res.dirty_count}`;
-  const rSel = $("devRemoteSelect");
-  rSel.innerHTML = "";
+  const rSel = $("devRemoteSelect"); rSel.innerHTML = "";
   (res.remotes || ["origin"]).forEach((rem) => { const o = document.createElement("option"); o.value = rem; o.textContent = rem; rSel.appendChild(o); });
-  const statusBlock = res.status_lines.length ? `Pending:\n${res.status_lines.join("\n")}\n\n` : "Working tree clean.\n\n";
+  const statusBlock = (res.status_lines || []).length ? `Pending:\n${res.status_lines.join("\n")}\n\n` : "Working tree clean.\n\n";
   $("devGitLogBox").textContent = `${statusBlock}Recent commits:\n${(res.commits || []).join("\n")}`;
 }
 
@@ -667,24 +817,18 @@ function renderAll() {
 }
 
 function openConfigModal(modId) {
-  const mod = STATE.config.mods.find((m) => m.id === modId);
-  if (!mod) return;
-  EDITING_MOD_ID = modId;
-  $("modalTitle").textContent = `${mod.name} — Configure`;
-  const body = $("modalBody");
-  body.innerHTML = `<p class="sub">${mod.description}</p>`;
+  const mod = STATE.config.mods.find((m) => m.id === modId); if (!mod) return;
+  EDITING_MOD_ID = modId; $("modalTitle").textContent = `${mod.name} — Configure`;
+  const body = $("modalBody"); body.innerHTML = `<p class="sub">${mod.description}</p>`;
   (mod.config_fields || []).forEach((f) => {
-    const wrap = document.createElement("label");
-    wrap.style.display = "flex"; wrap.style.flexDirection = "column"; wrap.style.gap = "4px";
+    const wrap = document.createElement("label"); wrap.style.display = "flex"; wrap.style.flexDirection = "column"; wrap.style.gap = "4px";
     wrap.textContent = `${f.label} (${f.key})`;
     if (f.type === "select" && Array.isArray(f.options)) {
-      const sel = document.createElement("select");
-      sel.className = "grey-input"; sel.dataset.cfgKey = f.key;
+      const sel = document.createElement("select"); sel.className = "grey-input"; sel.dataset.cfgKey = f.key;
       f.options.forEach((opt) => { const o = document.createElement("option"); o.value = opt; o.textContent = opt; if (String(opt) === String(f.value)) o.selected = true; sel.appendChild(o); });
       wrap.appendChild(sel);
     } else {
-      const inp = document.createElement("input");
-      inp.className = "grey-input"; inp.value = f.value; inp.dataset.cfgKey = f.key;
+      const inp = document.createElement("input"); inp.className = "grey-input"; inp.value = f.value; inp.dataset.cfgKey = f.key;
       wrap.appendChild(inp);
     }
     body.appendChild(wrap);
@@ -693,8 +837,7 @@ function openConfigModal(modId) {
 }
 
 function handleSearch(query) {
-  const box = $("searchResults");
-  const q = query.trim().toLowerCase();
+  const box = $("searchResults"), q = query.trim().toLowerCase();
   if (!q || !STATE) { box.classList.add("hidden"); return; }
   const hits = [];
   STATE.config.mods.forEach((m) => { if (m.name.toLowerCase().includes(q)) hits.push({ label: m.name, kind: "Mod", tab: "mods" }); });
@@ -703,8 +846,7 @@ function handleSearch(query) {
   (CHAT?.rooms || []).forEach((r) => { if (r.name.toLowerCase().includes(q)) hits.push({ label: `#${r.name}`, kind: "Chat", tab: "messages" }); });
   box.innerHTML = hits.length ? "" : `<div class="search-row"><span class="muted">No matches</span></div>`;
   hits.slice(0, 7).forEach((h) => {
-    const row = document.createElement("div");
-    row.className = "search-row";
+    const row = document.createElement("div"); row.className = "search-row";
     row.innerHTML = `<span>${h.label}</span><span class="search-kind">${h.kind}</span>`;
     row.addEventListener("click", () => { switchTab(h.tab); box.classList.add("hidden"); $("globalSearchInput").value = ""; });
     box.appendChild(row);
@@ -726,10 +868,7 @@ async function copyPromptBundleModal() {
   $("promptModal").classList.remove("hidden");
 }
 
-async function refreshState() {
-  STATE = await api("/api/state");
-  renderAll();
-}
+async function refreshState() { STATE = await api("/api/state"); renderAll(); }
 
 function bindEvents() {
   $("titlebarDrag").addEventListener("mousedown", (e) => { if (!e.target.closest("input,button,select")) ipc("win:drag"); });
@@ -748,44 +887,34 @@ function bindEvents() {
     });
   });
 
-  // Built-in Guide smooth scrolling + interactive quick triggers
   document.querySelectorAll(".guide-link-btn[data-guide-target]").forEach((b) => {
     b.addEventListener("click", () => {
       document.querySelectorAll(".guide-link-btn").forEach((x) => x.classList.toggle("active", x === b));
       $(b.dataset.guideTarget)?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
   });
-  const initWs = async () => {
-    const r = await api("/api/workspace/init", "POST", {});
-    if (r.ok) { STATE = r.state; renderAll(); showToast("Living workspace folders initialized!"); }
-  };
-  $("guideInitWsBtn").addEventListener("click", initWs);
-  $("initWorkspaceBtn").addEventListener("click", initWs);
+  const initWs = async () => { const r = await api("/api/workspace/init", "POST", {}); if (r.ok) { STATE = r.state; renderAll(); showToast("Living workspace folders initialized!"); } };
+  $("guideInitWsBtn").addEventListener("click", initWs); $("initWorkspaceBtn").addEventListener("click", initWs);
   $("guideOpenSettingsBtn").addEventListener("click", () => switchTab("settings"));
   $("guideOpenMessagesBtn").addEventListener("click", () => switchTab("messages"));
+  $("guideOpenModsBtn").addEventListener("click", () => switchTab("mods"));
   $("guideOpenReposBtn").addEventListener("click", () => switchTab("repositories"));
   $("guideOpenApprovalsBtn").addEventListener("click", () => switchTab("repositories"));
   $("guideOpenAiBtn").addEventListener("click", () => { switchTab("dev"); switchDevSubTab("ai"); });
   $("guideCopyPromptBtn").addEventListener("click", copyPromptBundleModal);
-  $("guideCopyP2pBtn").addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(CHAT?.local_addr || "http://127.0.0.1:18420"); showToast("Copied your P2P URL!"); } catch (_) {}
-  });
+  $("guideCopyP2pBtn").addEventListener("click", async () => { try { await navigator.clipboard.writeText(CHAT?.local_addr || "http://127.0.0.1:18420"); showToast("Copied P2P URL!"); } catch (_) {} });
 
   const doPlay = async (insideDev = false) => {
-    const body = insideDev ? { display_mode: "dev_docked", dev_dock: getViewportRectPayload() } : {};
-    const res = await api("/api/play", "POST", body);
+    const res = await api("/api/play", "POST", insideDev ? { display_mode: "dev_docked", dev_dock: getViewportRectPayload() } : {});
     if (!res.ok) showToast(res.error);
-    else {
-      showToast(insideDev ? "Opening inside Developer Dashboard..." : "Launching Miami Simulator...");
-      if (insideDev) { switchTab("dev"); switchDevSubTab("viewport"); }
-      await refreshState();
-    }
+    else { showToast(insideDev ? "Opening inside Developer Dashboard..." : "Launching Miami Simulator..."); if (insideDev) { switchTab("dev"); switchDevSubTab("viewport"); } await refreshState(); }
   };
   const doStop = async () => { await api("/api/stop", "POST", {}); await refreshState(); showToast("Stopped session cleanly."); };
 
   $("footerPlayBtn").addEventListener("click", () => doPlay(STATE?.config?.display_mode === "dev_docked"));
   $("devLaunchInsideBtn").addEventListener("click", () => doPlay(true));
   $("heroDevBtn").addEventListener("click", () => doPlay(true));
+  $("heroSetupFilesBtn").addEventListener("click", () => switchTab("settings"));
   $("heroConfigureBtn").addEventListener("click", () => switchTab("mods"));
   $("heroGuideBtn").addEventListener("click", () => switchTab("guide"));
   $("footerStopBtn").addEventListener("click", doStop);
@@ -795,8 +924,7 @@ function bindEvents() {
   $("homeOpenMessagesBtn").addEventListener("click", () => switchTab("messages"));
 
   const doFocus = async () => { const r = await api("/api/dev/dock-game", "POST", { mode: "center" }); showToast(r.ok ? "Focused game window." : r.error); };
-  $("topFocusBtn").addEventListener("click", doFocus);
-  $("focusGameBtn").addEventListener("click", doFocus);
+  $("topFocusBtn").addEventListener("click", doFocus); $("focusGameBtn").addEventListener("click", doFocus);
   $("devEmbedNativeBtn").addEventListener("click", async () => { const vp = getViewportRectPayload(); if (!vp) return showToast("Open Live Dev Viewport first."); const r = await api("/api/dev/embed-game", "POST", vp); showToast(r.message || "Embedded!"); });
   $("devSnapBtn").addEventListener("click", async () => { const r = await api("/api/capture-game-window", "POST", {}); showToast(r.ok ? "Snapshot saved" : r.error); });
 
@@ -810,24 +938,53 @@ function bindEvents() {
   $("feedPauseBtn").addEventListener("click", () => { FEED_PAUSED = !FEED_PAUSED; $("feedPauseBtn").textContent = FEED_PAUSED ? "Resume" : "Pause"; });
   $("feedActionBtn").addEventListener("click", (e) => switchTab(e.target.dataset.actionTab || "guide"));
 
-  // Repositories + Approvals
+  // Browse Pickers & Mod ZIP Install
+  $("browseGameExeBtn").addEventListener("click", async () => {
+    const r = await api("/api/dialog/pick-file", "POST", { title: "Select Miami Simulator Executable", filetypes: "exe" });
+    if (r.ok && r.path) { $("settingGameExe").value = r.path; showToast("Selected executable — click Save Paths & Tracker."); }
+    else if (r.error && !r.cancelled) showToast(r.error);
+  });
+  $("browseWorkspaceBtn").addEventListener("click", async () => {
+    const r = await api("/api/dialog/pick-folder", "POST", { title: "Select Living Workspace Root" });
+    if (r.ok && r.path) $("settingWorkspaceDir").value = r.path; else if (r.error && !r.cancelled) showToast(r.error);
+  });
+  $("browseModsDirBtn").addEventListener("click", async () => {
+    const r = await api("/api/dialog/pick-folder", "POST", { title: "Select Mods Directory" });
+    if (r.ok && r.path) $("settingModsDir").value = r.path; else if (r.error && !r.cancelled) showToast(r.error);
+  });
+  $("installModZipBtn").addEventListener("click", () => $("installModFileInput").click());
+  $("installModFileInput").addEventListener("change", async (e) => {
+    const f = e.target.files?.[0]; if (!f) return;
+    const buf = await f.arrayBuffer();
+    let bin = ""; const bytes = new Uint8Array(buf);
+    for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    const r = await api("/api/mods/install-archive", "POST", { filename: f.name, content_b64: btoa(bin) });
+    e.target.value = "";
+    if (r.ok) { STATE = r.state; renderAll(); showToast(`Installed '${r.mod?.name}' (${r.files?.length || 1} file(s))!`); }
+    else showToast(r.error || "Install failed.");
+  });
+
+  // Repositories + Stack Aggregator + Approvals
   $("toggleAddRepoBtn").addEventListener("click", () => $("addRepoForm").classList.toggle("hidden"));
   $("toggleManualApprovalBtn").addEventListener("click", () => $("manualApprovalForm").classList.toggle("hidden"));
+  $("repoSelectAllChk").addEventListener("change", (e) => {
+    document.querySelectorAll(".repo-chk").forEach((c) => { c.checked = e.target.checked; if (e.target.checked) SELECTED_REPOS.add(c.dataset.repoChk); else SELECTED_REPOS.delete(c.dataset.repoChk); });
+  });
+  $("aggregateSelectedBtn").addEventListener("click", async () => {
+    const repos = Array.from(SELECTED_REPOS);
+    if (!repos.length) return showToast("Check one or more repos below first.");
+    const r = await api("/api/workshop/aggregate", "POST", { target_runtime_id: $("combinerTarget").value, repos, mode: $("aggregateModeSelect").value });
+    if (r.ok) { APPROVALS = r.approvals || APPROVALS; renderApprovals(); await loadChatState(); showToast(`Aggregated ${r.results?.length || 0} repo(s).`); }
+    else showToast(r.error);
+  });
   $("addRepoSubmitBtn").addEventListener("click", async () => {
-    const r = await api("/api/workshop/add-repo", "POST", {
-      repo: $("addRepoSlugInput").value, vendor: $("addRepoVendorSelect").value,
-      tag: $("addRepoTagInput").value, license: $("addRepoLicSelect").value,
-    });
+    const r = await api("/api/workshop/add-repo", "POST", { repo: $("addRepoSlugInput").value, vendor: $("addRepoVendorSelect").value, tag: $("addRepoTagInput").value, license: $("addRepoLicSelect").value });
     if (r.ok) { STATE = r.state; $("addRepoSlugInput").value = ""; $("addRepoTagInput").value = ""; $("addRepoForm").classList.add("hidden"); renderRepositories(); showToast("Shared repository added."); }
     else showToast(r.error);
   });
   $("submitManualApprovalBtn").addEventListener("click", async () => {
-    const r = await api("/api/approvals/submit", "POST", {
-      runtime_id: $("combinerTarget").value, source_repo: $("appRepoInput").value,
-      sha: $("appShaInput").value, subject: $("appSubjInput").value,
-      share_to_chat: $("approvalShareChatChk").checked,
-    });
-    if (r.ok) { APPROVALS = r.approvals; $("appShaInput").value = ""; $("appSubjInput").value = ""; $("manualApprovalForm").classList.add("hidden"); renderApprovals(); await loadChatState(); showToast("Commit submitted for approval."); }
+    const r = await api("/api/approvals/submit", "POST", { runtime_id: $("combinerTarget").value, source_repo: $("appRepoInput").value, sha: $("appShaInput").value, subject: $("appSubjInput").value, share_to_chat: $("approvalShareChatChk").checked });
+    if (r.ok) { APPROVALS = r.approvals; $("appShaInput").value = ""; $("appSubjInput").value = ""; $("manualApprovalForm").classList.add("hidden"); renderApprovals(); await loadChatState(); showToast("Submitted for approval."); }
     else showToast(r.error);
   });
 
@@ -838,39 +995,18 @@ function bindEvents() {
   $("toggleForkBarBtn").addEventListener("click", () => $("chatForkBar").classList.toggle("hidden"));
   $("composerForkBtn").addEventListener("click", () => { $("chatForkBar").classList.remove("hidden"); $("chatForkNoteInput").focus(); });
 
-  const saveHandle = async () => {
-    const val = $("chatHandleInput").value.trim();
-    if (!val || val === CHAT?.handle) return;
-    const r = await api("/api/chat/handle", "POST", { handle: val });
-    if (r.ok) { CHAT = r; renderChatAll(); showToast(`Handle saved: ${r.handle}`); } else showToast(r.error);
-  };
+  const saveHandle = async () => { const val = $("chatHandleInput").value.trim(); if (!val || val === CHAT?.handle) return; const r = await api("/api/chat/handle", "POST", { handle: val }); if (r.ok) { CHAT = r; renderChatAll(); showToast(`Handle saved: ${r.handle}`); } else showToast(r.error); };
   $("chatHandleInput").addEventListener("blur", saveHandle);
   $("chatHandleInput").addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.blur(); });
-
-  $("addRoomBtn").addEventListener("click", async () => {
-    const r = await api("/api/chat/rooms", "POST", { name: $("newRoomNameInput").value, topic: "Community P2P channel" });
-    if (r.ok) { CHAT = r; $("newRoomNameInput").value = ""; $("newRoomForm").classList.add("hidden"); renderChatAll(); } else showToast(r.error);
-  });
+  $("addRoomBtn").addEventListener("click", async () => { const r = await api("/api/chat/rooms", "POST", { name: $("newRoomNameInput").value, topic: "Community P2P channel" }); if (r.ok) { CHAT = r; $("newRoomNameInput").value = ""; $("newRoomForm").classList.add("hidden"); renderChatAll(); } else showToast(r.error); });
   $("copyP2pEndpointBtn").addEventListener("click", async () => { try { await navigator.clipboard.writeText($("chatLocalEndpoint").textContent); showToast("P2P URL copied!"); } catch (_) {} });
-  $("addPeerBtn").addEventListener("click", async () => {
-    const r = await api("/api/chat/peers", "POST", { name: $("newPeerNameInput").value, url: $("newPeerUrlInput").value });
-    if (r.ok) { CHAT = r; $("newPeerNameInput").value = ""; $("newPeerUrlInput").value = ""; $("newPeerForm").classList.add("hidden"); renderChatAll(); showToast("Peer checked & added!"); } else showToast(r.error);
-  });
-  const sendChat = async () => {
-    const txt = $("chatMessageInput").value.trim();
-    if (!txt) return;
-    const r = await api("/api/chat/send", "POST", { room_id: ACTIVE_ROOM, text: txt });
-    if (r.ok) { $("chatMessageInput").value = ""; CHAT = r.chat; renderChatAll(); renderHomeLower(); } else showToast(r.error);
-  };
+  $("addPeerBtn").addEventListener("click", async () => { const r = await api("/api/chat/peers", "POST", { name: $("newPeerNameInput").value, url: $("newPeerUrlInput").value }); if (r.ok) { CHAT = r; $("newPeerNameInput").value = ""; $("newPeerUrlInput").value = ""; $("newPeerForm").classList.add("hidden"); renderChatAll(); showToast("Peer checked & added!"); } else showToast(r.error); });
+  const sendChat = async () => { const txt = $("chatMessageInput").value.trim(); if (!txt) return; const r = await api("/api/chat/send", "POST", { room_id: ACTIVE_ROOM, text: txt }); if (r.ok) { $("chatMessageInput").value = ""; CHAT = r.chat; renderChatAll(); renderHomeLower(); } else showToast(r.error); };
   $("chatSendBtn").addEventListener("click", sendChat);
   $("chatMessageInput").addEventListener("keydown", (e) => { if (e.key === "Enter") sendChat(); });
-  $("chatPushForkBtn").addEventListener("click", async () => {
-    const r = await api("/api/chat/push-fork", "POST", { room_id: ACTIVE_ROOM, repo_key: $("chatForkRepoSelect").value, note: $("chatForkNoteInput")?.value.trim() || "" });
-    if (r.ok) { CHAT = r.chat; $("chatForkNoteInput").value = ""; $("chatForkBar").classList.add("hidden"); renderChatAll(); renderHomeLower(); showToast("Fork shared cleanly!"); }
-    else showToast(r.error);
-  });
+  $("chatPushForkBtn").addEventListener("click", async () => { const r = await api("/api/chat/push-fork", "POST", { room_id: ACTIVE_ROOM, repo_key: $("chatForkRepoSelect").value, note: $("chatForkNoteInput")?.value.trim() || "" }); if (r.ok) { CHAT = r.chat; $("chatForkNoteInput").value = ""; $("chatForkBar").classList.add("hidden"); renderChatAll(); renderHomeLower(); showToast("Fork shared cleanly!"); } else showToast(r.error); });
 
-  // Dev, AI Workbench, Settings Bundles
+  // Dev, Agentic AI Workbench, Settings
   $("logFilterInput").addEventListener("input", renderLogs);
   $("refreshRsiBtn").addEventListener("click", loadRsiRuns);
   $("copyPromptBtn").addEventListener("click", copyPromptBundleModal);
@@ -879,11 +1015,29 @@ function bindEvents() {
   $("closePromptBtn2").addEventListener("click", () => $("promptModal").classList.add("hidden"));
   $("copyPromptModalBtn").addEventListener("click", async () => { try { await navigator.clipboard.writeText($("promptBundleText").value); showToast("Copied!"); } catch (_) {} });
 
+  document.querySelectorAll("[data-agent-goal]").forEach((b) => b.addEventListener("click", () => { $("agentGoalInput").value = b.dataset.agentGoal; }));
+  $("runAgentPlanBtn").addEventListener("click", async () => {
+    const r = await api("/api/ai/agent", "POST", { goal: $("agentGoalInput").value, use_llm: $("agentUseLlmChk").checked });
+    if (r.ok) { AGENT_PLAN = (r.steps || []).map((s) => ({ ...s, _checked: true })); $("agentPlanSummary").textContent = `[${r.source}] ${r.summary}`; renderAgentPlan(); }
+    else showToast(r.error || "Failed to generate plan.");
+  });
+  $("execAgentPlanBtn").addEventListener("click", async () => {
+    const selected = AGENT_PLAN.filter((s) => s._checked !== false);
+    if (!selected.length) return showToast("Check at least one action step.");
+    const r = await api("/api/ai/execute-plan", "POST", { steps: selected });
+    if (r.ok) { STATE = r.state; renderAll(); await loadApprovals(); showToast(`Executed ${r.results?.length || 0} approved step(s)!`); $("agentPlanSummary").textContent = "Executed: " + (r.results || []).map((x) => `${x.tool}(${x.ok ? "ok" : "err"})`).join(", "); }
+    else showToast(r.error);
+  });
+  $("copyAgentToolsBtn").addEventListener("click", async () => {
+    const r = await api("/api/agent/tools");
+    if (r.ok) { try { await navigator.clipboard.writeText(JSON.stringify(r.tools, null, 2)); } catch (_) {} showToast("Copied Agent Tool Manifest JSON!"); }
+  });
+
   $("aiPresetOllamaBtn").addEventListener("click", () => { $("aiEndpointInput").value = "http://127.0.0.1:11434/v1"; $("aiModelInput").value = "llama3.1"; });
   $("aiPresetLmBtn").addEventListener("click", () => { $("aiEndpointInput").value = "http://127.0.0.1:1234/v1"; $("aiModelInput").value = "local-model"; });
   $("saveAiConfigBtn").addEventListener("click", async () => {
-    const keyVal = $("aiKeyInput").value;
-    const r = await api("/api/ai/config", "POST", { endpoint: $("aiEndpointInput").value, model: $("aiModelInput").value, api_key: keyVal === "" ? "__KEEP__" : keyVal });
+    const kv = $("aiKeyInput").value;
+    const r = await api("/api/ai/config", "POST", { endpoint: $("aiEndpointInput").value, model: $("aiModelInput").value, api_key: kv === "" ? "__KEEP__" : kv });
     if (r.ok) showToast("Saved AI settings locally to .vicedeck.local.json");
   });
   $("runAiAnalyzeBtn").addEventListener("click", async () => {
@@ -904,6 +1058,8 @@ function bindEvents() {
   document.body.addEventListener("change", async (e) => {
     const tid = e.target.dataset?.toggleId;
     if (tid) { const r = await api("/api/mods/toggle", "POST", { id: tid, enabled: e.target.checked }); if (r.ok) { STATE = r.state; renderAll(); } }
+    const rc = e.target.dataset?.repoChk;
+    if (rc) { if (e.target.checked) SELECTED_REPOS.add(rc); else SELECTED_REPOS.delete(rc); }
   });
 
   document.body.addEventListener("click", async (e) => {
@@ -912,7 +1068,9 @@ function bindEvents() {
     if (d.copyRemote) { try { await navigator.clipboard.writeText(d.copyRemote); showToast("Copied remote URL"); } catch (_) {} return; }
     if (d.configId) return openConfigModal(d.configId);
     if (d.openWs) { const r = await api("/api/workspace/open", "POST", { key: d.openWs }); if (!r.ok) showToast(r.error); return; }
-    if (d.removeRepo) { const r = await api("/api/workshop/remove-repo", "POST", { repo: d.removeRepo }); if (r.ok) { STATE = r.state; renderRepositories(); showToast(`Removed ${d.removeRepo}`); } return; }
+    if (d.installRepo) { switchTab("dev"); switchDevSubTab("viewport"); const r = await api("/api/workshop/install-repo", "POST", { repo: d.installRepo }); showToast(r.ok ? `Cloning/pulling ${d.installRepo}...` : r.error); return; }
+    if (d.installRt) { switchTab("dev"); switchDevSubTab("viewport"); const r = await api("/api/runtime/install", "POST", { runtime_id: d.installRt }); showToast(r.ok ? `Cloning/pulling ${d.installRt}...` : r.error); return; }
+    if (d.removeRepo) { SELECTED_REPOS.delete(d.removeRepo); const r = await api("/api/workshop/remove-repo", "POST", { repo: d.removeRepo }); if (r.ok) { STATE = r.state; renderRepositories(); showToast(`Removed ${d.removeRepo}`); } return; }
     if (d.approveId) { const r = await api("/api/approvals/approve", "POST", { id: d.approveId }); if (r.ok) { APPROVALS = r.approvals; renderApprovals(); await loadChatState(); showToast(r.message || "Approved!"); } else showToast(r.error); return; }
     if (d.rejectId) { const r = await api("/api/approvals/reject", "POST", { id: d.rejectId }); if (r.ok) { APPROVALS = r.approvals; renderApprovals(); showToast("Rejected commit."); } return; }
     if (d.activateRt) { const r = await api("/api/settings", "POST", { active_runtime: d.activateRt }); if (r.ok) { STATE = r.state; renderAll(); } }
@@ -925,11 +1083,9 @@ function bindEvents() {
   $("closeModalBtn").addEventListener("click", () => $("configModal").classList.add("hidden"));
   $("cancelModalBtn").addEventListener("click", () => $("configModal").classList.add("hidden"));
   $("saveModalBtn").addEventListener("click", async () => {
-    const vals = {};
-    $("modalBody").querySelectorAll("[data-cfg-key]").forEach((el) => { vals[el.dataset.cfgKey] = el.value; });
+    const vals = {}; $("modalBody").querySelectorAll("[data-cfg-key]").forEach((el) => { vals[el.dataset.cfgKey] = el.value; });
     const res = await api("/api/mods/config", "POST", { id: EDITING_MOD_ID, values: vals });
-    $("configModal").classList.add("hidden");
-    if (res.ok) { STATE = res.state; renderAll(); showToast("Mod config saved."); }
+    $("configModal").classList.add("hidden"); if (res.ok) { STATE = res.state; renderAll(); showToast("Mod config saved."); }
   });
 
   $("openOverlayBtn").addEventListener("click", () => api("/api/mods/open-folder", "POST", {}));
@@ -953,8 +1109,7 @@ function bindEvents() {
     if (!res.ok) { box.innerHTML = `<div style="color:#ff8e8e">${res.error}</div>`; return; }
     box.innerHTML = "";
     res.commits.forEach((c) => {
-      const row = document.createElement("div");
-      row.className = "commit-row";
+      const row = document.createElement("div"); row.className = "commit-row";
       row.innerHTML = `<div><span class="commit-sha">${c.sha}</span> ${c.message}</div><div class="pane-actions"><button class="raised-btn raised-xs" data-act="approve">Submit Approval</button><button class="raised-btn raised-xs" data-act="pick">Cherry-Pick</button></div>`;
       row.querySelector('[data-act="approve"]').addEventListener("click", async () => {
         const ar = await api("/api/approvals/submit", "POST", { runtime_id: $("combinerTarget").value, source_repo: repo, sha: c.full_sha, subject: c.message, share_to_chat: $("approvalShareChatChk").checked });
@@ -962,8 +1117,7 @@ function bindEvents() {
       });
       row.querySelector('[data-act="pick"]').addEventListener("click", async () => {
         const cr = await api("/api/workshop/combine", "POST", { runtime_id: $("combinerTarget").value, repo, sha: c.full_sha, commit: true });
-        showToast(cr.ok ? cr.message : cr.error);
-        await refreshState();
+        showToast(cr.ok ? cr.message : cr.error); await refreshState();
       });
       box.appendChild(row);
     });
@@ -972,63 +1126,51 @@ function bindEvents() {
   $("saveSettingsBtn").addEventListener("click", async () => {
     const dm = $("settingDisplayMode").value;
     const res = await api("/api/settings", "POST", {
-      active_preset: $("settingPreset").value, active_runtime: $("settingRuntime").value,
-      console: $("settingConsole").value, window_size: $("settingWindowSize").value,
-      display_mode: dm, fullscreen: dm === "fullscreen",
+      active_preset: $("settingPreset").value, active_runtime: $("settingRuntime").value, console: $("settingConsole").value,
+      window_size: $("settingWindowSize").value, display_mode: dm, fullscreen: dm === "fullscreen",
       smooth_motion: $("settingSmoothMotion").checked, auto_enter_game: $("settingAutoEnter").checked,
     });
     if (res.ok) { STATE = res.state; renderAll(); showToast("Settings saved!"); }
   });
 
   $("savePathsBtn").addEventListener("click", async () => {
-    const r = await api("/api/paths", "POST", {
-      game_exe: $("settingGameExe").value, workspace_dir: $("settingWorkspaceDir").value,
-      mods_dir: $("settingModsDir").value, tracker_url: $("settingTrackerUrl").value,
-    });
+    const r = await api("/api/paths", "POST", { game_exe: $("settingGameExe").value, workspace_dir: $("settingWorkspaceDir").value, mods_dir: $("settingModsDir").value, tracker_url: $("settingTrackerUrl").value });
     if (r.ok) { STATE = r.state; renderAll(); showToast("Workspace paths saved!"); }
   });
 
   $("exportBundleBtn").addEventListener("click", async () => {
-    const r = await api("/api/config/export");
-    if (!r.ok) return;
+    const r = await api("/api/config/export"); if (!r.ok) return;
     const blob = new Blob([JSON.stringify(r.bundle, null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = "vicedeck-bundle.json"; a.click();
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "vicedeck-bundle.json"; a.click();
     showToast("Exported shareable ViceDeck bundle!");
   });
   $("importBundleBtn").addEventListener("click", () => $("importBundleFile").click());
   $("importBundleFile").addEventListener("change", async (e) => {
-    const f = e.target.files?.[0];
-    if (!f) return;
+    const f = e.target.files?.[0]; if (!f) return;
     try {
       const parsed = JSON.parse(await f.text());
-      const r = await api("/api/config/import", "POST", { bundle: parsed });
+      const r = await api("/api/config/import", "POST", { bundle: parsed, merge: $("importMergeChk")?.checked !== false });
       if (r.ok) { STATE = r.state; renderAll(); showToast("Imported bundle cleanly!"); }
     } catch (_) { showToast("Invalid bundle JSON file."); }
   });
 
   $("addCustomEnvBtn").addEventListener("click", async () => {
-    const k = $("customEnvKey").value.trim(), v = $("customEnvVal").value.trim();
-    if (!k) return;
+    const k = $("customEnvKey").value.trim(), v = $("customEnvVal").value.trim(); if (!k) return;
     const r = await api("/api/settings", "POST", { custom_env: { ...(STATE.config.custom_env || {}), [k]: v } });
     if (r.ok) { STATE = r.state; renderSettings(); showToast(`Set ${k}=${v}`); }
   });
 }
 
 function connectSSE() {
+  if (PAGES_MODE) return;
   const es = new EventSource("/api/events");
   es.addEventListener("telemetry", (ev) => { const d = JSON.parse(ev.data); renderStatusControls(d.status, d.hw, d.telemetry); });
   es.addEventListener("status", (ev) => { const d = JSON.parse(ev.data); if (STATE) { STATE.status = d.status; renderStatusControls(d.status, STATE.hw, STATE.telemetry); } });
-  es.addEventListener("log", (ev) => {
-    const d = JSON.parse(ev.data);
-    if (STATE) { STATE.log_tail = (STATE.log_tail || []).concat([d.line]).slice(-200); }
-    scheduleRenderLogs();
-  });
+  es.addEventListener("log", (ev) => { const d = JSON.parse(ev.data); if (STATE) STATE.log_tail = (STATE.log_tail || []).concat([d.line]).slice(-200); scheduleRenderLogs(); });
   es.addEventListener("chat_msg", async (ev) => {
     const msg = JSON.parse(ev.data);
     if (!$("tab-messages")?.classList.contains("active")) { CHAT_UNREAD++; renderChatUnread(); }
-    await loadChatState();
-    showToast(`${msg.author}: ${msg.text.slice(0, 48)}`);
+    await loadChatState(); showToast(`${msg.author}: ${msg.text.slice(0, 48)}`);
   });
   es.addEventListener("hot_reload", (ev) => {
     const d = JSON.parse(ev.data);
@@ -1039,9 +1181,15 @@ function connectSSE() {
 }
 
 window.addEventListener("DOMContentLoaded", async () => {
+  const metaMode = document.querySelector('meta[name="vicedeck-backend"]')?.content;
+  PAGES_MODE = metaMode !== "live";
   bindEvents();
+  if (PAGES_MODE) {
+    await initPagesDB();
+  }
   await refreshState();
   await Promise.all([loadFeed24h(), loadChatState(), loadApprovals()]);
   renderHomeLower();
   connectSSE();
+  if (PAGES_MODE) showToast("GitHub Pages Interactive Preview active");
 });

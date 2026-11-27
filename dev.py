@@ -23,25 +23,11 @@ def start_server(port: int) -> subprocess.Popen[bytes]:
     )
 
 
-def open_browser_app(port: int) -> None:
-    url = f"http://127.0.0.1:{port}/"
-    for edge in (
-        Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"),
-        Path(r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"),
-    ):
-        if edge.exists():
-            subprocess.Popen(
-                [
-                    str(edge),
-                    f"--app={url}",
-                    "--window-size=1280,820",
-                    f"--user-data-dir={ROOT / '.edge-profile'}",
-                    "--no-first-run",
-                ]
-            )
-            return
-    import webbrowser
-    webbrowser.open(url)
+def open_native_window(port: int) -> None:
+    subprocess.Popen(
+        [sys.executable, str(ROOT / "vicedeck_window.py"), "--dev", "--port", str(port)],
+        cwd=str(ROOT),
+    )
 
 
 def main() -> None:
@@ -54,7 +40,7 @@ def main() -> None:
     print(f"[dev] ViceDeck server started (PID {proc.pid}) on http://127.0.0.1:{args.port}/", flush=True)
     if not args.no_open:
         time.sleep(0.8)
-        open_browser_app(args.port)
+        open_native_window(args.port)
 
     last = mtimes()
     try:

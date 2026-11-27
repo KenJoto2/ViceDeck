@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="vicedeck-backend" content="static" />
   <title>ViceDeck</title>
   <link rel="icon" type="image/png" href="assets/tray-icon.png" />
   <link id="mainCss" rel="stylesheet" href="styles.css" />
@@ -91,6 +92,7 @@
             </span>
             <button class="raised-btn raised-xs" id="topFocusBtn" title="Center / Focus Active Game Window">Focus Game</button>
             <span class="dev-badge hidden" id="devModePill">DEV HOT</span>
+            <span class="pages-badge hidden" id="pagesModePill" title="Running interactively in GitHub Pages Static Preview">PAGES PREVIEW</span>
           </div>
           <div class="win-controls">
             <button class="win-ctl" id="winMinBtn" title="Minimize"><svg viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.4"/></svg></button>
@@ -114,6 +116,7 @@
                 <p class="hero-sub" id="heroStackSubtitle">NVIDIA 8GB Stack · NVIDIA 8GB Speed</p>
               </div>
               <div class="hero-action-strip">
+                <button class="raised-btn raised-outline" id="heroSetupFilesBtn">Setup Files</button>
                 <button class="raised-btn raised-outline" id="heroConfigureBtn">Configure Mods</button>
                 <button class="raised-btn raised-outline" id="heroGuideBtn">Open Guide</button>
                 <button class="raised-btn raised-outline" id="heroDevBtn">Open in Dev</button>
@@ -170,10 +173,12 @@
           <div class="pane-head">
             <div>
               <h2>Installed Mods &amp; Environment Modules</h2>
-              <p class="sub">Toggle NVIDIA 8 GB &amp; AMD RDNA optimizations, configure switches, or stage files in the living overlay folder.</p>
+              <p class="sub">Toggle NVIDIA 8 GB &amp; AMD RDNA optimizations, install mod ZIP packs cleanly into ./workspace/mods/overlay, or create custom switches.</p>
             </div>
             <div class="pane-actions">
               <button class="raised-btn raised-sm" id="openOverlayBtn">Open Overlay Folder</button>
+              <button class="raised-btn raised-sm" id="installModZipBtn">+ Install Mod ZIP / File</button>
+              <input type="file" id="installModFileInput" accept=".zip,.ini,.cfg,.json,.dll,.txt" class="hidden" />
               <button class="raised-btn raised-play-sm" id="openNewModBtn">+ Custom Mod</button>
             </div>
           </div>
@@ -184,8 +189,8 @@
         <section class="tab-pane" id="tab-repositories">
           <div class="pane-head">
             <div>
-              <h2>Shared Repositories &amp; Commit Approvals</h2>
-              <p class="sub">Add community AMD &amp; NVIDIA forks, review incoming commits against the GPL-2.0 License Firewall, and cherry-pick cleanly.</p>
+              <h2>Shared Repositories, Stack Aggregator &amp; Approvals</h2>
+              <p class="sub">Clone community AMD &amp; NVIDIA forks, aggregate compatible GPL-3.0 stacks safely, and approve commits against the GPL-2.0 Firewall.</p>
             </div>
             <div class="pane-actions">
               <button class="raised-btn raised-sm" id="toggleAddRepoBtn">+ Add Shared Repo</button>
@@ -245,19 +250,26 @@
           </div>
 
           <div class="grey-card">
-            <div class="card-head">
+            <div class="card-head" style="flex-wrap:wrap;">
               <span>TRACKED REPOSITORIES (LICENSE FIREWALL ENFORCED)</span>
-              <div class="seg-group seg-sm" id="repoVendorFilter">
-                <button class="seg-btn active" data-vendor="all">All</button>
-                <button class="seg-btn" data-vendor="nvidia">NVIDIA</button>
-                <button class="seg-btn" data-vendor="amd">AMD</button>
-                <button class="seg-btn" data-vendor="cross">Cross</button>
-                <button class="seg-btn" data-vendor="standalone">Standalone</button>
+              <div class="pane-actions">
+                <select id="aggregateModeSelect" class="grey-input rect-sm" title="Stack Aggregation Mode">
+                  <option value="approval_queue">Mode: Queue Approvals</option>
+                  <option value="combine_branch">Mode: Combine Branch</option>
+                </select>
+                <button class="raised-btn raised-play-sm" id="aggregateSelectedBtn">⚡ Aggregate Selected</button>
+                <div class="seg-group seg-sm" id="repoVendorFilter">
+                  <button class="seg-btn active" data-vendor="all">All</button>
+                  <button class="seg-btn" data-vendor="nvidia">NVIDIA</button>
+                  <button class="seg-btn" data-vendor="amd">AMD</button>
+                  <button class="seg-btn" data-vendor="cross">Cross</button>
+                  <button class="seg-btn" data-vendor="standalone">Standalone</button>
+                </div>
               </div>
             </div>
             <div class="repo-table-wrap">
               <table class="repo-table">
-                <thead><tr><th>Repo</th><th>Vendor</th><th>Role</th><th>License</th><th>Stars</th><th>Last Push</th><th>Latest / Action</th></tr></thead>
+                <thead><tr><th style="width:28px;"><input type="checkbox" id="repoSelectAllChk" title="Select all shown" /></th><th>Repo</th><th>Vendor</th><th>Role</th><th>License</th><th>Stars</th><th>Last Push</th><th>Actions</th></tr></thead>
                 <tbody id="workshopRepoTbody"></tbody>
               </table>
             </div>
@@ -344,7 +356,7 @@
           <div class="pane-head">
             <div>
               <h2>Developer Dashboard</h2>
-              <p class="sub">Live in-launcher viewport, telemetry runs, Git fork/push, AI Workbench, and runtime saves.</p>
+              <p class="sub">Live in-launcher viewport, telemetry runs, Git fork/push, Agentic AI Workbench, and runtime installers.</p>
             </div>
             <div class="pane-actions">
               <div class="seg-group" id="devSubTabs">
@@ -460,39 +472,57 @@
             <div class="two-col">
               <div class="grey-card">
                 <div class="card-head">
-                  <span>AI ENDPOINT &amp; ZERO-KEY PROMPT BUNDLE</span>
-                  <div class="pane-actions">
-                    <button class="raised-btn raised-xs" id="aiPresetOllamaBtn">Ollama</button>
-                    <button class="raised-btn raised-xs" id="aiPresetLmBtn">LM Studio</button>
-                  </div>
+                  <span>AGENTIC PLANNER &amp; TOOLING</span>
+                  <button class="raised-btn raised-xs" id="copyAgentToolsBtn">Copy Tool Manifest</button>
                 </div>
                 <div class="form-stack">
-                  <p class="sub">Zero-key users can copy full Markdown telemetry bundles anytime. Optional endpoint settings and API keys save locally to gitignored <code>.vicedeck.local.json</code>.</p>
-                  <label>OpenAI-Compatible Endpoint URL <input type="text" id="aiEndpointInput" class="grey-input" placeholder="http://127.0.0.1:11434/v1" /></label>
-                  <label>Model ID <input type="text" id="aiModelInput" class="grey-input" placeholder="llama3.1" /></label>
-                  <label>Optional API Key (leave blank for local LLMs) <input type="password" id="aiKeyInput" class="grey-input" placeholder="Stored only in .vicedeck.local.json" /></label>
+                  <div class="agent-chips">
+                    <button class="raised-btn raised-xs" data-agent-goal="Auto-tune my GPU and initialize living workspace">Auto-Tune My GPU</button>
+                    <button class="raised-btn raised-xs" data-agent-goal="Initialize living workspace folders">Setup Living Workspace</button>
+                    <button class="raised-btn raised-xs" data-agent-goal="Scan and aggregate compatible shared forks">Aggregate Forks</button>
+                    <button class="raised-btn raised-xs" data-agent-goal="Audit pending commit approvals">Audit Approvals</button>
+                  </div>
+                  <input type="text" id="agentGoalInput" class="grey-input" placeholder="Describe goal (e.g. Setup workspace, tune AMD RDNA3, aggregate forks)..." />
+                  <label class="check-row"><input type="checkbox" id="agentUseLlmChk" /> Use Configured LLM Endpoint if available (falls back to Local Agent offline)</label>
                   <div class="pane-actions">
-                    <button class="raised-btn raised-sm" id="saveAiConfigBtn">Save AI Config</button>
-                    <button class="raised-btn raised-play-sm" id="copyPromptAiBtn">Copy Zero-Key Prompt Bundle</button>
+                    <button class="raised-btn raised-play-sm" id="runAgentPlanBtn">Generate Agent Plan</button>
+                    <button class="raised-btn raised-sm" id="copyPromptAiBtn">Copy Zero-Key Prompt Bundle</button>
+                  </div>
+                  <div class="muted" id="agentPlanSummary" style="font-size:11.5px;">Pick a goal chip or type an objective to build an approval-gated plan.</div>
+                  <div class="commits-list" id="agentPlanBox" style="padding:0;max-height:170px;"></div>
+                  <div class="pane-actions">
+                    <button class="raised-btn raised-play-sm hidden" id="execAgentPlanBtn">Approve &amp; Execute Plan</button>
                   </div>
                 </div>
               </div>
 
               <div class="grey-card">
                 <div class="card-head">
-                  <span>LIVE AI ANALYSIS</span>
-                  <select id="aiModeSelect" class="grey-input rect-sm">
-                    <option value="logs">Triage Recent Logs</option>
-                    <option value="approvals">Review Pending Approvals</option>
-                    <option value="custom">Custom Question</option>
-                  </select>
+                  <span>LOCAL LLM ENDPOINT &amp; LOG ANALYSIS</span>
+                  <div class="pane-actions">
+                    <button class="raised-btn raised-xs" id="aiPresetOllamaBtn">Ollama</button>
+                    <button class="raised-btn raised-xs" id="aiPresetLmBtn">LM Studio</button>
+                  </div>
                 </div>
                 <div class="form-stack">
-                  <textarea id="aiPromptInput" class="grey-input" rows="3" placeholder="Optional custom question (e.g. Why did shader warmup stall on 8 GB VRAM?)"></textarea>
-                  <div class="pane-actions">
-                    <button class="raised-btn raised-play-sm" id="runAiAnalyzeBtn">Run AI Analysis</button>
+                  <div class="two-col">
+                    <label>Endpoint URL <input type="text" id="aiEndpointInput" class="grey-input rect-sm" placeholder="http://127.0.0.1:11434/v1" /></label>
+                    <label>Model ID <input type="text" id="aiModelInput" class="grey-input rect-sm" placeholder="llama3.1" /></label>
                   </div>
-                  <pre class="vhud-log" id="aiOutputBox" style="height:210px;">Ready. Click Run AI Analysis (with local Ollama/LM Studio) or Copy Zero-Key Prompt Bundle to paste into any AI chat.</pre>
+                  <div class="path-browse-row">
+                    <input type="password" id="aiKeyInput" class="grey-input rect-sm" style="flex:1;" placeholder="Optional API Key (saved only in .vicedeck.local.json)" />
+                    <button class="raised-btn raised-sm" id="saveAiConfigBtn">Save AI Config</button>
+                  </div>
+                  <div class="path-browse-row">
+                    <select id="aiModeSelect" class="grey-input rect-sm">
+                      <option value="logs">Triage Recent Logs</option>
+                      <option value="approvals">Review Pending Approvals</option>
+                      <option value="custom">Custom Question</option>
+                    </select>
+                    <input type="text" id="aiPromptInput" class="grey-input rect-sm" style="flex:1;" placeholder="Optional question for live LLM..." />
+                    <button class="raised-btn raised-play-sm" id="runAiAnalyzeBtn">Run Analysis</button>
+                  </div>
+                  <pre class="vhud-log" id="aiOutputBox" style="height:175px;">Ready. Generate an Agent Plan on the left offline, or run live Ollama/LM Studio analysis here.</pre>
                 </div>
               </div>
             </div>
@@ -542,7 +572,7 @@
           <div class="pane-head">
             <div>
               <h2>ViceDeck Complete User &amp; Team Guide</h2>
-              <p class="sub">Interactive setup handbook for Miami Simulator, AMD + NVIDIA tuning, P2P Chat, Shared Repos, Living Folders, Commit Approvals, and AI.</p>
+              <p class="sub">Interactive setup handbook for Miami Simulator, AMD + NVIDIA tuning, GitHub Pages, Non-Edge Windowing, P2P, Shared Repos, Approvals, and Agentic AI.</p>
             </div>
             <div class="pane-actions">
               <button class="raised-btn raised-play-sm" id="guideInitWsBtn">Initialize Living Workspace</button>
@@ -553,24 +583,24 @@
             <aside class="grey-card guide-nav">
               <div class="card-head"><span>SECTIONS</span></div>
               <div class="guide-links">
-                <button class="guide-link-btn active" data-guide-target="g-quickstart">1. Quick Start &amp; GPUs</button>
+                <button class="guide-link-btn active" data-guide-target="g-quickstart">1. Quick Start &amp; Game Files</button>
                 <button class="guide-link-btn" data-guide-target="g-p2p">2. Off-Discord P2P Mesh</button>
-                <button class="guide-link-btn" data-guide-target="g-repos">3. Shared Repos &amp; Living Folders</button>
-                <button class="guide-link-btn" data-guide-target="g-approvals">4. Commit Approvals &amp; Firewall</button>
-                <button class="guide-link-btn" data-guide-target="g-ai">5. AI Workbench &amp; Bundles</button>
-                <button class="guide-link-btn" data-guide-target="g-dev">6. Dev Mode &amp; Packaging</button>
+                <button class="guide-link-btn" data-guide-target="g-repos">3. Repos, Mods &amp; Living Folders</button>
+                <button class="guide-link-btn" data-guide-target="g-approvals">4. Aggregator &amp; Approvals</button>
+                <button class="guide-link-btn" data-guide-target="g-ai">5. Agentic AI &amp; Tooling</button>
+                <button class="guide-link-btn" data-guide-target="g-dev">6. Non-Edge Window &amp; Pages</button>
               </div>
             </aside>
 
             <div class="guide-body" id="guideScrollBody">
               <div class="grey-card guide-card" id="g-quickstart">
-                <div class="card-head"><span>1. QUICK START · MIAMI SIMULATOR &amp; AMD + NVIDIA GPUS</span><button class="raised-btn raised-xs" id="guideOpenSettingsBtn">Open Settings →</button></div>
+                <div class="card-head"><span>1. QUICK START · GAME FILES &amp; AMD + NVIDIA GPUS</span><button class="raised-btn raised-xs" id="guideOpenSettingsBtn">Open Settings →</button></div>
                 <div class="guide-content">
-                  <p>ViceDeck runs straight from Python 3.11+ with zero mandatory dependencies. All paths resolve relative to the ViceDeck folder so you can unzip or clone onto any Windows drive.</p>
+                  <p>Grabbing the ViceDeck ZIP requires zero build tools. Pick your game files and GPU profile right from the Deck:</p>
                   <ul class="guide-list">
-                    <li><strong>Initialize Living Folders:</strong> Click <em>Initialize Living Workspace</em> above to create <code>./workspace/</code> (game folder, overlay mods, saves, runtimes, telemetry).</li>
-                    <li><strong>Pick Your Hardware Profile:</strong> Choose <strong>NVIDIA 8GB Speed / Balanced / 12GB Quality</strong> for GeForce cards or <strong>AMD RDNA3 Speed / 8GB RDNA2 Balanced</strong> for Radeon GPUs under the bottom <code>PROFILE</code> dropdown or Settings.</li>
-                    <li><strong>Launch Window Modes:</strong> Start in clean <code>800×450 Windowed</code>, switch to Borderless/Fullscreen, or pick <code>In Dev Window</code> to dock the simulation beside live logs.</li>
+                    <li><strong>Browse Game Files:</strong> In <strong>Settings → Living Folders</strong>, click <code>Browse...</code> next to <em>Game Executable Path</em> to point directly at your <code>MiamiSimulator.exe</code>, or click <em>Initialize Living Workspace</em> to create portable <code>./workspace/</code> folders.</li>
+                    <li><strong>AMD + NVIDIA Hardware Profiles:</strong> Pick <strong>NVIDIA 8GB Speed / Balanced / 12GB Quality</strong> or <strong>AMD RDNA3 Speed / 8GB RDNA2 Balanced</strong> in the footer <code>PROFILE</code> menu.</li>
+                    <li><strong>Window Modes:</strong> Launch in compact <code>800×450 Windowed</code>, Borderless, Fullscreen, or docked <code>In Dev Window</code>.</li>
                   </ul>
                 </div>
               </div>
@@ -584,65 +614,66 @@
                   </div>
                 </div>
                 <div class="guide-content">
-                  <p>Built-in peer-to-peer chat works directly between ViceDeck nodes with zero Discord, Slack, or central servers.</p>
+                  <p>Peer-to-peer chat works directly between ViceDeck nodes without Discord or external servers:</p>
                   <ul class="guide-list">
-                    <li><strong>Automatic LAN Discovery:</strong> Every open ViceDeck client broadcasts a lightweight <code>vicedeck_peer</code> heartbeat on UDP port <code>18429</code> every 10 seconds. Teammates on the same Wi-Fi/LAN appear automatically in the right-hand <em>Peers &amp; Servers</em> rail.</li>
-                    <li><strong>Remote Friends via Tailscale / ZeroTier:</strong> Share your IP node address (e.g. <code>http://100.x.x.x:18420</code>) and add each other with the <strong>+</strong> button in the Peers rail.</li>
-                    <li><strong>Push Active Forks:</strong> Click <code>Push Fork ↑</code> or <code>+</code> in the message composer to broadcast branch names, commit SHAs, and release notes cleanly.</li>
+                    <li><strong>LAN Auto-Discovery:</strong> ViceDeck broadcasts a lightweight <code>vicedeck_peer</code> heartbeat on UDP port <code>18429</code> so nearby teammates appear automatically.</li>
+                    <li><strong>Remote VPN Friends:</strong> Exchange node URLs (Tailscale / ZeroTier) and click <strong>+</strong> in <em>Peers &amp; Servers</em> to relay chat and fork pushes directly.</li>
                   </ul>
                 </div>
               </div>
 
               <div class="grey-card guide-card" id="g-repos">
-                <div class="card-head"><span>3. SHARED REPOS &amp; LIVING WORKSPACE FOLDERS</span><button class="raised-btn raised-xs" id="guideOpenReposBtn">Open Repositories →</button></div>
+                <div class="card-head">
+                  <span>3. INSTALL REPOS, MOD ZIPS &amp; LIVING WORKSPACE FOLDERS</span>
+                  <div class="pane-actions">
+                    <button class="raised-btn raised-xs" id="guideOpenModsBtn">Open Mods →</button>
+                    <button class="raised-btn raised-xs" id="guideOpenReposBtn">Open Repositories →</button>
+                  </div>
+                </div>
                 <div class="guide-content">
-                  <p>Living folders keep user mods, saves, runtimes, and telemetry outside tracked launcher files so updates never wipe your local work.</p>
                   <ul class="guide-list">
-                    <li><code>./workspace/mods/overlay/</code> — Drop custom INI overrides or texture/shader packs here; toggle <em>Living Overlay Folder Pack</em> to mount them automatically.</li>
-                    <li><code>./workspace/runtimes/</code> — Local clones of approved AMD / NVIDIA / Cross-Vendor forks selected in Developer Dashboard.</li>
-                    <li><strong>Shareable Team Bundles:</strong> In <strong>Settings</strong>, click <code>Export Config Bundle</code> to save presets, mods, vendor-tagged repos, and tracker URLs as JSON for friends to import cleanly with zero secrets included.</li>
+                    <li><strong>Install Mod ZIPs / Files:</strong> On the <strong>Mods</strong> tab, click <code>+ Install Mod ZIP / File</code> to safely unpack archives into <code>./workspace/mods/overlay/&lt;pack&gt;/</code> and register toggleable cards immediately.</li>
+                    <li><strong>Clone / Pull Runtimes &amp; Forks:</strong> Click <code>Install</code> on any tracked repository row or Runtime card to clone upstream forks directly into <code>./workspace/runtimes/</code>.</li>
+                    <li><strong>Shareable Team Bundles:</strong> Export or import <code>vicedeck-bundle.json</code> in <strong>Settings</strong> (with Merge mode) to sync repos, mods, and presets with teammates.</li>
                   </ul>
                 </div>
               </div>
 
               <div class="grey-card guide-card" id="g-approvals">
-                <div class="card-head"><span>4. COMMIT APPROVALS &amp; GPL-2.0 LICENSE FIREWALL</span><button class="raised-btn raised-xs" id="guideOpenApprovalsBtn">Open Approvals Queue →</button></div>
+                <div class="card-head"><span>4. STACK AGGREGATOR, COMMIT APPROVALS &amp; LICENSE FIREWALL</span><button class="raised-btn raised-xs" id="guideOpenApprovalsBtn">Open Approvals Queue →</button></div>
                 <div class="guide-content">
-                  <p>ViceDeck enforces clean licensing boundaries when teams review and merge fixes between AMD, NVIDIA, and core runtimes:</p>
                   <ul class="guide-list">
-                    <li><strong>Automatic License Firewall:</strong> Any fork marked <code>GPL-2.0-only</code> or <code>Standalone</code> is permanently blocked from cross-branch cherry-picks.</li>
-                    <li><strong>Peer Review Workflow:</strong> In <strong>Repositories</strong>, load commits from any GPL-3.0 fork and click <code>Submit Approval</code>. It posts an auditable approval request to both the queue and <code>#fork-approvals</code>.</li>
-                    <li><strong>Conflict-Safe Application:</strong> Clicking <code>Approve &amp; Apply</code> validates the firewall, cherry-picks the commit into your local runtime clone, and automatically rolls back if any merge conflict occurs.</li>
+                    <li><strong>Stack Aggregator:</strong> Check multiple AMD, NVIDIA, and Cross-Vendor forks in <strong>Repositories</strong> and click <code>⚡ Aggregate Selected</code> to either queue them for peer approval or merge them onto an <code>aggregated-stack</code> branch.</li>
+                    <li><strong>GPL-2.0 Firewall:</strong> Any fork marked <code>GPL-2.0-only</code> or <code>Standalone</code> is automatically blocked from cross-branch merges while compatible GPL-3.0 cherry-picks roll back cleanly on conflicts.</li>
                   </ul>
                 </div>
               </div>
 
               <div class="grey-card guide-card" id="g-ai">
                 <div class="card-head">
-                  <span>5. AI WORKBENCH &amp; ZERO-KEY PROMPT BUNDLES</span>
+                  <span>5. AGENTIC AI WORKBENCH &amp; TOOL MANIFEST</span>
                   <div class="pane-actions">
                     <button class="raised-btn raised-xs" id="guideCopyPromptBtn">Copy Prompt Bundle</button>
                     <button class="raised-btn raised-xs" id="guideOpenAiBtn">Open AI Workbench →</button>
                   </div>
                 </div>
                 <div class="guide-content">
-                  <p>Use AI to debug shader stalls, triage logs, or review pending commit approvals without committing any API keys:</p>
                   <ul class="guide-list">
-                    <li><strong>Zero-Key Mode (Works Offline With Any Chat):</strong> Click <code>Copy Prompt Bundle</code> to copy a complete Markdown snapshot (GPU VRAM/RAM, effective switches, pending approvals, last 60 log lines).</li>
-                    <li><strong>Local Private LLMs (Ollama / LM Studio):</strong> Under <strong>Developer Dashboard → AI Workbench</strong>, select the Ollama or LM Studio preset and run <code>Triage Recent Logs</code> or <code>Review Pending Approvals</code> directly inside ViceDeck. Credentials stay strictly in gitignored <code>.vicedeck.local.json</code>.</li>
+                    <li><strong>Approval-Gated Agent Plans:</strong> Describe a goal (or click <em>Auto-Tune My GPU</em> / <em>Aggregate Forks</em>) in <strong>Developer Dashboard → AI Workbench</strong>. ViceDeck generates an inspectable tool plan — offline via the built-in heuristic agent OR via local Ollama/LM Studio — and executes steps only after you click <em>Approve &amp; Execute Plan</em>.</li>
+                    <li><strong>External Agent Tool Manifest:</strong> Fetch <code>GET /api/agent/tools</code> or click <em>Copy Tool Manifest</em> for external AI agents, plus one-click <em>Copy Zero-Key Prompt Bundle</em>.</li>
                   </ul>
                 </div>
               </div>
 
               <div class="grey-card guide-card" id="g-dev">
-                <div class="card-head"><span>6. ZERO-COMPILE DEV MODE &amp; RELEASE PACKAGING</span></div>
+                <div class="card-head"><span>6. NON-EDGE NATIVE WINDOW &amp; GITHUB PAGES PREVIEW</span></div>
                 <div class="guide-content">
-                  <p>ViceDeck ships as an instant Python/HTML workspace with an optional native Rust WebView2 shell:</p>
-                  <pre class="env-preview" style="background:var(--bg-input);border-radius:6px;margin-top:6px;"># Run live hot-reload dev mode (zero compile)
+                  <p>ViceDeck launches without Edge using <code>vicedeck_window.py</code> (optional <code>pywebview</code> frameless desktop window or zero-pip <code>tkinter</code> native host + system browser) and also runs interactively as a static preview on <strong>GitHub Pages</strong>.</p>
+                  <pre class="env-preview" style="background:var(--bg-input);border-radius:6px;margin-top:6px;"># Run non-Edge native window + live hot-reload server
 python dev.py --port 18420
 
-# Optional: build standalone Windows desktop wrapper
-cd desktop && cargo build --release</pre>
+# Optional: enable embedded frameless window + live PrintWindow capture
+pip install -r requirements.txt</pre>
                 </div>
               </div>
             </div>
@@ -654,7 +685,7 @@ cd desktop && cargo build --release</pre>
           <div class="pane-head">
             <div>
               <h2>Display, Living Workspace &amp; Bundle Settings</h2>
-              <p class="sub">Configure AMD &amp; NVIDIA presets, portable living workspace folders, export/import bundles, and launch switches.</p>
+              <p class="sub">Browse local game files, configure AMD &amp; NVIDIA presets, manage living folders, and export/merge team bundles.</p>
             </div>
             <div class="pane-actions">
               <button class="raised-btn raised-play-sm" id="saveSettingsBtn">Save &amp; Apply</button>
@@ -700,18 +731,34 @@ cd desktop && cargo build --release</pre>
                 <span>LIVING FOLDERS &amp; SHAREABLE BUNDLES</span>
                 <div class="pane-actions">
                   <button class="raised-btn raised-xs" id="initWorkspaceBtn">Auto-Init Workspace</button>
-                  <button class="raised-btn raised-xs" id="exportBundleBtn">Export Bundle</button>
-                  <button class="raised-btn raised-xs" id="importBundleBtn">Import Bundle</button>
+                  <button class="raised-btn raised-xs" id="exportBundleBtn">Export</button>
+                  <button class="raised-btn raised-xs" id="importBundleBtn">Import</button>
+                  <label class="check-row" style="font-size:11px;display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" id="importMergeChk" checked /> Merge</label>
                   <input type="file" id="importBundleFile" accept=".json" class="hidden" />
                 </div>
               </div>
               <div class="form-stack">
-                <label>Game Executable Path <input type="text" id="settingGameExe" class="grey-input rect-sm" /></label>
-                <label>Living Workspace Root <input type="text" id="settingWorkspaceDir" class="grey-input rect-sm" /></label>
-                <label>Mods Directory <input type="text" id="settingModsDir" class="grey-input rect-sm" /></label>
+                <label>Game Executable Path
+                  <div class="path-browse-row">
+                    <input type="text" id="settingGameExe" class="grey-input rect-sm" style="flex:1;" />
+                    <button class="raised-btn raised-xs" id="browseGameExeBtn">Browse...</button>
+                  </div>
+                </label>
+                <label>Living Workspace Root
+                  <div class="path-browse-row">
+                    <input type="text" id="settingWorkspaceDir" class="grey-input rect-sm" style="flex:1;" />
+                    <button class="raised-btn raised-xs" id="browseWorkspaceBtn">Browse...</button>
+                  </div>
+                </label>
+                <label>Mods Directory
+                  <div class="path-browse-row">
+                    <input type="text" id="settingModsDir" class="grey-input rect-sm" style="flex:1;" />
+                    <button class="raised-btn raised-xs" id="browseModsDirBtn">Browse...</button>
+                  </div>
+                </label>
                 <label>Optional Remote Tracker JSON URL <input type="text" id="settingTrackerUrl" class="grey-input rect-sm" placeholder="https://example.org/tracker.json" /></label>
                 <button class="raised-btn raised-sm" id="savePathsBtn">Save Paths &amp; Tracker</button>
-                <div class="saves-list" id="workspaceFoldersList" style="padding:0;max-height:160px;"></div>
+                <div class="saves-list" id="workspaceFoldersList" style="padding:0;max-height:145px;"></div>
               </div>
             </div>
           </div>
@@ -723,7 +770,7 @@ cd desktop && cargo build --release</pre>
               <input type="text" id="customEnvVal" class="grey-input" placeholder="VALUE" />
               <button class="raised-btn raised-sm" id="addCustomEnvBtn">Set</button>
             </div>
-            <pre class="env-preview" id="effectiveEnvBox" style="max-height:190px;"></pre>
+            <pre class="env-preview" id="effectiveEnvBox" style="max-height:180px;"></pre>
           </div>
         </section>
       </main>

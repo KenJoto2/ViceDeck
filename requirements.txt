@@ -1,4 +1,3 @@
-# Optional: enables live PrintWindow / screen capture JPEG streaming into Developer Dashboard.
-# ViceDeck core server, tray integration, P2P chat, Git combiner, Commit Approvals, and AI Workbench
-# run using Python 3.11+ standard library with zero external dependencies.
-Pillow>=10.0.0
+# Optional add-ons (core ViceDeck server + tkinter native host run strictly on Python 3.11+ stdlib):
+Pillow>=10.0.0      # Optional: live PrintWindow JPEG streaming inside Developer Dashboard
+pywebview>=5.1      # Optional: frameless embedded native desktop window without Edge app mode
