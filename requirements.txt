@@ -1,0 +1,4 @@
+# Optional: enables live PrintWindow / screen capture JPEG streaming into Developer Dashboard.
+# ViceDeck core server, tray integration, P2P chat, Git combiner, Commit Approvals, and AI Workbench
+# run using Python 3.11+ standard library with zero external dependencies.
+Pillow>=10.0.0
