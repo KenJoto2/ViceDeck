@@ -11,7 +11,7 @@
 <body>
   <div class="app-shell">
     <aside class="sidebar">
-      <div class="brand-header" id="sidebarBrandDrag">
+      <div class="brand-header pywebview-drag-region" id="sidebarBrandDrag">
         <img src="assets/vicedeck-brand.png" alt="ViceDeck" class="brand-wordmark-img" />
         <span class="edition-chip hidden" id="editionBadge"></span>
       </div>
@@ -68,7 +68,7 @@
     </aside>
 
     <div class="main-col">
-      <header class="topbar" id="titlebarDrag">
+      <header class="topbar pywebview-drag-region" id="titlebarDrag">
         <div class="search-wrap" id="searchWrap">
           <svg class="search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
           <input type="text" id="globalSearchInput" class="rect-search" placeholder="Search or paste repo URL (Ctrl+K)..." autocomplete="off" />
@@ -1118,6 +1118,10 @@ Launch-ViceDeck.bat --install-extras</pre>
               <div class="grey-card">
                 <div class="card-head"><span>OFF-DISCORD P2P CHAT MESH &amp; LAN DISCOVERY</span></div>
                 <div class="form-stack">
+                  <div class="two-col">
+                    <label>P2P Mesh Node Port <input type="number" id="settingMpP2pPort" class="grey-input rect-sm" min="1024" max="65535" value="18430" /></label>
+                    <label>P2P Mesh Shared Secret <input type="password" id="settingMpSecret" class="grey-input rect-sm" placeholder="Optional shared passphrase" /></label>
+                  </div>
                   <label class="check-row"><input type="checkbox" id="settingMpUdp" /> Broadcast &amp; Listen on UDP 18429 for LAN/VPN Peers</label>
                   <p class="sub" style="margin:0;">Disable UDP 18429 if you play on strict campus/public Wi-Fi networks and connect friends manually by URL in Messages.</p>
                   <div class="pane-actions">

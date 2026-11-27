@@ -61,6 +61,8 @@
     "nickname": "Pilot",
     "role": "auto",
     "bind_port": 18435,
+    "p2p_port": 18430,
+    "mesh_secret": "",
     "relay_url": "",
     "lobby_region": "auto",
     "nat_upnp": true,
@@ -70,10 +72,11 @@
   "app_prefs": {
     "window_mode": "auto",
     "auto_open_browser": true,
-    "dev_watch_logs": false,
+    "dev_watch_logs": true,
     "auto_check_updates": true,
     "shared_folder_mode": false,
     "shared_folder_path": "",
+    "close_launcher_on_play": false,
     "language": "en"
   },
   "custom_env": {},

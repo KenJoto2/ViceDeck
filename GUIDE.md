@@ -8,13 +8,14 @@ Welcome to **ViceDeck**, a zero-install, Edge-free, MIT-licensed desktop manager
 
 1. Download the repository ZIP from GitHub and extract it anywhere (no installer, no admin prompt, no bundled `.exe`/`.dll`/`.ps1` files).
 2. Inside the extracted folder, keep these top-level files together alongside `app/` and `ui/`:
-   - **`Launch-ViceDeck.bat`** — Double-click to launch ViceDeck (supports `--browser`, `--dev`, `--port <N>`, `--install-extras`, `--help`).
+   - **`Launch-ViceDeck.bat`** — Double-click on Windows to launch ViceDeck (supports `--browser`, `--dev`, `--port <N>`, `--install-extras`, `--help`).
+   - **`app/launch.sh`** — Cross-platform POSIX launcher for **Linux / macOS** (`bash app/launch.sh`, supporting `--port <N>`, `--browser`, `--dev`, `--install-extras`, `--check`, `--help`).
    - **`README.md`** — Overview, screenshots, architecture, and live GitHub Pages preview link.
    - **`GUIDE.md`** — This complete handbook.
-3. On first launch, `config.json` is automatically initialized from `app/config.example.json` (so clean ZIP extractions and upstream pulls never conflict with your local paths or presets).
+3. On first launch, `config.json` is automatically initialized and deep-merged from `app/config.example.json` (so clean ZIP extractions and upstream pulls never conflict with your local paths or presets).
 
 ### Requirements
-- **Windows 10 / 11 (x64)** with **Python 3.10+** (`Add Python to PATH` checked).
+- **Windows 10 / 11 (x64)** or **Linux / macOS** with **Python 3.10+** (`Add Python to PATH` checked on Windows).
 - **Git** installed on `PATH` for cloning/building community runtime repositories and applying Restart-to-Update pulls.
 - Optional: `Launch-ViceDeck.bat --install-extras` installs `pywebview` if you want a frameless native OS webview window instead of the standard tkinter host + system browser.
 
@@ -76,14 +77,17 @@ All warehouse installs create real active overlay files inside `./workspace/mods
 
 ---
 
-## 6. Off-Discord P2P Chat Mesh & Agentic Tooling
+## 6. Off-Discord P2P Chat Mesh, Releases & Agentic Tooling
 
-- **Messages Tab (Direct P2P Mesh)**:
-  - Runs on HTTP API (`18420`) + UDP LAN/VPN broadcast beacon (`18429`, toggleable in **Settings -> Multiplayer & P2P**).
+- **Isolated Direct P2P Mesh (`18430`)**:
+  - Control APIs and settings stay strictly bound to `127.0.0.1` (localhost-only), while LAN/VPN peer discovery & chat messages listen on an isolated P2P HTTP port (**`18430`** by default, serving only `/api/chat/ping` and `/api/chat/p2p-receive` with a strict `64 KB` payload cap) plus the toggleable UDP beacon (`18429`).
+  - Configure **P2P Port (`18430`)** and an optional **Mesh Passphrase** (`X-ViceDeck-Mesh-Key`) in **Settings -> Multiplayer & P2P** so only trusted peers with the matching secret can post messages to your node.
   - Share patch notes, join custom `#channels`, connect remote friend URLs, and **Push Active Fork** directly to connected peers.
+- **Prebuilt Runtime Releases (`⬇ Download Release`)**:
+  - In **Developer Dashboard -> Runtimes**, click **`⬇ Download Release`** next to any tracked runtime repository to fetch prebuilt Windows/archive binaries directly from GitHub Releases into `./workspace/runtimes/<id>/release-bin/` without requiring a full local C++/Rust toolchain.
 - **Agentic Integration & Shared Approval Gates**:
-  - Open **AI Assistant** anytime to run deterministic tool plans (`16` tools spanning repo search, cloning, building, preflight checks, warehouse installs, preset switching, game launching, and live diagnostic triage).
-  - Write/destructive actions can optionally wait for multi-user confirmation in **Approvals & Living Folders** (Shared Folder Mode mirrors `approvals.json`, `chat_store.json`, and `milestones.json`).
+  - Open **AI Assistant** anytime to run deterministic tool plans (`17` tools spanning repo search, cloning, prebuilt release downloads, building, preflight checks, warehouse installs, preset switching, game launching, and live diagnostic triage).
+  - Write/destructive actions can optionally wait for multi-user confirmation in **Approvals & Living Folders** (Shared Folder Mode safely mirrors approved saves, mods, and runtime packages into your chosen shared folder).
 
 ---
 
@@ -91,7 +95,7 @@ All warehouse installs create real active overlay files inside `./workspace/mods
 
 Go to **Settings** for full control across five focused sub-tabs:
 1. **Graphics & Launch**: Preset selector, Shader Backend, DLSS/FSR Upscaler, Raytracing Mode, FPS Cap, Texture Streaming Pool, Resolution Scale, Fullscreen/Windowed mode, Windows Process Priority, Custom CLI Flags, and **Preview Launch Command**.
-2. **Multiplayer & P2P**: P2P Nickname, Co-Op Role (`auto`/`host`/`client`), Bind Port (`18435`), Peer Relay URL, Lobby Tickrate, NAT UPnP toggle, and UDP LAN Discovery toggle (`18429`).
+2. **Multiplayer & P2P**: P2P Nickname, Co-Op Role (`auto`/`host`/`client`), Dedicated P2P Port (`18430`), Optional Mesh Passphrase, Bind Port (`18435`), Peer Relay URL, Lobby Tickrate, NAT UPnP toggle, and UDP LAN Discovery toggle (`18429`).
 3. **Workspace & Preflight**: Game Executable, Runtime Binary / MegaFork selector, Mods Overlay, Workspace, Saves, Shader Cache (all with OS **Browse...** dialogs), plus live **Launch Preflight Checklist**.
 4. **App, Updates & Edition**: Custom Edition Name, Window Mode (`Auto` / `System Browser` / `Tray`), Auto-Open Browser, Dev Watch Logs, Upstream Update Repo + Branch, GitHub Token (masked locally in `.vicedeck.local.json`), Shared Folder Mode, PortWatch Tracker URL, **Export/Import Edition Bundle**, and **Factory Reset**.
 5. **Environment & CLI**: Direct `VD_*` / `VICTORY_*` environment override editor (key/value pairs + one-click delete chips), **Apply Preset Defaults**, **Preview Launch Command**, and masked Local Network Endpoint IP display for streamers.

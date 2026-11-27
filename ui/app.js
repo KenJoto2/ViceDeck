@@ -31,6 +31,24 @@ let RESOLVED_DL_TARGET = null;
 
 const $ = (id) => document.getElementById(id);
 
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function safeUrl(u) {
+  const raw = String(u ?? "").trim();
+  if (!raw) return "";
+  if (/^https?:\/\//i.test(raw)) return raw;
+  if (/^\/(?!\/)/.test(raw)) return raw;
+  if (/^(?:\.\/)?assets\/[A-Za-z0-9_.\-\/]+$/.test(raw) && !raw.includes("..")) return raw;
+  return "";
+}
+
 function ipc(msg) {
   try {
     if (window.pywebview && window.pywebview.api) {
@@ -57,7 +75,7 @@ function showToast(msg) {
 }
 
 // Built-in GitHub Pages / Static Preview Backend Simulator
-const PAGES_STORE_KEY = "vicedeck_pages_preview_v6";
+const PAGES_STORE_KEY = "vicedeck_pages_preview_v7";
 let PAGES_DB = null;
 let LAUNCHER_UPD_INFO = null;
 
@@ -89,7 +107,7 @@ function defaultStaticConfig() {
     process_priority: "high",
     launch_args: "",
     close_launcher_on_play: false,
-    multiplayer: { enabled: true, nickname: "PreviewPilot", role: "auto", bind_port: 18435, relay_url: "", nat_upnp: true, udp_discovery: true, tickrate: 60 },
+    multiplayer: { enabled: true, nickname: "PreviewPilot", role: "auto", bind_port: 18435, p2p_port: 18430, mesh_secret: "", relay_url: "", nat_upnp: true, udp_discovery: true, tickrate: 60 },
     app_prefs: { window_mode: "auto", auto_open_browser: true, dev_watch_logs: false, auto_check_updates: true, shared_folder_mode: false, shared_folder_path: "" },
     twitter_feed: { handles: ["@PortWatchVI", "@ItsNotRexed", "@MarvisakDev", "@BelobugAMD", "@ViceDeckHub"], topics: ["#PortWatch", "#MiamiSimulator", "#VIctory", "#Leonida", "#RDNA3", "#VRAM8GB"], rss_urls: [] },
     custom_env: {},
@@ -157,16 +175,31 @@ async function initPagesDB() {
       if (r.ok) cfg = await r.json();
     } catch (_) {}
     cfg = cfg || defaultStaticConfig();
+    cfg.multiplayer = { p2p_port: 18430, mesh_secret: "", ...(cfg.multiplayer || {}) };
     PAGES_DB = {
       config: cfg,
       status: "READY",
       uptime_s: 0,
       ws_init: false,
+      saves: [{ name: "checkpoint_preview_01", files: 4, size_kb: 128 }],
+      runtime_status: {},
+      logs: [
+        "[pages-preview] GitHub Pages static preview mode active.",
+        "[pages-preview] Run `Launch-ViceDeck.bat` locally for live game window launch & Git operations.",
+      ],
+      git: {
+        launcher: { label: "ViceDeck Preview", branch: "main", dirty_count: 0, remotes: ["origin"], status_lines: [], commits: ["main | Interactive GitHub Pages Preview"] },
+        runtime: { label: "Active Runtime Preview", branch: "main", dirty_count: 0, remotes: ["origin"], status_lines: [], commits: ["main | Curated PortWatch Runtime Snapshot"] },
+      },
+      milestones: [
+        { id: "m1", title: "M1: Portable Living Workspace", status: "ready", description: "Interactive GitHub Pages + Desktop wrapper.", checks: ["Runs cleanly offline", "AMD + NVIDIA presets"] },
+        { id: "m2", title: "M2: Off-Discord P2P Mesh", status: "ready", description: "LAN UDP + direct peer relay with optional shared secret.", checks: ["Configurable P2P port", "Fork push embeds"] },
+      ],
       approvals: [
         { id: "demo01", runtime_id: "nvidia_combined_diag", source_repo: "Belobug/VIctory-Belobug-AMD", sha: "a41c92e0", subject: "Align Wave64 & NVIDIA descriptor flush timing", author: "Teammate-A", firewall_ok: true, status: "pending", created_at: "Today" },
       ],
       chat: {
-        ok: true, handle: "PreviewPilot", local_addr: "http://127.0.0.1:18420",
+        ok: true, handle: "PreviewPilot", local_addr: "http://127.0.0.1:18430",
         rooms: [
           { id: "general-lobby", name: "general-lobby", topic: "Off-Discord community lobby & Miami Simulator setups" },
           { id: "nvidia-tuning", name: "nvidia-tuning", topic: "NVIDIA 8GB/12GB VRAM presets & shaders" },
@@ -174,7 +207,7 @@ async function initPagesDB() {
           { id: "fork-approvals", name: "fork-approvals", topic: "Commit approval requests & GPL-3.0 diffs" },
           { id: "multiplayer-coop", name: "multiplayer-coop", topic: "LAN / VPN P2P sessions" },
         ],
-        peers: [{ id: "lan1", name: "LAN-RDNA3-Node", url: "http://127.0.0.1:18421", online: true, latency_ms: 2 }],
+        peers: [{ id: "lan1", name: "LAN-RDNA3-Node", url: "http://127.0.0.1:18431", online: true, latency_ms: 2 }],
         messages_by_room: {
           "general-lobby": [{ id: "w1", author: "ViceDeck P2P", text: "Interactive GitHub Pages Preview active — test P2P chat, Approvals, Mod ZIPs, and Agentic Plans right here!", ts: Math.floor(Date.now() / 1000) }],
           "fork-approvals": [{ id: "w2", author: "ViceDeck Approvals", text: "Demo commit #demo01 queued for GPL-3.0 review in Repositories.", ts: Math.floor(Date.now() / 1000) }],
@@ -193,6 +226,14 @@ async function initPagesDB() {
       ],
     };
   }
+  PAGES_DB.saves = PAGES_DB.saves || [{ name: "checkpoint_preview_01", files: 4, size_kb: 128 }];
+  PAGES_DB.runtime_status = PAGES_DB.runtime_status || {};
+  PAGES_DB.logs = PAGES_DB.logs || ["[pages-preview] GitHub Pages static preview mode active."];
+  PAGES_DB.milestones = PAGES_DB.milestones || [{ id: "m1", title: "M1: Portable Living Workspace", status: "ready", description: "Interactive GitHub Pages + Desktop wrapper.", checks: ["Runs cleanly offline", "AMD + NVIDIA presets"] }];
+  PAGES_DB.git = PAGES_DB.git || {
+    launcher: { label: "ViceDeck Preview", branch: "main", dirty_count: 0, remotes: ["origin"], status_lines: [], commits: ["main | Interactive GitHub Pages Preview"] },
+    runtime: { label: "Active Runtime Preview", branch: "main", dirty_count: 0, remotes: ["origin"], status_lines: [], commits: ["main | Curated PortWatch Runtime Snapshot"] },
+  };
 }
 
 function savePagesDB() {
@@ -204,6 +245,7 @@ function buildPagesSnapshot() {
   const p = c.presets[c.active_preset] || Object.values(c.presets)[0] || { env: {} };
   const eff = { ...(p.env || {}), VD_WINDOW_SIZE: c.window_size || "800x450", ...(c.custom_env || {}) };
   if (c.master_mods_enabled) (c.mods || []).forEach((m) => { if (m.enabled) Object.assign(eff, m.env_overrides || {}); });
+  const rtStatus = PAGES_DB.runtime_status || {};
   return {
     config: c,
     status: PAGES_DB.status,
@@ -213,16 +255,16 @@ function buildPagesSnapshot() {
     hw: { gpu_name: "Preview GPU (8GB)", vram_used_mb: 2048, vram_total_mb: 8192, ram_used_gb: 6.4, ram_total_gb: 16.0 },
     telemetry: { fps: PAGES_DB.status === "RUNNING" ? 60.0 : 0.0, ms: PAGES_DB.status === "RUNNING" ? 16.6 : 0.0, draws: PAGES_DB.status === "RUNNING" ? 1420 : 0, uptime_s: PAGES_DB.uptime_s, window_rect: null },
     active_runtime_info: (c.runtimes || []).find((r) => r.id === c.active_runtime) || c.runtimes[0],
-    runtimes_info: (c.runtimes || []).map((r) => ({ ...r, repo_exists: true, exe_exists: true, cache_size_mb: 42.0 })),
-    saves: [{ name: "checkpoint_preview_01", files: 4, size_kb: 128 }],
+    runtimes_info: (c.runtimes || []).map((r) => ({ ...r, repo_exists: rtStatus[r.id]?.repo_exists ?? true, exe_exists: rtStatus[r.id]?.exe_exists ?? true, cache_size_mb: 42.0 })),
+    saves: PAGES_DB.saves || [{ name: "checkpoint_preview_01", files: 4, size_kb: 128 }],
     effective_env: eff,
-    log_tail: ["[pages-preview] GitHub Pages static preview mode active.", "[pages-preview] Run `Launch-ViceDeck.bat` locally for live game window launch & Git operations."],
-    git_info: { branch: "main", head: "pages-preview", dirty: 0 },
-    milestones: { milestones: [{ id: "m1", title: "M1: Portable Living Workspace", status: "ready", description: "Interactive GitHub Pages + Desktop wrapper.", checks: ["Runs cleanly offline", "AMD + NVIDIA presets"] }] },
+    log_tail: PAGES_DB.logs || ["[pages-preview] GitHub Pages static preview mode active."],
+    git_info: { branch: PAGES_DB.git?.launcher?.branch || "main", head: "pages-preview", dirty: PAGES_DB.git?.launcher?.dirty_count || 0 },
+    milestones: { milestones: PAGES_DB.milestones || [{ id: "m1", title: "M1: Portable Living Workspace", status: "ready", description: "Interactive GitHub Pages + Desktop wrapper.", checks: ["Runs cleanly offline", "AMD + NVIDIA presets"] }] },
     workspace_folders: [
       { key: "overlay", label: "Mods Overlay", path: "./workspace/mods/overlay", exists: PAGES_DB.ws_init, file_count: PAGES_DB.ws_init ? 1 : 0 },
       { key: "runtimes", label: "Shared Runtimes", path: "./workspace/runtimes", exists: PAGES_DB.ws_init, file_count: 0 },
-      { key: "saves", label: "Save Checkpoints", path: "./workspace/saves", exists: PAGES_DB.ws_init, file_count: 1 },
+      { key: "saves", label: "Save Checkpoints", path: "./workspace/saves", exists: PAGES_DB.ws_init, file_count: (PAGES_DB.saves || []).length },
       { key: "runs", label: "Telemetry Runs", path: "./workspace/runs", exists: PAGES_DB.ws_init, file_count: 0 },
       { key: "game", label: "Game Target Dir", path: "./workspace/miami-simulator", exists: PAGES_DB.ws_init, file_count: 0 },
     ],
@@ -433,20 +475,77 @@ async function mockPagesApi(path, method, body) {
     return { ok: true, remote_name: "my-fork", remote_url: `https://github.com/${body?.github_user || "you"}/${body?.fork_repo_name || "vicedeck"}.git`, branch: body?.branch || "custom/my-vicedeck", browser_fork_url: "https://github.com/Marvisak/VIctory/fork", message: `Preview configured fork remote -> https://github.com/${body?.github_user || "you"}/${body?.fork_repo_name || "vicedeck"}.git` };
   }
   if (path.startsWith("/api/dev/git-details")) {
-    return { ok: true, label: "ViceDeck Preview", branch: "main", dirty_count: 0, remotes: ["origin"], status_lines: [], commits: ["main | Interactive GitHub Pages Preview"] };
+    const repoKey = path.includes("repo=runtime") ? "runtime" : "launcher";
+    const g = (db.git && db.git[repoKey]) || { label: "ViceDeck Preview", branch: "main", dirty_count: 0, remotes: ["origin"], status_lines: [], commits: ["main | Interactive GitHub Pages Preview"] };
+    return { ok: true, ...g };
+  }
+  if (path === "/api/dev/git-branch") {
+    const repoKey = body?.repo === "runtime" ? "runtime" : "launcher";
+    const br = String(body?.branch || "").trim() || "feature/preview-fork";
+    db.git[repoKey] = db.git[repoKey] || { label: repoKey === "runtime" ? "Active Runtime Preview" : "ViceDeck Preview", branch: "main", dirty_count: 0, remotes: ["origin"], status_lines: [], commits: [] };
+    db.git[repoKey].branch = br;
+    db.logs.push(`[git] Switched ${repoKey} branch to ${br} (preview).`);
+    savePagesDB();
+    return { ok: true, branch: br, message: `Switched ${repoKey} to branch '${br}' in preview.` };
+  }
+  if (path === "/api/dev/git-commit") {
+    const repoKey = body?.repo === "runtime" ? "runtime" : "launcher";
+    const msg = String(body?.message || "").trim() || "Preview checkpoint commit";
+    db.git[repoKey] = db.git[repoKey] || { label: repoKey === "runtime" ? "Active Runtime Preview" : "ViceDeck Preview", branch: "main", dirty_count: 0, remotes: ["origin"], status_lines: [], commits: [] };
+    db.git[repoKey].commits.unshift(`${db.git[repoKey].branch || "main"} | ${msg}`);
+    db.git[repoKey].dirty_count = 0;
+    db.logs.push(`[git] Committed on ${repoKey}: ${msg}`);
+    savePagesDB();
+    return { ok: true, message: `Committed '${msg}' in preview.` };
+  }
+  if (path === "/api/dev/git-push") {
+    const repoKey = body?.repo === "runtime" ? "runtime" : "launcher";
+    const rem = body?.remote || "origin";
+    db.logs.push(`[git] Simulated push (${repoKey} -> ${rem}).`);
+    savePagesDB();
+    return { ok: true, message: `Preview simulation: pushed ${repoKey} to '${rem}' (run locally for live Git push).` };
   }
   if (path === "/api/rsi-runs") return { ok: true, runs: [] };
-  if (path === "/api/settings" && method === "POST") {
-    Object.assign(db.config, body || {}); savePagesDB(); return { ok: true, state: buildPagesSnapshot() };
+  if (path === "/api/workshop/commits") {
+    const repo = String(body?.repo || "Marvisak/VIctory").trim();
+    const shortTag = repo.split("/").pop() || "fork";
+    const h = Math.abs(repo.split("").reduce((a, ch) => ((a << 5) - a + ch.charCodeAt(0)) | 0, 0)).toString(16).padStart(4, "0").slice(0, 4);
+    const commits = [
+      { sha: `${h}a10f`, full_sha: `${h}a10f9c3e8b7d1a2400112233445566778899`, message: `[${shortTag}] Align DXIL async queue barrier & descriptor flush`, author: shortTag, date: "Today" },
+      { sha: `${h}b24c`, full_sha: `${h}b24c71d2f5a90e88112233445566778899aa`, message: `[${shortTag}] Clamp 8GB staging pool readback stalls`, author: shortTag, date: "Yesterday" },
+      { sha: `${h}c39e`, full_sha: `${h}c39e40a1b2c3d4e5f60718293a4b5c6d7e8f`, message: `[${shortTag}] Wave64 shader warmup pass & PSO cache guard`, author: shortTag, date: "2d ago" },
+      { sha: `${h}d480`, full_sha: `${h}d48019f8e7d6c5b4a39281706f5e4d3c2b1a`, message: `[${shortTag}] Reduce swapchain present latency on windowed mode`, author: shortTag, date: "4d ago" },
+    ];
+    return { ok: true, repo, commits };
   }
-  if (path === "/api/paths" && method === "POST") {
-    if (body?.game_exe) db.config.game.exe = body.game_exe;
-    if (body?.workspace_dir) db.config.workspace_dir = body.workspace_dir;
-    if (body?.mods_dir) db.config.game.mods_dir = body.mods_dir;
-    if ("tracker_url" in (body || {})) db.config.tracker_url = body.tracker_url;
-    if (body?.edition_name) db.config.edition_name = body.edition_name;
-    if (body?.launcher_upstream) db.config.launcher_upstream = body.launcher_upstream;
-    savePagesDB(); return { ok: true, state: buildPagesSnapshot() };
+  if (path === "/api/workshop/combine") {
+    const repo = String(body?.repo || "");
+    const rtId = body?.runtime_id || db.config.active_runtime;
+    const tr = (db.config.tracked_repos || []).find((x) => x.repo === repo);
+    if (tr && !tr.combinable) {
+      return { ok: false, error: `Blocked by GPL-2.0 Firewall: ${repo} cannot be merged into cross-vendor branches.` };
+    }
+    const sha = String(body?.sha || "HEAD").slice(0, 8);
+    db.logs.push(`[combiner] Simulated cherry-pick ${sha} from ${repo} -> ${rtId}.`);
+    const rt = (db.config.runtimes || []).find((r) => r.id === rtId);
+    if (rt && !String(rt.branch || "").includes("combined")) rt.branch = `${rt.branch || "main"}+combined`;
+    savePagesDB();
+    return { ok: true, runtime_id: rtId, repo, sha, message: `Preview: cherry-picked ${sha} from ${repo} onto ${rtId}.`, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/workshop/install-repo") {
+    const repo = String(body?.repo || "");
+    db.ws_init = true;
+    db.logs.push(`[workshop] Simulated clone/pull of ${repo} into ./workspace/runtimes/.`);
+    savePagesDB();
+    return { ok: true, repo, message: `Preview: cloned/pulled ${repo} into ./workspace/runtimes/.` };
+  }
+  if (path === "/api/workshop/scan") {
+    db.pw_changes = [
+      { date: "Today", kind: "sync", text: `PortWatch Scout scanned ${(db.config.tracked_repos || []).length} tracked repo(s) in preview.` },
+      ...(db.pw_changes || []).slice(0, 5),
+    ];
+    savePagesDB();
+    return { ok: true, repos: db.config.tracked_repos || [], candidates: db.pw_candidates || [], state: buildPagesSnapshot() };
   }
   if (path === "/api/workshop/import-repos") {
     const raw = String(body?.text || "");
@@ -481,6 +580,17 @@ async function mockPagesApi(path, method, body) {
     return { ok: true, mode: "zip-upload", restarting: false, updated_files: ["ui/index.html", "app/server.py"], message: `Preview simulation: '${body?.filename || "update.zip"}' verified cleanly.` };
   }
   if (path === "/api/workspace/init") { db.ws_init = true; savePagesDB(); return { ok: true, state: buildPagesSnapshot() }; }
+  if (path === "/api/workspace/open") {
+    return { ok: true, key: body?.key || "workspace", message: "Preview mode: Local workspace folder opens in Windows Explorer when running Launch-ViceDeck.bat." };
+  }
+  if (path === "/api/open-external") {
+    const safe = safeUrl(body?.url);
+    if (safe && /^https?:\/\//i.test(safe)) {
+      try { window.open(safe, "_blank", "noopener,noreferrer"); } catch (_) {}
+      return { ok: true, url: safe };
+    }
+    return { ok: false, error: "Blocked unsafe external URL." };
+  }
   if (path === "/api/play") {
     db.status = "RUNNING"; db.uptime_s = 1;
     clearInterval(PAGES_TIMER);
@@ -493,11 +603,83 @@ async function mockPagesApi(path, method, body) {
     if (body?.id) { const m = db.config.mods.find((x) => x.id === body.id); if (m) m.enabled = !!body.enabled; }
     savePagesDB(); return { ok: true, state: buildPagesSnapshot() };
   }
+  if (path === "/api/mods/config") {
+    const mod = (db.config.mods || []).find((m) => m.id === body?.id);
+    if (!mod) return { ok: false, error: "Mod not found." };
+    if (body?.values && typeof body.values === "object") {
+      mod.config_fields = (mod.config_fields || []).map((f) => (f.key in body.values ? { ...f, value: body.values[f.key] } : f));
+      mod.env_overrides = { ...(mod.env_overrides || {}), ...body.values };
+      savePagesDB();
+    }
+    return { ok: true, mod, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/mods/open-folder") {
+    return { ok: true, message: "Preview mode: Mods overlay folder opens in Explorer when running Launch-ViceDeck.bat locally." };
+  }
   if (path === "/api/mods/create" || path === "/api/mods/install-archive") {
     const nm = body?.name || (body?.filename || "Installed Mod").replace(/\.[^.]+$/, "");
     const id = nm.toLowerCase().replace(/[^a-z0-9]+/g, "_");
-    db.config.mods.push({ id, name: nm, version: "v1.0", author: "Installed Pack", enabled: true, icon: "assets/mod-controls.png", description: "Added in preview session.", env_overrides: {}, config_fields: [] });
-    savePagesDB(); return { ok: true, files: [body?.filename || "mod.ini"], state: buildPagesSnapshot() };
+    db.config.mods.push({ id, name: nm, version: "v1.0", author: "Installed Pack", enabled: true, icon: "assets/mod-controls.png", description: body?.description || "Added in preview session.", env_overrides: body?.env_key ? { [body.env_key]: body?.env_val || "1" } : {}, config_fields: [] });
+    savePagesDB(); return { ok: true, mod: { id, name: nm }, files: [body?.filename || "mod.ini"], state: buildPagesSnapshot() };
+  }
+  if (path === "/api/saves/snapshot") {
+    const nm = String(body?.name || "").trim() || `checkpoint_${String((db.saves || []).length + 1).padStart(2, "0")}`;
+    db.saves = (db.saves || []).filter((s) => s.name !== nm);
+    db.saves.unshift({ name: nm, files: 4, size_kb: 132 });
+    db.logs.push(`[saves] Created checkpoint snapshot '${nm}' in preview.`);
+    savePagesDB();
+    return { ok: true, message: `Saved snapshot '${nm}'`, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/saves/restore") {
+    const slot = String(body?.slot || "");
+    db.config.save_slot = slot;
+    db.logs.push(`[saves] Restored checkpoint '${slot}' in preview.`);
+    savePagesDB();
+    return { ok: true, message: `Restored checkpoint '${slot}'`, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/runtime/install") {
+    const rid = String(body?.runtime_id || db.config.active_runtime || "");
+    db.runtime_status[rid] = { ...(db.runtime_status[rid] || {}), repo_exists: true };
+    db.logs.push(`[runtime] Cloned/pulled '${rid}' in preview.`);
+    savePagesDB();
+    return { ok: true, runtime_id: rid, message: `Preview: cloned/pulled '${rid}' into ./workspace/runtimes/.`, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/runtime/build") {
+    const rid = String(body?.runtime_id || db.config.active_runtime || "");
+    db.runtime_status[rid] = { ...(db.runtime_status[rid] || {}), repo_exists: true, exe_exists: true };
+    db.logs.push(`[runtime] Built '${rid}' binary in preview.`);
+    savePagesDB();
+    return { ok: true, runtime_id: rid, message: `Preview: built '${rid}' target cleanly.`, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/runtime/download-release") {
+    const rid = String(body?.runtime_id || db.config.active_runtime || "");
+    db.runtime_status[rid] = { ...(db.runtime_status[rid] || {}), repo_exists: true, exe_exists: true, release_tag: "v0.9.4-preview" };
+    db.logs.push(`[runtime] Downloaded prebuilt release v0.9.4-preview for '${rid}'.`);
+    savePagesDB();
+    return { ok: true, runtime_id: rid, release_tag: "v0.9.4-preview", message: `Preview: downloaded release binary (v0.9.4-preview) for '${rid}'.`, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/milestones/merge") {
+    const ms = (db.milestones || []).find((m) => m.id === body?.id);
+    if (ms) ms.status = "merged";
+    savePagesDB();
+    return { ok: true, id: body?.id, message: `Promoted milestone '${body?.id}' in preview.`, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/milestones/package-exe") {
+    db.logs.push("[release] Simulated ViceDeck.exe freeze verification passed.");
+    savePagesDB();
+    return { ok: true, message: "Preview simulation: ViceDeck.exe packaging verified (run locally with PyInstaller for native binary)." };
+  }
+  if (path === "/api/capture-game-window") {
+    return { ok: true, message: "Preview mode: Viewport snapshot captured in simulation." };
+  }
+  if (path === "/api/dev/dock-game") {
+    return { ok: true, message: "Preview mode: Focused simulated game window." };
+  }
+  if (path === "/api/dev/embed-game") {
+    return { ok: true, message: "Preview mode: Embedded viewport simulation active (run Launch-ViceDeck.bat for native HWND docking)." };
+  }
+  if (path === "/api/dev/embed-visibility") {
+    return { ok: true, visible: !!body?.visible };
   }
   if (path === "/api/workshop/add-repo") {
     db.config.tracked_repos.push({ repo: body.repo, tag: body.tag || "Fork", category: body.category || "fork", vendor: body.vendor || "cross", license: body.license || "GPL-3.0-or-later", combinable: !String(body.license).includes("GPL-2.0") && body.vendor !== "standalone" });
@@ -539,6 +721,71 @@ async function mockPagesApi(path, method, body) {
   }
   if (path === "/api/chat/handle") { db.chat.handle = body.handle; savePagesDB(); return db.chat; }
   if (path === "/api/chat/rooms") { const id = body.name.toLowerCase().replace(/[^a-z0-9-]+/g, "-"); db.chat.rooms.push({ id, name: id, topic: "Preview channel" }); savePagesDB(); return db.chat; }
+  if (path === "/api/chat/peers") {
+    db.chat.peers = db.chat.peers || [];
+    if (body?.action === "remove" || body?.remove_id) {
+      const rem = body.remove_id || body.id;
+      db.chat.peers = db.chat.peers.filter((p) => p.id !== rem && p.url !== body.url);
+    } else if (body?.url) {
+      const url = String(body.url).trim();
+      const name = String(body.name || "").trim() || url.replace(/^https?:\/\//i, "").split("/")[0];
+      const existing = db.chat.peers.find((p) => p.url === url);
+      if (existing) { existing.name = name; existing.online = true; }
+      else db.chat.peers.push({ id: `peer_${Date.now().toString(16)}`, name, url, online: true, latency_ms: 4 });
+    }
+    db.chat.ok = true;
+    savePagesDB();
+    return db.chat;
+  }
+  if (path === "/api/chat/push-fork") {
+    const rid = body?.room_id || "general-lobby";
+    const rKey = body?.repo_key === "runtime" ? "runtime" : "launcher";
+    const gitObj = db.git?.[rKey] || { branch: "main", commits: ["main | HEAD"] };
+    const note = String(body?.note || "").trim();
+    const forkPayload = {
+      label: rKey === "runtime" ? "Active Runtime" : (db.config.edition_name || "ViceDeck"),
+      repo_key: rKey,
+      branch: gitObj.branch || "main",
+      sha: "pages01",
+      subject: note || (gitObj.commits?.[0] || "Shared fork state from GitHub Pages Preview"),
+      remote_url: db.config.launcher_upstream ? `https://github.com/${db.config.launcher_upstream}.git` : "",
+    };
+    (db.chat.messages_by_room[rid] = db.chat.messages_by_room[rid] || []).push({
+      id: String(Date.now()),
+      author: db.chat.handle || "PreviewPilot",
+      type: "fork_push",
+      text: note || `Shared ${forkPayload.label} (${forkPayload.branch})`,
+      fork: forkPayload,
+      ts: Math.floor(Date.now() / 1000),
+    });
+    savePagesDB();
+    return { ok: true, chat: db.chat };
+  }
+  if (path === "/api/ai/config") {
+    db.ai_config = db.ai_config || { endpoint: "http://127.0.0.1:11434/v1", model: "llama3.1", has_key: false, has_github_token: false };
+    if (body && typeof body === "object") {
+      if (body.endpoint !== undefined) db.ai_config.endpoint = String(body.endpoint || "").trim();
+      if (body.model !== undefined) db.ai_config.model = String(body.model || "").trim();
+      if (body.api_key !== undefined && body.api_key !== "__KEEP__") db.ai_config.has_key = !!body.api_key;
+      if (body.github_token !== undefined && body.github_token !== "__KEEP__") db.ai_config.has_github_token = !!body.github_token;
+      savePagesDB();
+    }
+    return { ok: true, ai_config: db.ai_config, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/ai/analyze") {
+    const mode = body?.mode || "logs";
+    const prompt = String(body?.prompt || "").trim();
+    const pending = (db.approvals || []).filter((a) => a.status === "pending").length;
+    let reply = `[Pages Preview Diagnostic · ${db.ai_config?.model || "local-agent"}]\n`;
+    if (mode === "approvals") {
+      reply += `• Pending commit approvals: ${pending}\n• GPL-2.0 Firewall: Active (isolated standalones blocked from cross-merges).\n• Recommendation: Review pending items in Repositories -> Combiner & Approvals.`;
+    } else if (mode === "custom" && prompt) {
+      reply += `• Query: "${prompt}"\n• Active Preset: ${db.config.active_preset} | Runtime: ${db.config.active_runtime}\n• Note: Connect local Ollama (${db.ai_config?.endpoint || "http://127.0.0.1:11434/v1"}) via Launch-ViceDeck.bat for live LLM inference.`;
+    } else {
+      reply += `• Log lines inspected: ${(db.logs || []).length}\n• Active Preset: ${db.config.active_preset} | Runtime: ${db.config.active_runtime}\n• Health: Clean — zero critical DXIL/VRAM faults in preview telemetry.`;
+    }
+    return { ok: true, reply };
+  }
   if (path === "/api/ai/agent") {
     const g = String(body?.goal || "").toLowerCase();
     const isAmd = g.includes("amd");
@@ -794,7 +1041,7 @@ function renderNewsSocials() {
   if (!FEED_SOCIALS.length) { box.innerHTML = `<div class="muted">No channels loaded yet.</div>`; return; }
   FEED_SOCIALS.forEach((s) => {
     const row = document.createElement("div"); row.className = "social-row";
-    row.innerHTML = `<div class="news-title"><span><strong>${s.title}</strong> <span class="muted">· ${s.handle || ""}</span></span><span class="news-tag">${s.platform || "CHANNEL"}</span></div><div class="news-body">${s.body || ""}</div>`;
+    row.innerHTML = `<div class="news-title"><span><strong>${esc(s.title)}</strong> <span class="muted">· ${esc(s.handle || "")}</span></span><span class="news-tag">${esc(s.platform || "CHANNEL")}</span></div><div class="news-body">${esc(s.body || "")}</div>`;
     row.addEventListener("click", () => {
       if (s.url && s.url.startsWith("tab:")) { switchTab(s.url.slice(4)); if (s.url === "tab:dev") switchDevSubTab("ai"); }
       else if (s.url && s.url.startsWith("https://")) api("/api/open-external", "POST", { url: s.url });
@@ -906,7 +1153,7 @@ function renderTwitterSentiment() {
     allFollowed.forEach((v) => {
       const chip = document.createElement("span");
       chip.className = "env-chip";
-      chip.innerHTML = `${v} <button data-unfollow-tw="${v}" title="Unfollow">×</button>`;
+      chip.innerHTML = `${esc(v)} <button data-unfollow-tw="${esc(v)}" title="Unfollow">×</button>`;
       chipsEl.appendChild(chip);
     });
   }
@@ -925,16 +1172,17 @@ function renderTwitterSentiment() {
     card.className = "tweet-card";
     const initCh = (t.handle || "@V").replace(/^@/, "").slice(0, 2).toUpperCase();
     const sentCls = t.sentiment === "bullish" ? "bullish" : t.sentiment === "cautious" ? "cautious" : "neutral";
-    const linkHtml = t.url ? `<a href="${t.url}" target="_blank" rel="noopener" style="color:#f472b6;text-decoration:none;font-weight:700;">View on X ↗</a>` : "";
+    const safeTweetUrl = safeUrl(t.url);
+    const linkHtml = safeTweetUrl ? `<a href="${esc(safeTweetUrl)}" target="_blank" rel="noopener noreferrer" style="color:#f472b6;text-decoration:none;font-weight:700;">View on X ↗</a>` : "";
     card.innerHTML = `
-      <div class="tweet-avatar">${initCh}</div>
+      <div class="tweet-avatar">${esc(initCh)}</div>
       <div class="tweet-body-col">
         <div class="tweet-head">
-          <div><strong style="color:#f4f6fa;">${t.display_name || t.handle}</strong> <span class="muted">${t.handle} · ${t.source || "Pulse"} · ${t.age || "Today"}</span></div>
-          <span class="sent-pill ${sentCls}">${(t.sentiment || "neutral").toUpperCase()}</span>
+          <div><strong style="color:#f4f6fa;">${esc(t.display_name || t.handle)}</strong> <span class="muted">${esc(t.handle)} · ${esc(t.source || "Pulse")} · ${esc(t.age || "Today")}</span></div>
+          <span class="sent-pill ${sentCls}">${esc((t.sentiment || "neutral").toUpperCase())}</span>
         </div>
-        <div class="tweet-text">${t.text || ""}</div>
-        <div class="tweet-foot"><span>${(t.tags || []).join(" ")}</span>${linkHtml}</div>
+        <div class="tweet-text">${esc(t.text || "")}</div>
+        <div class="tweet-foot"><span>${esc((t.tags || []).join(" "))}</span>${linkHtml}</div>
       </div>`;
     listEl.appendChild(card);
   });
@@ -947,11 +1195,12 @@ function renderHomeLower() {
   const grid = $("homeModCards"); grid.innerHTML = "";
   cfg.mods.slice(0, 4).forEach((m) => {
     const card = document.createElement("div"); card.className = "mod-mini-card";
+    const modIcon = esc(safeUrl(m.icon) || "assets/mod-controls.png");
     card.innerHTML = `
-      <div class="mod-mini-left"><img src="${m.icon}" class="mod-mini-thumb" alt="${m.name}" /><div class="mod-mini-name">${m.name}</div></div>
+      <div class="mod-mini-left"><img src="${modIcon}" class="mod-mini-thumb" alt="${esc(m.name)}" /><div class="mod-mini-name">${esc(m.name)}</div></div>
       <div style="display:flex;align-items:center;gap:6px;">
-        <label class="grey-switch"><input type="checkbox" ${m.enabled ? "checked" : ""} data-toggle-id="${m.id}" /><span class="slider"></span></label>
-        <button class="raised-btn raised-xs" data-config-id="${m.id}">Edit</button>
+        <label class="grey-switch"><input type="checkbox" ${m.enabled ? "checked" : ""} data-toggle-id="${esc(m.id)}" /><span class="slider"></span></label>
+        <button class="raised-btn raised-xs" data-config-id="${esc(m.id)}">Edit</button>
       </div>`;
     grid.appendChild(card);
   });
@@ -963,11 +1212,11 @@ function renderHomeLower() {
     if (CHAT && CHAT.messages_by_room) Object.entries(CHAT.messages_by_room).forEach(([rid, arr]) => arr.forEach((m) => msgs.push({ ...m, room_id: rid })));
     msgs.sort((a, b) => (b.ts || 0) - (a.ts || 0));
     const hdr = document.createElement("div"); hdr.className = "news-item";
-    hdr.innerHTML = `<div class="news-title"><span>${CHAT?.rooms?.length || 5} P2P Channels Active</span><span class="news-tag">${CHAT?.peers?.length || 0} peer(s)</span></div><div class="news-body">UDP 18429 LAN/VPN discovery ready (${CHAT?.local_addr || "http://127.0.0.1:18420"}).</div>`;
+    hdr.innerHTML = `<div class="news-title"><span>${Number(CHAT?.rooms?.length || 5)} P2P Channels Active</span><span class="news-tag">${Number(CHAT?.peers?.length || 0)} peer(s)</span></div><div class="news-body">UDP 18429 LAN/VPN discovery ready (${esc(CHAT?.local_addr || "http://127.0.0.1:18420")}).</div>`;
     pulseEl.appendChild(hdr);
     msgs.slice(0, 3).forEach((m) => {
       const d = document.createElement("div"); d.className = "news-item";
-      d.innerHTML = `<div class="news-title"><span>${m.author} in #${m.room_id}</span><span class="news-tag">${m.type === "fork_push" ? "FORK PUSH" : "CHAT"}</span></div><div class="news-body">${m.text}</div>`;
+      d.innerHTML = `<div class="news-title"><span>${esc(m.author)} in #${esc(m.room_id)}</span><span class="news-tag">${m.type === "fork_push" ? "FORK PUSH" : "CHAT"}</span></div><div class="news-body">${esc(m.text)}</div>`;
       pulseEl.appendChild(d);
     });
   }
@@ -977,7 +1226,7 @@ function renderHomeLower() {
     fullNewsEl.innerHTML = "";
     (cfg.news || []).forEach((n) => {
       const card = document.createElement("div"); card.className = "news-card-entry";
-      card.innerHTML = `<div class="news-title"><span>${n.title}</span><span class="news-tag">${n.tag || "UPDATE"}</span></div><div class="news-body">${n.body}</div>`;
+      card.innerHTML = `<div class="news-title"><span>${esc(n.title)}</span><span class="news-tag">${esc(n.tag || "UPDATE")}</span></div><div class="news-body">${esc(n.body)}</div>`;
       fullNewsEl.appendChild(card);
     });
   }
@@ -1005,7 +1254,7 @@ function renderChatAll() {
   (CHAT.rooms || []).forEach((r) => {
     const b = document.createElement("button"); b.className = `chat-room-btn ${r.id === ACTIVE_ROOM ? "active" : ""}`;
     const count = (CHAT.messages_by_room?.[r.id] || []).length;
-    b.innerHTML = `<span># ${r.name}</span>${count > 0 ? `<span class="chat-count-pill">${count}</span>` : ""}`;
+    b.innerHTML = `<span># ${esc(r.name)}</span>${count > 0 ? `<span class="chat-count-pill">${Number(count)}</span>` : ""}`;
     b.addEventListener("click", () => { ACTIVE_ROOM = r.id; renderChatAll(); });
     rList.appendChild(b);
   });
@@ -1021,9 +1270,9 @@ function renderChatAll() {
     const tsStr = m.ts ? new Date(m.ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
     let extra = "";
     if (m.type === "fork_push" && m.fork) {
-      extra = `<div class="chat-fork-embed"><div class="news-title"><span>${m.fork.label || m.fork.repo_key} · <code>${m.fork.branch}</code></span><span class="news-tag">${m.fork.sha || "HEAD"}</span></div><div class="news-body">${m.fork.subject || ""}</div><div class="pane-actions" style="margin-top:3px;"><button class="raised-btn raised-xs" data-copy-sha="${m.fork.sha || ""}">Copy SHA</button>${m.fork.remote_url ? `<button class="raised-btn raised-xs" data-copy-remote="${m.fork.remote_url}">Copy Remote</button>` : ""}</div></div>`;
+      extra = `<div class="chat-fork-embed"><div class="news-title"><span>${esc(m.fork.label || m.fork.repo_key)} · <code>${esc(m.fork.branch)}</code></span><span class="news-tag">${esc(m.fork.sha || "HEAD")}</span></div><div class="news-body">${esc(m.fork.subject || "")}</div><div class="pane-actions" style="margin-top:3px;"><button class="raised-btn raised-xs" data-copy-sha="${esc(m.fork.sha || "")}">Copy SHA</button>${m.fork.remote_url ? `<button class="raised-btn raised-xs" data-copy-remote="${esc(m.fork.remote_url)}">Copy Remote</button>` : ""}</div></div>`;
     }
-    row.innerHTML = `<div class="chat-avatar">${avatarInitials(m.author)}</div><div class="chat-row-body"><div class="chat-msg-head"><span class="chat-msg-author">${m.author || "Peer"}</span><span class="chat-msg-time">${tsStr}</span></div><div class="chat-msg-text">${m.text || ""}</div>${extra}</div>`;
+    row.innerHTML = `<div class="chat-avatar">${esc(avatarInitials(m.author))}</div><div class="chat-row-body"><div class="chat-msg-head"><span class="chat-msg-author">${esc(m.author || "Peer")}</span><span class="chat-msg-time">${esc(tsStr)}</span></div><div class="chat-msg-text">${esc(m.text || "")}</div>${extra}</div>`;
     feed.appendChild(row);
   });
   feed.scrollTop = feed.scrollHeight;
@@ -1033,7 +1282,7 @@ function renderChatAll() {
   if (!peers.length) pList.innerHTML = `<div class="muted" style="padding:10px;font-size:11.5px;line-height:1.45;">Listening on UDP 18429 for LAN/VPN peers. Click <strong>+</strong> above to add any friend or server URL.</div>`;
   else peers.forEach((p) => {
     const d = document.createElement("div"); d.className = "chat-peer-row";
-    d.innerHTML = `<div class="news-title"><span><span class="tray-dot ${p.online ? "on" : ""}" style="display:inline-block;margin-right:5px;"></span>${p.name}</span><span class="news-tag">${p.online ? `${p.latency_ms ?? 1}ms` : "offline"}</span></div><div class="muted" style="font-size:10.5px;">${p.url}</div>`;
+    d.innerHTML = `<div class="news-title"><span><span class="tray-dot ${p.online ? "on" : ""}" style="display:inline-block;margin-right:5px;"></span>${esc(p.name)}</span><span class="news-tag">${p.online ? `${Number(p.latency_ms ?? 1)}ms` : "offline"}</span></div><div class="muted" style="font-size:10.5px;">${esc(p.url)}</div>`;
     pList.appendChild(d);
   });
 }
@@ -1055,9 +1304,9 @@ function renderApprovals() {
     const d = document.createElement("div"); d.className = "upd-item-row";
     const stCls = a.status === "approved" ? "lic-gpl3" : a.status === "rejected" ? "lic-gpl2" : "";
     const actions = a.status === "pending"
-      ? `<button class="raised-btn raised-xs" data-approve-id="${a.id}" ${a.firewall_ok ? "" : "disabled"}>Approve &amp; Apply</button><button class="raised-btn raised-xs" data-reject-id="${a.id}">Reject</button>`
-      : `<span class="lic-pill ${stCls}">${a.status.toUpperCase()}</span>`;
-    d.innerHTML = `<div class="upd-item-main"><div class="upd-item-title"><span class="commit-sha">${a.sha}</span> <strong>${a.source_repo}</strong> <span class="muted">→ <code>${a.runtime_id}</code></span></div><div class="upd-item-desc">${a.subject} · <span style="color:${a.firewall_ok ? "#6ef097" : "#ff8e8e"}">${a.firewall_ok ? "Firewall PASS" : "Firewall BLOCK"}</span></div></div><div class="upd-item-actions">${actions}</div>`;
+      ? `<button class="raised-btn raised-xs" data-approve-id="${esc(a.id)}" ${a.firewall_ok ? "" : "disabled"}>Approve &amp; Apply</button><button class="raised-btn raised-xs" data-reject-id="${esc(a.id)}">Reject</button>`
+      : `<span class="lic-pill ${stCls}">${esc(String(a.status || "").toUpperCase())}</span>`;
+    d.innerHTML = `<div class="upd-item-main"><div class="upd-item-title"><span class="commit-sha">${esc(a.sha)}</span> <strong>${esc(a.source_repo)}</strong> <span class="muted">→ <code>${esc(a.runtime_id)}</code></span></div><div class="upd-item-desc">${esc(a.subject)} · <span style="color:${a.firewall_ok ? "#6ef097" : "#ff8e8e"}">${a.firewall_ok ? "Firewall PASS" : "Firewall BLOCK"}</span></div></div><div class="upd-item-actions">${actions}</div>`;
     box.appendChild(d);
   });
 }
@@ -1076,10 +1325,10 @@ function renderAgentPlan() {
   AGENT_PLAN.forEach((st, idx) => {
     const row = document.createElement("div"); row.className = "agent-step-row";
     row.innerHTML = `
-      <input type="checkbox" data-agent-step-idx="${idx}" ${st._checked !== false ? "checked" : ""} style="margin-top:3px;" />
+      <input type="checkbox" data-agent-step-idx="${Number(idx)}" ${st._checked !== false ? "checked" : ""} style="margin-top:3px;" />
       <div style="flex:1;min-width:0;">
-        <div><span class="news-tag" style="margin-right:6px;">${st.tool}</span><strong>${st.title || st.tool}</strong></div>
-        <div class="muted" style="font-size:11px;margin-top:2px;">${st.rationale || ""}</div>
+        <div><span class="news-tag" style="margin-right:6px;">${esc(st.tool)}</span><strong>${esc(st.title || st.tool)}</strong></div>
+        <div class="muted" style="font-size:11px;margin-top:2px;">${esc(st.rationale || "")}</div>
       </div>`;
     row.querySelector("input").addEventListener("change", (e) => { st._checked = e.target.checked; });
     box.appendChild(row);
@@ -1094,9 +1343,10 @@ function renderDevRuntimesAndMilestones() {
   const mGrid = $("milestonesGrid"); mGrid.innerHTML = "";
   ((STATE.milestones || {}).milestones || []).forEach((m) => {
     const card = document.createElement("div"); card.className = "ms-card";
-    const checks = (m.checks || []).map((c) => `<li>• ${c}</li>`).join("");
+    const checks = (m.checks || []).map((c) => `<li>• ${esc(c)}</li>`).join("");
     const canMerge = m.status !== "merged" && m.id !== "m4_release_exe_freeze";
-    card.innerHTML = `<div class="ms-top"><strong>${m.title}</strong><span class="ms-pill ${m.status}">${m.status}</span></div><div class="rt-meta">${m.description}</div><ul class="ms-checks">${checks}</ul><div class="rt-btns">${canMerge ? `<button class="raised-btn raised-xs" data-merge-ms="${m.id}">Promote</button>` : ""}</div>`;
+    const msStatus = esc(String(m.status || "ready").replace(/[^a-z0-9_-]/gi, ""));
+    card.innerHTML = `<div class="ms-top"><strong>${esc(m.title)}</strong><span class="ms-pill ${msStatus}">${esc(m.status)}</span></div><div class="rt-meta">${esc(m.description)}</div><ul class="ms-checks">${checks}</ul><div class="rt-btns">${canMerge ? `<button class="raised-btn raised-xs" data-merge-ms="${esc(m.id)}">Promote</button>` : ""}</div>`;
     mGrid.appendChild(card);
   });
 
@@ -1106,13 +1356,14 @@ function renderDevRuntimesAndMilestones() {
     const isGpl2 = (rt.license || "").includes("GPL-2.0") || rt.standalone_only;
     const card = document.createElement("div"); card.className = `rt-card ${isActive ? "active" : ""}`;
     card.innerHTML = `
-      <div class="rt-top"><div><div class="rt-name">${rt.name}</div><div class="rt-meta">${rt.upstream} · <code>${rt.git_branch || rt.branch}</code></div></div><span class="lic-pill ${isGpl2 ? "lic-gpl2" : "lic-gpl3"}">${rt.license}</span></div>
-      <div class="rt-meta">${rt.notes}</div>
+      <div class="rt-top"><div><div class="rt-name">${esc(rt.name)}</div><div class="rt-meta">${esc(rt.upstream)} · <code>${esc(rt.git_branch || rt.branch)}</code></div></div><span class="lic-pill ${isGpl2 ? "lic-gpl2" : "lic-gpl3"}">${esc(rt.license)}</span></div>
+      <div class="rt-meta">${esc(rt.notes)}</div>
       <div class="rt-meta">Repo: <strong>${rt.repo_exists ? "Cloned ✓" : "Not cloned"}</strong> · Binary: <strong>${rt.exe_exists ? "Built ✓" : "Optional"}</strong></div>
       <div class="rt-btns">
-        <button class="raised-btn ${isActive ? "raised-play-sm" : "raised-sm"}" data-activate-rt="${rt.id}">${isActive ? "Active" : "Activate"}</button>
-        <button class="raised-btn raised-sm" data-install-rt="${rt.id}">${rt.repo_exists ? "Pull Latest" : "Install / Clone"}</button>
-        <button class="raised-btn raised-sm" data-build-rt="${rt.id}">Build</button>
+        <button class="raised-btn ${isActive ? "raised-play-sm" : "raised-sm"}" data-activate-rt="${esc(rt.id)}">${isActive ? "Active" : "Activate"}</button>
+        <button class="raised-btn raised-sm" data-install-rt="${esc(rt.id)}">${rt.repo_exists ? "Pull Latest" : "Install / Clone"}</button>
+        <button class="raised-btn raised-sm" data-build-rt="${esc(rt.id)}">Build</button>
+        <button class="raised-btn raised-sm" data-download-rt="${esc(rt.id)}">⬇ Download Release</button>
       </div>`;
     rtGrid.appendChild(card);
   });
@@ -1121,7 +1372,7 @@ function renderDevRuntimesAndMilestones() {
   const sList = $("savesList"); sList.innerHTML = "";
   STATE.saves.forEach((s) => {
     const row = document.createElement("div"); row.className = "save-row";
-    row.innerHTML = `<span><strong>${s.name}</strong> <span class="muted">· ${s.files} files · ${s.size_kb} KB</span></span><button class="raised-btn raised-xs" data-restore-save="${s.name}">Restore</button>`;
+    row.innerHTML = `<span><strong>${esc(s.name)}</strong> <span class="muted">· ${Number(s.files || 0)} files · ${Number(s.size_kb || 0)} KB</span></span><button class="raised-btn raised-xs" data-restore-save="${esc(s.name)}">Restore</button>`;
     sList.appendChild(row);
   });
 
@@ -1165,21 +1416,24 @@ function renderWarehouse() {
   list.forEach((w) => {
     const card = document.createElement("div");
     card.className = "rt-card";
+    const whIcon = esc(safeUrl(w.icon) || "assets/mod-controls.png");
+    const whCatCls = esc(String(w.category || "fork").replace(/[^a-z0-9_-]/gi, ""));
+    const whCatLabel = esc(catNames[w.category] || String(w.category || "MOD").toUpperCase());
     card.innerHTML = `
       <div class="rt-top">
         <div style="display:flex;gap:10px;align-items:center;">
-          <img src="${w.icon || "assets/mod-controls.png"}" style="width:40px;height:40px;border-radius:6px;" />
+          <img src="${whIcon}" style="width:40px;height:40px;border-radius:6px;" />
           <div>
-            <div class="rt-name">${w.name}</div>
-            <div class="rt-meta">${w.version || "v1.0"} · ${w.author || "Community"}</div>
+            <div class="rt-name">${esc(w.name)}</div>
+            <div class="rt-meta">${esc(w.version || "v1.0")} · ${esc(w.author || "Community")}</div>
           </div>
         </div>
-        <span class="cat-pill ${w.category || "fork"}">${catNames[w.category] || (w.category || "MOD").toUpperCase()}</span>
+        <span class="cat-pill ${whCatCls}">${whCatLabel}</span>
       </div>
-      <div class="rt-meta">${w.description || ""}</div>
+      <div class="rt-meta">${esc(w.description || "")}</div>
       <div class="rt-btns">
-        <button class="raised-btn ${w.installed ? "raised-xs" : "raised-play-sm"}" data-wh-install="${w.id}">${w.installed ? "✓ Re-Stage Overlay" : "+ Install Mod"}</button>
-        ${w.repo ? `<span class="muted" style="font-size:11px;">Repo: ${w.repo}</span>` : ""}
+        <button class="raised-btn ${w.installed ? "raised-xs" : "raised-play-sm"}" data-wh-install="${esc(w.id)}">${w.installed ? "✓ Re-Stage Overlay" : "+ Install Mod"}</button>
+        ${w.repo ? `<span class="muted" style="font-size:11px;">Repo: ${esc(w.repo)}</span>` : ""}
       </div>`;
     grid.appendChild(card);
   });
@@ -1193,7 +1447,7 @@ function renderWarehouse() {
     tools.slice(0, 12).forEach((t) => {
       const r = document.createElement("div");
       r.className = "save-row";
-      r.innerHTML = `<span><strong>${t.repo}</strong> <span class="muted">· ${t.category || "tool"} · ★${t.stars || 0}</span><br/><span class="muted">${t.summary || ""}</span></span><button class="raised-btn raised-xs" data-track-cand="${t.repo}" data-cand-tag="PortWatch Tool">Watch</button>`;
+      r.innerHTML = `<span><strong>${esc(t.repo)}</strong> <span class="muted">· ${esc(t.category || "tool")} · ★${Number(t.stars || 0)}</span><br/><span class="muted">${esc(t.summary || "")}</span></span><button class="raised-btn raised-xs" data-track-cand="${esc(t.repo)}" data-cand-tag="PortWatch Tool">Watch</button>`;
       toolsList.appendChild(r);
     });
   }
@@ -1218,8 +1472,8 @@ function renderPreflightChecklist(targetId) {
       <div style="display:flex;align-items:center;gap:8px;min-width:0;">
         <span class="preflight-dot ${c.ok ? "ok" : "warn"}"></span>
         <div style="min-width:0;">
-          <div style="font-weight:700;color:#eef2fa;">${c.label}</div>
-          <div class="muted" style="font-size:11px;word-break:break-all;">${c.detail || ""}</div>
+          <div style="font-weight:700;color:#eef2fa;">${esc(c.label)}</div>
+          <div class="muted" style="font-size:11px;word-break:break-all;">${esc(c.detail || "")}</div>
         </div>
       </div>
       <span class="status-badge" style="${c.ok ? "" : "background:rgba(245,158,11,0.16);color:#fcd34d;border-color:rgba(245,158,11,0.35);"}">${c.ok ? "READY" : "CHECK"}</span>`;
@@ -1242,11 +1496,13 @@ function renderModsFull() {
   const catNames = { multiplayer: "MP", loaders: "LOADER", performance: "PERF", visuals: "VISUAL" };
   STATE.config.mods.forEach((m) => {
     const card = document.createElement("div"); card.className = "rt-card";
-    const catPill = m.category ? `<span class="cat-pill ${m.category}" style="margin-left:6px;">${catNames[m.category] || m.category.toUpperCase()}</span>` : "";
+    const catSlug = esc(String(m.category || "").replace(/[^a-z0-9_-]/gi, ""));
+    const catPill = m.category ? `<span class="cat-pill ${catSlug}" style="margin-left:6px;">${esc(catNames[m.category] || m.category.toUpperCase())}</span>` : "";
+    const modIcon = esc(safeUrl(m.icon) || "assets/mod-controls.png");
     card.innerHTML = `
-      <div class="rt-top"><div style="display:flex;gap:10px;align-items:center;"><img src="${m.icon}" style="width:40px;height:40px;border-radius:6px;" /><div><div class="rt-name">${m.name}${catPill}</div><div class="rt-meta">${m.version} · ${m.author}</div></div></div><label class="grey-switch"><input type="checkbox" ${m.enabled ? "checked" : ""} data-toggle-id="${m.id}" /><span class="slider"></span></label></div>
-      <div class="rt-meta">${m.description}</div>
-      <div class="rt-btns"><button class="raised-btn raised-sm" data-config-id="${m.id}">Configure</button><button class="raised-btn raised-xs" data-delete-mod="${m.id}">Remove</button></div>`;
+      <div class="rt-top"><div style="display:flex;gap:10px;align-items:center;"><img src="${modIcon}" style="width:40px;height:40px;border-radius:6px;" /><div><div class="rt-name">${esc(m.name)}${catPill}</div><div class="rt-meta">${esc(m.version)} · ${esc(m.author)}</div></div></div><label class="grey-switch"><input type="checkbox" ${m.enabled ? "checked" : ""} data-toggle-id="${esc(m.id)}" /><span class="slider"></span></label></div>
+      <div class="rt-meta">${esc(m.description)}</div>
+      <div class="rt-btns"><button class="raised-btn raised-sm" data-config-id="${esc(m.id)}">Configure</button><button class="raised-btn raised-xs" data-delete-mod="${esc(m.id)}">Remove</button></div>`;
     grid.appendChild(card);
   });
   if (WAREHOUSE_DATA) renderWarehouse();
@@ -1280,6 +1536,8 @@ function renderSettings() {
   if ($("settingMpNickname")) $("settingMpNickname").value = mp.nickname || "Pilot";
   if ($("settingMpRole")) $("settingMpRole").value = mp.role || "auto";
   if ($("settingMpPort")) $("settingMpPort").value = mp.bind_port || 18435;
+  if ($("settingMpP2pPort")) $("settingMpP2pPort").value = mp.p2p_port || 18430;
+  if ($("settingMpSecret")) $("settingMpSecret").value = mp.mesh_secret || "";
   if ($("settingMpTickrate")) $("settingMpTickrate").value = String(mp.tickrate || 60);
   if ($("settingMpRelay")) $("settingMpRelay").value = mp.relay_url || "";
   if ($("settingMpUpnp")) $("settingMpUpnp").checked = mp.nat_upnp !== false;
@@ -1310,7 +1568,7 @@ function renderSettings() {
     Object.entries(cfg.custom_env || {}).forEach(([k, v]) => {
       const chip = document.createElement("span");
       chip.className = "env-chip";
-      chip.innerHTML = `${k}=${v} <button data-del-env="${k}" title="Remove override">×</button>`;
+      chip.innerHTML = `${esc(k)}=${esc(v)} <button data-del-env="${esc(k)}" title="Remove override">×</button>`;
       chips.appendChild(chip);
     });
   }
@@ -1320,7 +1578,7 @@ function renderSettings() {
     wfList.innerHTML = "";
     STATE.workspace_folders.forEach((f) => {
       const r = document.createElement("div"); r.className = "save-row";
-      r.innerHTML = `<span><strong>${f.label}</strong> <span class="muted">· ${f.exists ? `${f.file_count} files` : "not initialized"}</span></span><button class="raised-btn raised-xs" data-open-ws="${f.key}">Open</button>`;
+      r.innerHTML = `<span><strong>${esc(f.label)}</strong> <span class="muted">· ${f.exists ? `${Number(f.file_count || 0)} files` : "not initialized"}</span></span><button class="raised-btn raised-xs" data-open-ws="${esc(f.key)}">Open</button>`;
       wfList.appendChild(r);
     });
   }
@@ -1403,17 +1661,19 @@ function renderRepositories() {
     const cat = r.category || (isGpl2 ? "standalone" : "fork");
     const hasUpd = newUpdRepos.has(r.repo);
     const starsTxt = r.stars ? `${r.stars}${r.commits7d ? ` / ${r.commits7d}c` : ""}` : (r.commits7d ? `${r.commits7d}c/7d` : "-");
+    const catSlug = esc(String(cat).replace(/[^a-z0-9_-]/gi, ""));
+    const vSlug = esc(String(v).replace(/[^a-z0-9_-]/gi, ""));
     const tr = document.createElement("tr");
     tr.innerHTML = `
-      <td><input type="checkbox" class="repo-chk" data-repo-chk="${r.repo}" ${SELECTED_REPOS.has(r.repo) ? "checked" : ""} /></td>
-      <td><button class="pin-star-btn ${isPinned ? "pinned" : ""}" data-pin-repo="${r.repo}" title="${isPinned ? "Unpin" : "Pin to Top"}">${isPinned ? "★" : "☆"}</button></td>
-      <td><strong>${r.repo}</strong>${hasUpd ? ` <span class="news-tag" style="margin-left:4px;">NEW</span>` : ""}</td>
-      <td><span class="cat-pill ${cat}">${catLabels[cat] || cat.toUpperCase()}</span></td>
-      <td><span class="vendor-pill ${v}">${vendorLabels[v] || v.toUpperCase()}</span></td>
-      <td>${r.tag || ""}</td>
-      <td><span class="lic-pill ${isGpl2 ? "lic-gpl2" : "lic-gpl3"}">${r.license || "GPL-3.0"}</span></td>
-      <td>${starsTxt}</td>
-      <td><div class="pane-actions"><button class="raised-btn raised-xs" data-install-repo="${r.repo}">Install</button><button class="raised-btn raised-xs" data-fork-repo="${r.repo}">Fork</button><button class="raised-btn raised-xs" data-remove-repo="${r.repo}" title="Remove">×</button></div></td>`;
+      <td><input type="checkbox" class="repo-chk" data-repo-chk="${esc(r.repo)}" ${SELECTED_REPOS.has(r.repo) ? "checked" : ""} /></td>
+      <td><button class="pin-star-btn ${isPinned ? "pinned" : ""}" data-pin-repo="${esc(r.repo)}" title="${isPinned ? "Unpin" : "Pin to Top"}">${isPinned ? "★" : "☆"}</button></td>
+      <td><strong>${esc(r.repo)}</strong>${hasUpd ? ` <span class="news-tag" style="margin-left:4px;">NEW</span>` : ""}</td>
+      <td><span class="cat-pill ${catSlug}">${esc(catLabels[cat] || cat.toUpperCase())}</span></td>
+      <td><span class="vendor-pill ${vSlug}">${esc(vendorLabels[v] || v.toUpperCase())}</span></td>
+      <td>${esc(r.tag || "")}</td>
+      <td><span class="lic-pill ${isGpl2 ? "lic-gpl2" : "lic-gpl3"}">${esc(r.license || "GPL-3.0")}</span></td>
+      <td>${esc(starsTxt)}</td>
+      <td><div class="pane-actions"><button class="raised-btn raised-xs" data-install-repo="${esc(r.repo)}">Install</button><button class="raised-btn raised-xs" data-fork-repo="${esc(r.repo)}">Fork</button><button class="raised-btn raised-xs" data-remove-repo="${esc(r.repo)}" title="Remove">×</button></div></td>`;
     tbody.appendChild(tr);
   });
   renderApprovals();
@@ -1435,18 +1695,20 @@ function renderDiscoverResults() {
     const isFw = r.combinable !== false && !(r.license || "").includes("GPL-2.0");
     const reasons = (r.score_reasons || [r.source || "Ranked"]).slice(0, 3).join(" · ");
     const starsTxt = `${r.stars || 0}${r.commits7d ? ` / ${r.commits7d}c` : ""}`;
+    const catSlug = esc(String(r.category || "fork").replace(/[^a-z0-9_-]/gi, ""));
+    const vSlug = esc(String(r.vendor || "cross").replace(/[^a-z0-9_-]/gi, ""));
     tr.innerHTML = `
-      <td><span class="score-badge">${r.score || 50}</span></td>
-      <td><strong>${r.repo}</strong><div class="muted" style="font-size:10.5px;">${r.tag || r.description || ""}</div></td>
-      <td><span class="cat-pill ${r.category || "fork"}">${catLabels[r.category || "fork"] || "FORK"}</span></td>
-      <td><span class="vendor-pill ${r.vendor || "cross"}">${vendorLabels[r.vendor || "cross"] || "CROSS"}</span></td>
+      <td><span class="score-badge">${Number(r.score || 50)}</span></td>
+      <td><strong>${esc(r.repo)}</strong><div class="muted" style="font-size:10.5px;">${esc(r.tag || r.description || "")}</div></td>
+      <td><span class="cat-pill ${catSlug}">${esc(catLabels[r.category || "fork"] || "FORK")}</span></td>
+      <td><span class="vendor-pill ${vSlug}">${esc(vendorLabels[r.vendor || "cross"] || "CROSS")}</span></td>
       <td><span class="lic-pill ${isFw ? "lic-gpl3" : "lic-gpl2"}">${isFw ? "PASS" : "BLOCKED"}</span></td>
-      <td>${starsTxt}</td>
-      <td style="font-size:11px;color:var(--text-muted);">${reasons}</td>
+      <td>${esc(starsTxt)}</td>
+      <td style="font-size:11px;color:var(--text-muted);">${esc(reasons)}</td>
       <td><div class="pane-actions">
-        ${r.already_tracked ? `<span class="muted" style="font-size:11px;">Tracked ✓</span>` : `<button class="raised-btn raised-xs" data-track-disc="${encodeURIComponent(JSON.stringify(r))}">+ Track</button>`}
-        <button class="raised-btn raised-xs" data-install-repo="${r.repo}">Clone</button>
-        ${isFw ? `<button class="raised-btn raised-xs" data-mf-add="${r.repo}">+ MegaFork</button>` : ""}
+        ${r.already_tracked ? `<span class="muted" style="font-size:11px;">Tracked ✓</span>` : `<button class="raised-btn raised-xs" data-track-disc="${esc(encodeURIComponent(JSON.stringify(r)))}">+ Track</button>`}
+        <button class="raised-btn raised-xs" data-install-repo="${esc(r.repo)}">Clone</button>
+        ${isFw ? `<button class="raised-btn raised-xs" data-mf-add="${esc(r.repo)}">+ MegaFork</button>` : ""}
       </div></td>`;
     tbody.appendChild(tr);
   });
@@ -1502,25 +1764,26 @@ function renderUpdatesSensor() {
         const isDone = u.status !== "new";
         let actions = "";
         if (isDone) {
-          actions = `<span class="lic-pill ${u.status === "integrated" ? "lic-gpl3" : ""}">${(u.status || "").toUpperCase()}</span>`;
+          actions = `<span class="lic-pill ${u.status === "integrated" ? "lic-gpl3" : ""}">${esc(String(u.status || "").toUpperCase())}</span>`;
         } else if (u.firewall_ok === false) {
           actions = `<span class="lic-pill lic-gpl2">GPL-2.0 Isolated</span>
-                     <button class="raised-btn raised-xs" data-upd-act="pull_runtime" data-upd-id="${u.id}" data-upd-repo="${u.repo}" data-upd-sha="${u.sha || "HEAD"}">Pull Standalone</button>
-                     <button class="raised-btn raised-xs" data-upd-dismiss="${u.id}" title="Dismiss">×</button>`;
+                     <button class="raised-btn raised-xs" data-upd-act="pull_runtime" data-upd-id="${esc(u.id)}" data-upd-repo="${esc(u.repo)}" data-upd-sha="${esc(u.sha || "HEAD")}">Pull Standalone</button>
+                     <button class="raised-btn raised-xs" data-upd-dismiss="${esc(u.id)}" title="Dismiss">×</button>`;
         } else {
-          actions = `<button class="raised-btn raised-xs" data-upd-act="queue_approval" data-upd-id="${u.id}" data-upd-repo="${u.repo}" data-upd-sha="${u.sha || "HEAD"}">Queue Approval</button>
-                     <button class="raised-btn raised-xs" data-upd-act="pull_runtime" data-upd-id="${u.id}" data-upd-repo="${u.repo}" data-upd-sha="${u.sha || "HEAD"}">Pull</button>
-                     <button class="raised-btn raised-xs" data-upd-dismiss="${u.id}" title="Dismiss">×</button>`;
+          actions = `<button class="raised-btn raised-xs" data-upd-act="queue_approval" data-upd-id="${esc(u.id)}" data-upd-repo="${esc(u.repo)}" data-upd-sha="${esc(u.sha || "HEAD")}">Queue Approval</button>
+                     <button class="raised-btn raised-xs" data-upd-act="pull_runtime" data-upd-id="${esc(u.id)}" data-upd-repo="${esc(u.repo)}" data-upd-sha="${esc(u.sha || "HEAD")}">Pull</button>
+                     <button class="raised-btn raised-xs" data-upd-dismiss="${esc(u.id)}" title="Dismiss">×</button>`;
         }
+        const catSlug = esc(String(u.category || "fork").replace(/[^a-z0-9_-]/gi, ""));
         row.innerHTML = `
           <div class="upd-item-main">
             <div class="upd-item-title">
-              <span class="cat-pill ${u.category || "fork"}">${u.source || "Update"}</span>
-              <strong>${u.repo}</strong>
-              <code>${u.sha || "HEAD"}</code>
-              ${u.commits7d ? `<span class="muted" style="font-size:11px;">· ${u.commits7d} commits/7d</span>` : ""}
+              <span class="cat-pill ${catSlug}">${esc(u.source || "Update")}</span>
+              <strong>${esc(u.repo)}</strong>
+              <code>${esc(u.sha || "HEAD")}</code>
+              ${u.commits7d ? `<span class="muted" style="font-size:11px;">· ${Number(u.commits7d)} commits/7d</span>` : ""}
             </div>
-            <div class="upd-item-desc" title="${(u.subject || "").replace(/"/g, "&quot;")}">${u.subject || "Upstream push detected"}</div>
+            <div class="upd-item-desc" title="${esc(u.subject || "")}">${esc(u.subject || "Upstream push detected")}</div>
           </div>
           <div class="upd-item-actions">${actions}</div>`;
         listEl.appendChild(row);
@@ -1545,8 +1808,8 @@ function renderUpdatesSensor() {
           const d = document.createElement("div"); d.className = "upd-item-row";
           const btnHtml = isWatched
             ? `<span class="status-badge">✓ Watching</span>`
-            : `<button class="raised-btn raised-xs" data-track-cand="${c.repo}" data-cand-tag="${(c.name || c.repo).replace(/"/g, "")}">+ Track</button>`;
-          d.innerHTML = `<div class="upd-item-main"><div class="upd-item-title"><span class="cat-pill megafork">CANDIDATE</span> <strong>${c.repo}</strong> <span class="muted">(${c.stars || 0}★)</span></div><div class="upd-item-desc" title="${(c.description || "").replace(/"/g, "&quot;")}">${c.description || "Community PortWatch candidate"}</div></div><div class="upd-item-actions">${btnHtml}</div>`;
+            : `<button class="raised-btn raised-xs" data-track-cand="${esc(c.repo)}" data-cand-tag="${esc(c.name || c.repo)}">+ Track</button>`;
+          d.innerHTML = `<div class="upd-item-main"><div class="upd-item-title"><span class="cat-pill megafork">CANDIDATE</span> <strong>${esc(c.repo)}</strong> <span class="muted">(${Number(c.stars || 0)}★)</span></div><div class="upd-item-desc" title="${esc(c.description || "")}">${esc(c.description || "Community PortWatch candidate")}</div></div><div class="upd-item-actions">${btnHtml}</div>`;
           pwBox.appendChild(d);
         });
       }
@@ -1555,7 +1818,7 @@ function renderUpdatesSensor() {
         pwBox.appendChild(hdr2);
         ch.slice(0, 8).forEach((x) => {
           const d = document.createElement("div"); d.className = "upd-item-row";
-          d.innerHTML = `<div class="upd-item-main"><div class="upd-item-title"><span class="news-tag">${(x.kind || "CHANGE").toUpperCase()}</span> <span>${x.text || ""}</span> <span class="muted">(${x.date || ""})</span></div></div>`;
+          d.innerHTML = `<div class="upd-item-main"><div class="upd-item-title"><span class="news-tag">${esc((x.kind || "CHANGE").toUpperCase())}</span> <span>${esc(x.text || "")}</span> <span class="muted">(${esc(x.date || "")})</span></div></div>`;
           pwBox.appendChild(d);
         });
       }
@@ -1592,9 +1855,9 @@ function renderMegaForkStudio() {
     const defChk = checkedBefore.size ? checkedBefore.has(r.repo) : (isFw && recommendedForks.has(r.repo));
     row.innerHTML = `
       <span style="display:flex;align-items:center;gap:7px;min-width:0;">
-        <input type="checkbox" class="mf-src-chk" value="${r.repo}" ${defChk ? "checked" : ""} ${isFw ? "" : "disabled"} />
-        <strong style="font-size:11.5px;">${r.repo}</strong>
-        <span class="muted" style="font-size:10.5px;">${r.tag || ""}</span>
+        <input type="checkbox" class="mf-src-chk" value="${esc(r.repo)}" ${defChk ? "checked" : ""} ${isFw ? "" : "disabled"} />
+        <strong style="font-size:11.5px;">${esc(r.repo)}</strong>
+        <span class="muted" style="font-size:10.5px;">${esc(r.tag || "")}</span>
       </span>
       <span class="lic-pill ${isFw ? "lic-gpl3" : "lic-gpl2"}">${isFw ? "PASS" : "GPL-2.0 BLOCK"}</span>`;
     srcList.appendChild(row);
@@ -1619,7 +1882,7 @@ async function loadRsiRuns() {
   tbody.innerHTML = res.runs.length ? "" : `<tr><td colspan="7" class="muted">No telemetry runs recorded under ./workspace/runs yet.</td></tr>`;
   res.runs.forEach((r) => {
     const tr = document.createElement("tr");
-    tr.innerHTML = `<td><strong>${r.run_name}</strong><div class="muted" style="font-size:10.5px;">${r.mtime}</div></td><td>${r.console}</td><td>${r.elapsed_s}s</td><td>${r.peak_vram_mb} MB</td><td>${r.peak_ws_mb} MB / ${r.peak_priv_mb} MB</td><td>${r.pso_before_kb} → ${r.pso_after_kb} KB</td><td><strong>${r.non_black_count}</strong> / ${r.captured_count}</td>`;
+    tr.innerHTML = `<td><strong>${esc(r.run_name)}</strong><div class="muted" style="font-size:10.5px;">${esc(r.mtime)}</div></td><td>${esc(r.console)}</td><td>${esc(r.elapsed_s)}s</td><td>${esc(r.peak_vram_mb)} MB</td><td>${esc(r.peak_ws_mb)} MB / ${esc(r.peak_priv_mb)} MB</td><td>${esc(r.pso_before_kb)} → ${esc(r.pso_after_kb)} KB</td><td><strong>${esc(r.non_black_count)}</strong> / ${esc(r.captured_count)}</td>`;
     tbody.appendChild(tr);
   });
 }
@@ -1650,7 +1913,7 @@ function renderAll() {
 function openConfigModal(modId) {
   const mod = STATE.config.mods.find((m) => m.id === modId); if (!mod) return;
   EDITING_MOD_ID = modId; $("modalTitle").textContent = `${mod.name} — Configure`;
-  const body = $("modalBody"); body.innerHTML = `<p class="sub">${mod.description}</p>`;
+  const body = $("modalBody"); body.innerHTML = `<p class="sub">${esc(mod.description)}</p>`;
   (mod.config_fields || []).forEach((f) => {
     const wrap = document.createElement("label"); wrap.style.display = "flex"; wrap.style.flexDirection = "column"; wrap.style.gap = "4px";
     wrap.textContent = `${f.label} (${f.key})`;
@@ -1688,7 +1951,7 @@ function handleSearch(query) {
   box.innerHTML = hits.length ? "" : `<div class="search-row"><span class="muted">No matches</span></div>`;
   hits.slice(0, 8).forEach((h) => {
     const row = document.createElement("div"); row.className = "search-row";
-    row.innerHTML = `<span>${h.label}</span><span class="search-kind">${h.kind}</span>`;
+    row.innerHTML = `<span>${esc(h.label)}</span><span class="search-kind">${esc(h.kind)}</span>`;
     row.addEventListener("click", async () => {
       box.classList.add("hidden"); $("globalSearchInput").value = "";
       if (h.fn) await h.fn();
@@ -1778,8 +2041,13 @@ async function copyPromptBundleModal() {
 async function refreshState() { STATE = await api("/api/state"); renderAll(); }
 
 function bindEvents() {
-  $("titlebarDrag").addEventListener("mousedown", (e) => { if (!e.target.closest("input,button,select")) ipc("win:drag"); });
-  $("sidebarBrandDrag").addEventListener("mousedown", () => ipc("win:drag"));
+  const triggerWindowDrag = (e) => {
+    if (e.button !== 0 || e.target.closest("input,button,select,a,.search-results")) return;
+    if (window.pywebview?.api?.drag) window.pywebview.api.drag();
+    else ipc("win:drag");
+  };
+  $("titlebarDrag")?.addEventListener("mousedown", triggerWindowDrag);
+  $("sidebarBrandDrag")?.addEventListener("mousedown", triggerWindowDrag);
   $("winMinBtn").addEventListener("click", () => ipc("win:minimize"));
   $("winMaxBtn").addEventListener("click", () => ipc("win:maximize"));
   $("winCloseBtn").addEventListener("click", () => ipc("win:close"));
@@ -1844,19 +2112,15 @@ function bindEvents() {
 
   $("footerPlayBtn").addEventListener("click", () => doPlay(STATE?.config?.display_mode === "dev_docked"));
   $("devLaunchInsideBtn")?.addEventListener("click", () => doPlay(true));
-  $("heroDevBtn")?.addEventListener("click", () => doPlay(true));
   $("heroSetupFilesBtn")?.addEventListener("click", () => switchTab("settings"));
   $("heroSetupWizardBtn")?.addEventListener("click", openSetupWizard);
   $("openWizardFromSettingsBtn")?.addEventListener("click", openSetupWizard);
   $("heroEasyForkBtn")?.addEventListener("click", () => openEasyForkModal("launcher"));
   $("openEasyForkBtn")?.addEventListener("click", () => openEasyForkModal("launcher"));
   $("restartUpdateBtn")?.addEventListener("click", openRestartUpdateModal);
-  $("heroConfigureBtn")?.addEventListener("click", () => switchTab("mods"));
-  $("heroGuideBtn")?.addEventListener("click", () => switchTab("guide"));
   $("footerStopBtn").addEventListener("click", doStop);
   $("vhudStopBtn").addEventListener("click", doStop);
   $("footerPlayingBtn").addEventListener("click", () => switchTab("dev"));
-  $("sideOpenDevBtn")?.addEventListener("click", () => switchTab("dev"));
   $("homeOpenMessagesBtn").addEventListener("click", () => switchTab("messages"));
 
   const doFocus = async () => { const r = await api("/api/dev/dock-game", "POST", { mode: "center" }); showToast(r.ok ? "Focused game window." : r.error); };
@@ -2325,6 +2589,24 @@ function bindEvents() {
     }
     if (d.activateRt) { const r = await api("/api/settings", "POST", { active_runtime: d.activateRt }); if (r.ok) { STATE = r.state; renderAll(); } }
     if (d.buildRt) { switchTab("dev"); switchDevSubTab("viewport"); const r = await api("/api/runtime/build", "POST", { runtime_id: d.buildRt }); showToast(r.ok ? `Building ${d.buildRt}...` : r.error); }
+    if (d.downloadRt) {
+      const btn = e.target.closest("button");
+      const origText = btn ? btn.textContent : "⬇ Download Release";
+      if (btn) { btn.disabled = true; btn.textContent = "Downloading..."; }
+      try {
+        const r = await api("/api/runtime/download-release", "POST", { runtime_id: d.downloadRt });
+        if (r.ok) {
+          showToast(r.message || `Downloaded release for ${d.downloadRt}!`);
+          if (r.state) { STATE = r.state; renderAll(); }
+          else await refreshState();
+        } else {
+          showToast(r.error || `Release download failed for ${d.downloadRt}.`);
+        }
+      } finally {
+        if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = origText; }
+      }
+      return;
+    }
     if (d.restoreSave) { const r = await api("/api/saves/restore", "POST", { slot: d.restoreSave }); showToast(r.ok ? r.message : r.error); await refreshState(); }
     if (d.mergeMs) { const r = await api("/api/milestones/merge", "POST", { id: d.mergeMs }); showToast(r.ok ? `Promoted ${d.mergeMs}` : r.error); await refreshState(); }
   });
@@ -2380,14 +2662,14 @@ function bindEvents() {
 
   $("fetchCommitsBtn").addEventListener("click", async () => {
     const repo = $("combinerSource").value;
-    $("combinerCommitsList").innerHTML = `<div class="muted">Fetching commits from ${repo}...</div>`;
+    $("combinerCommitsList").innerHTML = `<div class="muted">Fetching commits from ${esc(repo)}...</div>`;
     const res = await api("/api/workshop/commits", "POST", { repo });
     const box = $("combinerCommitsList");
-    if (!res.ok) { box.innerHTML = `<div style="color:#ff8e8e">${res.error}</div>`; return; }
+    if (!res.ok) { box.innerHTML = `<div style="color:#ff8e8e">${esc(res.error)}</div>`; return; }
     box.innerHTML = "";
     res.commits.forEach((c) => {
       const row = document.createElement("div"); row.className = "commit-row";
-      row.innerHTML = `<div><span class="commit-sha">${c.sha}</span> ${c.message}</div><div class="pane-actions"><button class="raised-btn raised-xs" data-act="approve">Submit Approval</button><button class="raised-btn raised-xs" data-act="pick">Cherry-Pick</button></div>`;
+      row.innerHTML = `<div><span class="commit-sha">${esc(c.sha)}</span> ${esc(c.message)}</div><div class="pane-actions"><button class="raised-btn raised-xs" data-act="approve">Submit Approval</button><button class="raised-btn raised-xs" data-act="pick">Cherry-Pick</button></div>`;
       row.querySelector('[data-act="approve"]').addEventListener("click", async () => {
         const ar = await api("/api/approvals/submit", "POST", { runtime_id: $("combinerTarget").value, source_repo: repo, sha: c.full_sha, subject: c.message, share_to_chat: $("approvalShareChatChk").checked });
         if (ar.ok) { APPROVALS = ar.approvals; renderApprovals(); await loadChatState(); showToast("Submitted to Approvals Queue!"); } else showToast(ar.error);
@@ -2430,6 +2712,8 @@ function bindEvents() {
         nickname: $("settingMpNickname")?.value || "Pilot",
         role: $("settingMpRole")?.value || "auto",
         bind_port: Number($("settingMpPort")?.value || 18435),
+        p2p_port: Number($("settingMpP2pPort")?.value || 18430),
+        mesh_secret: $("settingMpSecret")?.value || "",
         tickrate: Number($("settingMpTickrate")?.value || 60),
         relay_url: $("settingMpRelay")?.value || "",
         nat_upnp: $("settingMpUpnp")?.checked !== false,

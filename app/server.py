@@ -2,8 +2,10 @@ import argparse
 import atexit
 import base64
 import ctypes
+import hmac
 import html
 import io
+import ipaddress
 import json
 import xml.etree.ElementTree as ET
 import math
@@ -15,6 +17,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tarfile
 import threading
 import time
 import urllib.error
@@ -203,6 +206,71 @@ def _save_local_ai_cfg(endpoint: str, model: str, api_key: str | None, github_to
     }
 
 
+_GITHUB_ALLOWED_HOSTS = {
+    "api.github.com",
+    "github.com",
+    "codeload.github.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+}
+
+
+def _is_private_or_local_host(host: str) -> bool:
+    h = (host or "").strip().lower().rstrip(".")
+    if not h:
+        return True
+    if h in {"localhost", "ip6-localhost"} or h.endswith((".local", ".internal", ".localhost")):
+        return True
+    try:
+        ip = ipaddress.ip_address(h)
+        return bool(
+            ip.is_private
+            or ip.is_loopback
+            or ip.is_link_local
+            or ip.is_reserved
+            or ip.is_multicast
+            or ip.is_unspecified
+        )
+    except ValueError:
+        return False
+
+
+def _safe_url(url: str, allowed_hosts: set[str] | None = None, allow_githubusercontent: bool = True) -> str:
+    clean = (url or "").strip()
+    parsed = urlparse(clean)
+    if parsed.scheme.lower() != "https" or not parsed.netloc or not parsed.hostname:
+        raise ValueError(f"Blocked non-HTTPS or malformed URL: {clean}")
+    host = parsed.hostname.strip().lower().rstrip(".")
+    if _is_private_or_local_host(host):
+        raise ValueError(f"Blocked private or local host URL: {host}")
+    if allowed_hosts is not None:
+        in_allowed = host in allowed_hosts
+        in_gh_cdn = allow_githubusercontent and (host == "githubusercontent.com" or host.endswith(".githubusercontent.com"))
+        if not (in_allowed or in_gh_cdn):
+            raise ValueError(f"Blocked untrusted host: {host}")
+    return clean
+
+
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: urllib.request.Request, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> urllib.request.Request | None:
+        safe_next = _safe_url(newurl, allowed_hosts=_GITHUB_ALLOWED_HOSTS, allow_githubusercontent=True)
+        return super().redirect_request(req, fp, code, msg, headers, safe_next)
+
+
+def _normalize_github_slug(raw: str) -> str:
+    s = (raw or "").strip().rstrip("/")
+    if s.lower().startswith(("https://github.com/", "http://github.com/")):
+        s = urlparse(s).path.strip("/")
+    if s.endswith(".git"):
+        s = s[:-4]
+    parts = [p for p in s.split("/") if p]
+    if len(parts) >= 2:
+        cand = f"{parts[0]}/{parts[1]}"
+        if re.match(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$", cand):
+            return cand
+    return ""
+
+
 def _github_headers() -> dict[str, str]:
     h = {"User-Agent": "ViceDeck/2.1", "Accept": "application/vnd.github+json"}
     tok = _load_local_ai_cfg().get("github_token", "")
@@ -224,9 +292,46 @@ def _find_runtime_exe(rt: dict[str, Any]) -> Path:
     explicit = _resolve_path(rt.get("exe_path", ""))
     if explicit.is_file():
         return explicit
+
+    preferred = ("victory.exe", "leonida.exe", "kelvaroq.exe", "minivi.exe", "xbox2windows.exe", "xcl.exe", "runtime-host.exe", "standalone-host.exe")
+    rt_id = re.sub(r"[^A-Za-z0-9._-]+", "_", str(rt.get("id") or "")).strip("._")
     repo_dir = _resolve_path(rt.get("repo_path", ""))
-    preferred = ("victory.exe", "kelvaroq.exe", "minivi.exe", "xcl.exe", "runtime-host.exe", "standalone-host.exe")
-    for sub in ("target/diag", "target/release", "target/x86_64-pc-windows-msvc/release", "target/x86_64-pc-windows-msvc/diag"):
+    ws_raw = STATE.config.get("workspace_dir", "./workspace") if "STATE" in globals() else "./workspace"
+    ws_dir = _resolve_path(str(ws_raw or "./workspace"))
+
+    rb_candidates: list[Path] = []
+    if rt_id:
+        rb_candidates.append(ws_dir / "runtimes" / rt_id / "release-bin")
+    if rt.get("repo_path"):
+        rb_candidates.append(repo_dir / "release-bin")
+    seen_rb: set[Path] = set()
+    for rb_dir in rb_candidates:
+        rb_res = rb_dir.resolve()
+        if rb_res in seen_rb or not rb_res.is_dir():
+            continue
+        seen_rb.add(rb_res)
+        exes = [
+            cand for cand in rb_res.rglob("*.exe")
+            if cand.is_file() and "build-script" not in cand.name.lower() and not cand.name.lower().startswith(("rustc", "unins"))
+        ]
+        exes.sort(key=lambda p: (len(p.parts), p.name.lower()))
+        for name in preferred:
+            for cand in exes:
+                if cand.name.lower() == name:
+                    return cand
+        if exes:
+            return exes[0]
+
+    for sub in (
+        "target/diag",
+        "target/release",
+        "target/x86_64-pc-windows-msvc/release",
+        "target/x86_64-pc-windows-msvc/diag",
+        "build",
+        "build/Release",
+        "build/bin",
+        "build/x64/Release",
+    ):
         d = repo_dir / sub
         if not d.is_dir():
             continue
@@ -284,9 +389,22 @@ def _build_runtime_proc_env(eff_env: dict[str, str]) -> dict[str, str]:
     return proc_env
 
 
+def _merge_missing_dict(dst: dict[str, Any], src: dict[str, Any]) -> bool:
+    changed = False
+    for k, v in src.items():
+        if k not in dst:
+            dst[k] = json.loads(json.dumps(v))
+            changed = True
+        elif isinstance(v, dict) and isinstance(dst[k], dict):
+            if _merge_missing_dict(dst[k], v):
+                changed = True
+    return changed
+
+
 class LauncherState:
     def __init__(self) -> None:
         self.lock = threading.RLock()
+        self._stop_event = threading.Event()
         self.config: dict[str, Any] = self._load_config()
         self.status = "READY"
         self.job_kind = ""
@@ -308,6 +426,9 @@ class LauncherState:
         self.embedded_in_launcher: bool = False
         self.tray_active: bool = False
         self.port: int = 18420
+        self.p2p_port: int = self.get_p2p_port()
+        self.p2p_server: ThreadingHTTPServer | None = None
+        self.http_server: ThreadingHTTPServer | None = None
         self.log_tail: list[str] = []
         self.workshop_cache: list[dict[str, Any]] = []
         self.tracker_summary: dict[str, Any] = {}
@@ -317,10 +438,44 @@ class LauncherState:
         self._hw_thread.start()
 
     def _load_config(self) -> dict[str, Any]:
+        copied = False
         if not CONFIG_PATH.is_file() and CONFIG_EXAMPLE_PATH.is_file():
             shutil.copy2(CONFIG_EXAMPLE_PATH, CONFIG_PATH)
+            copied = True
         with CONFIG_PATH.open("r", encoding="utf-8-sig") as f:
-            return json.load(f)
+            cfg = json.load(f)
+        if not isinstance(cfg, dict):
+            cfg = {}
+
+        example: dict[str, Any] = {}
+        if CONFIG_EXAMPLE_PATH.is_file():
+            try:
+                ex_raw = json.loads(CONFIG_EXAMPLE_PATH.read_text(encoding="utf-8-sig"))
+                if isinstance(ex_raw, dict):
+                    example = ex_raw
+            except Exception:
+                example = {}
+
+        changed = False
+        if example:
+            for section in ("app_prefs", "multiplayer", "ai", "twitter_feed", "saves"):
+                ex_sec = example.get(section)
+                if isinstance(ex_sec, dict):
+                    if not isinstance(cfg.get(section), dict):
+                        cfg[section] = json.loads(json.dumps(ex_sec))
+                        changed = True
+                    elif _merge_missing_dict(cfg[section], ex_sec):
+                        changed = True
+            if "close_launcher_on_play" not in cfg and "close_launcher_on_play" in example:
+                cfg["close_launcher_on_play"] = bool(example["close_launcher_on_play"])
+                changed = True
+
+        if changed and not copied:
+            tmp = CONFIG_PATH.with_suffix(".json.tmp")
+            with tmp.open("w", encoding="utf-8") as f:
+                json.dump(cfg, f, indent=2)
+            tmp.replace(CONFIG_PATH)
+        return cfg
 
     def save_config(self) -> None:
         with self.lock:
@@ -341,14 +496,428 @@ class LauncherState:
                     pass
             self.sse_clients = alive
 
+    def is_dev_watch_logs(self) -> bool:
+        with self.lock:
+            ap = self.config.get("app_prefs") or {}
+            return bool(ap.get("dev_watch_logs", True))
+
+    def is_close_on_play(self) -> bool:
+        with self.lock:
+            ap = self.config.get("app_prefs") or {}
+            return bool(self.config.get("close_launcher_on_play") or ap.get("close_launcher_on_play"))
+
+    def get_p2p_port(self) -> int:
+        with self.lock:
+            mp = self.config.get("multiplayer") or {}
+            raw = mp.get("p2p_port", 18430)
+            try:
+                if isinstance(raw, bool):
+                    return 18430
+                port = int(raw)
+                if 1024 <= port <= 65535:
+                    return port
+            except (TypeError, ValueError):
+                pass
+            return 18430
+
+    def get_mesh_secret(self) -> str:
+        with self.lock:
+            mp = self.config.get("multiplayer") or {}
+            return str(mp.get("mesh_secret") or "").strip()
+
+    def normalize_peer_url(self, raw_url: str) -> str:
+        clean = (raw_url or "").strip().rstrip("/")
+        if not clean:
+            return ""
+        if "://" not in clean:
+            clean = f"http://{clean}"
+        parsed = urlparse(clean)
+        if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
+            return ""
+        p2p_port = self.get_p2p_port()
+        host = parsed.hostname
+        host_fmt = f"[{host}]" if ":" in host else host
+        port = parsed.port
+        if port is None:
+            port = p2p_port
+            netloc = f"{host_fmt}:{port}"
+        else:
+            netloc = parsed.netloc
+        path = parsed.path.rstrip("/")
+        return f"{parsed.scheme.lower()}://{netloc}{path}"
+
+    def ping_peer(self, raw_url: str) -> tuple[bool, int | None, str]:
+        clean = self.normalize_peer_url(raw_url)
+        if not clean:
+            return False, None, ""
+        headers = {"User-Agent": "ViceDeck-P2P"}
+        secret = self.get_mesh_secret()
+        if secret:
+            headers["X-ViceDeck-Mesh-Key"] = secret
+        t0 = time.time()
+        for endpoint in ("/api/chat/ping", "/api/health"):
+            try:
+                req = urllib.request.Request(f"{clean}{endpoint}", headers=headers)
+                with urllib.request.urlopen(req, timeout=2.5) as resp:
+                    if resp.status == 200:
+                        return True, round((time.time() - t0) * 1000), clean
+            except urllib.error.HTTPError as he:
+                if he.code == 404 and endpoint == "/api/chat/ping":
+                    continue
+                return False, None, clean
+            except Exception:
+                return False, None, clean
+        return False, None, clean
+
+    def send_peer_message(self, raw_url: str, msg: dict[str, Any]) -> bool:
+        clean = self.normalize_peer_url(raw_url)
+        if not clean:
+            return False
+        headers = {"Content-Type": "application/json", "User-Agent": "ViceDeck-P2P"}
+        secret = self.get_mesh_secret()
+        if secret:
+            headers["X-ViceDeck-Mesh-Key"] = secret
+        data = json.dumps(msg).encode("utf-8")
+        try:
+            req = urllib.request.Request(f"{clean}/api/chat/p2p-receive", data=data, headers=headers, method="POST")
+            with urllib.request.urlopen(req, timeout=2.5) as resp:
+                return 200 <= resp.status < 300
+        except Exception:
+            return False
+
+    def _resolve_shared_folder(self) -> Path | None:
+        with self.lock:
+            ap = self.config.get("app_prefs") or {}
+            if not ap.get("shared_folder_mode", False):
+                return None
+            raw = str(ap.get("shared_folder_path") or "").strip()
+            ws_dir = _resolve_path(str(self.config.get("workspace_dir") or "./workspace"))
+        if "\x00" in raw:
+            return None
+        if raw:
+            cand = Path(raw)
+            if not cand.is_absolute():
+                cand = ROOT / cand
+            if cand.is_symlink():
+                return None
+            resolved = cand.resolve()
+            if resolved == resolved.parent:
+                return None
+            for protected in ((ROOT / "app").resolve(), (ROOT / "ui").resolve()):
+                if resolved == protected or resolved.is_relative_to(protected):
+                    return None
+            return resolved
+        return (ws_dir / "shared").resolve()
+
+    def _safe_sync_dir(self, src_dir: Path, dst_dir: Path) -> int:
+        if not src_dir.is_dir() or src_dir.is_symlink():
+            return 0
+        src_res = src_dir.resolve()
+        dst_res = dst_dir.resolve()
+        dst_res.mkdir(parents=True, exist_ok=True)
+        copied = 0
+        for item in src_res.rglob("*"):
+            if item.is_symlink() or not item.is_file():
+                continue
+            try:
+                item_res = item.resolve()
+                if not item_res.is_relative_to(src_res):
+                    continue
+                rel = item_res.relative_to(src_res)
+                if any(part == ".." for part in rel.parts):
+                    continue
+                out_p = (dst_res / rel).resolve()
+                if not out_p.is_relative_to(dst_res):
+                    continue
+                out_p.parent.mkdir(parents=True, exist_ok=True)
+                if not out_p.exists() or out_p.stat().st_size != item_res.stat().st_size or int(out_p.stat().st_mtime) < int(item_res.stat().st_mtime):
+                    shutil.copy2(item_res, out_p)
+                    copied += 1
+            except Exception:
+                continue
+        return copied
+
+    def sync_shared_folder(self, categories: tuple[str, ...] = ("mods", "runtimes", "saves")) -> dict[str, Any]:
+        shared_root = self._resolve_shared_folder()
+        if shared_root is None:
+            return {"ok": False, "enabled": False, "copied": 0}
+        try:
+            shared_root.mkdir(parents=True, exist_ok=True)
+            copied = 0
+            with self.lock:
+                mods_overlay = _resolve_path(self.config.get("game", {}).get("mods_dir", "./workspace/mods")) / "overlay"
+                saves_dir = _resolve_path(self.config.get("game", {}).get("saves_dir", "./workspace/saves"))
+                ws_dir = _resolve_path(self.config.get("workspace_dir", "./workspace"))
+                runtimes = list(self.config.get("runtimes", []))
+            if "mods" in categories:
+                copied += self._safe_sync_dir(mods_overlay, shared_root / "mods" / "overlay")
+            if "saves" in categories:
+                copied += self._safe_sync_dir(saves_dir, shared_root / "saves")
+            if "runtimes" in categories:
+                for rt in runtimes:
+                    rid = re.sub(r"[^A-Za-z0-9._-]+", "_", str(rt.get("id") or "")).strip("._")
+                    if not rid:
+                        continue
+                    rb_dir = ws_dir / "runtimes" / rid / "release-bin"
+                    if rb_dir.is_dir():
+                        copied += self._safe_sync_dir(rb_dir, shared_root / "runtimes" / rid / "release-bin")
+                    exe = _find_runtime_exe(rt)
+                    if exe.is_file() and not exe.is_symlink():
+                        dst_exe_dir = (shared_root / "runtimes" / rid).resolve()
+                        if dst_exe_dir.is_relative_to(shared_root):
+                            dst_exe_dir.mkdir(parents=True, exist_ok=True)
+                            dst_exe = (dst_exe_dir / exe.name).resolve()
+                            if dst_exe.is_relative_to(dst_exe_dir):
+                                if not dst_exe.exists() or dst_exe.stat().st_size != exe.stat().st_size:
+                                    shutil.copy2(exe, dst_exe)
+                                    copied += 1
+            if copied > 0:
+                self.append_log(f"[shared] Mirrored {copied} file(s) to shared folder '{shared_root}'.")
+            return {"ok": True, "enabled": True, "path": str(shared_root), "copied": copied}
+        except Exception as exc:
+            return {"ok": False, "enabled": True, "error": str(exc), "copied": 0}
+
+    def download_runtime_release(self, runtime_id: str) -> dict[str, Any]:
+        try:
+            with self.lock:
+                rid = (runtime_id or "").strip() or str(self.config.get("active_runtime") or "")
+                rt = next((r for r in self.config.get("runtimes", []) if r.get("id") == rid), None)
+                ws_dir = _resolve_path(str(self.config.get("workspace_dir") or "./workspace"))
+            if not rt:
+                return {"ok": False, "runtime_id": rid, "asset": None, "path": "", "error": f"Unknown runtime '{rid}'."}
+
+            owner_repo = _normalize_github_slug(str(rt.get("upstream") or rt.get("repo") or ""))
+            if not owner_repo:
+                return {"ok": False, "runtime_id": rid, "asset": None, "path": "", "error": "No valid GitHub owner/repo configured on this runtime."}
+
+            opener = urllib.request.build_opener(_SafeRedirectHandler())
+            headers = _github_headers()
+
+            release_data: dict[str, Any] | None = None
+            latest_url = _safe_url(f"https://api.github.com/repos/{owner_repo}/releases/latest", allowed_hosts=_GITHUB_ALLOWED_HOSTS)
+            try:
+                req = urllib.request.Request(latest_url, headers=headers)
+                with opener.open(req, timeout=10) as resp:
+                    release_data = json.loads(resp.read().decode("utf-8"))
+            except urllib.error.HTTPError as he:
+                if he.code == 404:
+                    list_url = _safe_url(f"https://api.github.com/repos/{owner_repo}/releases?per_page=5", allowed_hosts=_GITHUB_ALLOWED_HOSTS)
+                    try:
+                        req2 = urllib.request.Request(list_url, headers=headers)
+                        with opener.open(req2, timeout=10) as resp2:
+                            rel_list = json.loads(resp2.read().decode("utf-8"))
+                        if isinstance(rel_list, list) and rel_list:
+                            release_data = rel_list[0]
+                    except Exception:
+                        release_data = None
+                else:
+                    return {
+                        "ok": False,
+                        "runtime_id": rid,
+                        "asset": None,
+                        "path": "",
+                        "error": f"GitHub Releases API returned HTTP {he.code} for {owner_repo}.",
+                    }
+            except Exception as exc:
+                return {
+                    "ok": False,
+                    "runtime_id": rid,
+                    "asset": None,
+                    "path": "",
+                    "error": f"Failed querying GitHub Releases for {owner_repo}: {exc}",
+                }
+
+            if not isinstance(release_data, dict):
+                return {
+                    "ok": False,
+                    "runtime_id": rid,
+                    "asset": None,
+                    "path": "",
+                    "error": f"No published GitHub releases found for {owner_repo} yet. Clone and build from source instead.",
+                }
+
+            assets = release_data.get("assets") or []
+            tag_name = str(release_data.get("tag_name") or "latest")
+            supported_exts = (".zip", ".exe", ".7z", ".tar.gz", ".tgz")
+            scored_assets: list[tuple[int, dict[str, Any]]] = []
+            for a in assets:
+                if not isinstance(a, dict):
+                    continue
+                name = str(a.get("name") or "")
+                low = name.lower()
+                dl_url = str(a.get("browser_download_url") or "")
+                if not dl_url or not any(low.endswith(ext) for ext in supported_exts):
+                    continue
+                if any(bad in low for bad in (".appimage", ".dmg", ".deb", ".rpm", ".pkg", ".sha256", ".sig", ".asc")):
+                    continue
+                if any(nonwin in low for nonwin in ("linux", "darwin", "macos", "ubuntu", "aarch64", "arm64")) and not any(w in low for w in ("win", "msvc", "x86_64-pc-windows")):
+                    continue
+                score = 0
+                if any(w in low for w in ("win64", "win32", "windows", "win", "msvc", "x86_64", "x64")):
+                    score += 50
+                if low.endswith(".zip"):
+                    score += 20
+                elif low.endswith(".exe"):
+                    score += 18
+                elif low.endswith(".7z"):
+                    score += 12
+                elif low.endswith((".tar.gz", ".tgz")):
+                    score += 8
+                if any(g in low for g in ("release", "bin")):
+                    score += 10
+                if any(b in low for b in ("pdb", "debug", "symbols", "src", "source")):
+                    score -= 15
+                scored_assets.append((score, a))
+
+            if not scored_assets:
+                return {
+                    "ok": False,
+                    "runtime_id": rid,
+                    "asset": None,
+                    "path": "",
+                    "tag": tag_name,
+                    "error": f"Release '{tag_name}' of {owner_repo} has no Windows/archive/binary assets (.zip, .exe, .7z, .tar.gz).",
+                }
+
+            scored_assets.sort(key=lambda item: item[0], reverse=True)
+            chosen = scored_assets[0][1]
+            asset_name = Path(str(chosen.get("name") or "release.bin")).name
+            if not asset_name or asset_name in (".", ".."):
+                return {"ok": False, "runtime_id": rid, "asset": None, "path": "", "error": "Invalid release asset filename."}
+
+            dl_url = _safe_url(str(chosen.get("browser_download_url") or ""), allowed_hosts=_GITHUB_ALLOWED_HOSTS, allow_githubusercontent=True)
+
+            safe_rid = re.sub(r"[^A-Za-z0-9._-]+", "_", rid).strip("._") or "runtime"
+            runtimes_root = (ws_dir / "runtimes").resolve()
+            release_dir = (runtimes_root / safe_rid / "release-bin").resolve()
+            if not release_dir.is_relative_to(runtimes_root):
+                return {"ok": False, "runtime_id": rid, "asset": asset_name, "path": "", "error": "Invalid release destination path."}
+            release_dir.mkdir(parents=True, exist_ok=True)
+
+            max_bytes = 512 * 1024 * 1024
+            tmp_download = release_dir / f".dl_{uuid.uuid4().hex[:8]}_{asset_name}"
+            total_read = 0
+            try:
+                dl_req = urllib.request.Request(dl_url, headers={"User-Agent": "ViceDeck/2.1", "Accept": "application/octet-stream"})
+                with opener.open(dl_req, timeout=60) as resp, tmp_download.open("wb") as out_f:
+                    while True:
+                        chunk = resp.read(65536)
+                        if not chunk:
+                            break
+                        total_read += len(chunk)
+                        if total_read > max_bytes:
+                            raise ValueError("Release asset exceeded 512 MB download limit.")
+                        out_f.write(chunk)
+
+                extracted_files: list[str] = []
+                low_name = asset_name.lower()
+                if low_name.endswith(".zip"):
+                    with zipfile.ZipFile(tmp_download, "r") as zf:
+                        for member in zf.infolist():
+                            if member.is_dir():
+                                continue
+                            # Reject symlinks inside zip archives
+                            if ((member.external_attr >> 16) & 0o170000) == 0o120000:
+                                continue
+                            rel = Path(member.filename)
+                            if not member.filename or rel.is_absolute() or ".." in rel.parts:
+                                continue
+                            out_p = (release_dir / rel).resolve()
+                            if not out_p.is_relative_to(release_dir):
+                                continue
+                            out_p.parent.mkdir(parents=True, exist_ok=True)
+                            with zf.open(member, "r") as mf, out_p.open("wb") as wf:
+                                shutil.copyfileobj(mf, wf)
+                            extracted_files.append(str(rel))
+                elif low_name.endswith((".tar.gz", ".tgz")):
+                    with tarfile.open(tmp_download, "r:gz") as tf:
+                        for member in tf.getmembers():
+                            if not member.isfile():
+                                continue
+                            rel = Path(member.name)
+                            if not member.name or rel.is_absolute() or ".." in rel.parts:
+                                continue
+                            out_p = (release_dir / rel).resolve()
+                            if not out_p.is_relative_to(release_dir):
+                                continue
+                            out_p.parent.mkdir(parents=True, exist_ok=True)
+                            src_f = tf.extractfile(member)
+                            if src_f is not None:
+                                with src_f, out_p.open("wb") as wf:
+                                    shutil.copyfileobj(src_f, wf)
+                                extracted_files.append(str(rel))
+                elif low_name.endswith(".exe"):
+                    dest_exe = (release_dir / asset_name).resolve()
+                    if not dest_exe.is_relative_to(release_dir):
+                        raise ValueError("Invalid target executable path.")
+                    shutil.move(str(tmp_download), str(dest_exe))
+                    extracted_files.append(asset_name)
+                elif low_name.endswith(".7z"):
+                    dest_7z = (release_dir / asset_name).resolve()
+                    if not dest_7z.is_relative_to(release_dir):
+                        raise ValueError("Invalid target archive path.")
+                    shutil.move(str(tmp_download), str(dest_7z))
+                    extracted_files.append(asset_name)
+                    seven_z = shutil.which("7z") or shutil.which("7za")
+                    if seven_z:
+                        subprocess.run([seven_z, "x", "-y", f"-o{release_dir}", str(dest_7z)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60, creationflags=_no_win_flag())
+            finally:
+                if tmp_download.exists():
+                    tmp_download.unlink(missing_ok=True)
+
+            found_exe = _find_runtime_exe(rt)
+            self.sync_shared_folder(("runtimes",))
+            msg = f"Downloaded {asset_name} ({tag_name}) from {owner_repo} into {release_dir}."
+            self.append_log(f"[runtime] {msg}")
+            return {
+                "ok": True,
+                "runtime_id": rid,
+                "asset": asset_name,
+                "tag": tag_name,
+                "path": str(found_exe if found_exe.is_file() else release_dir),
+                "release_dir": str(release_dir),
+                "exe_path": str(found_exe) if found_exe.is_file() else "",
+                "files": extracted_files[:40],
+                "message": msg,
+                "state": self.snapshot(),
+            }
+        except Exception as exc:
+            return {
+                "ok": False,
+                "runtime_id": str(runtime_id or ""),
+                "asset": None,
+                "path": "",
+                "error": f"Failed downloading runtime release: {exc}",
+            }
+
+    def shutdown_services(self) -> None:
+        self._stop_event.set()
+        try:
+            if "TRAY" in globals():
+                TRAY.remove()
+        except Exception:
+            pass
+        for srv_attr in ("p2p_server", "http_server"):
+            srv = getattr(self, srv_attr, None)
+            if srv is not None:
+                try:
+                    srv.shutdown()
+                except Exception:
+                    pass
+                try:
+                    srv.server_close()
+                except Exception:
+                    pass
+                setattr(self, srv_attr, None)
+
     def append_log(self, line: str) -> None:
         clean = ANSI_RE.sub("", line.rstrip("\r\n"))
         if not clean:
             return
+        watch_logs = True
         with self.lock:
-            self.log_tail.append(clean)
-            if len(self.log_tail) > 250:
-                self.log_tail = self.log_tail[-250:]
+            ap = self.config.get("app_prefs") or {}
+            watch_logs = bool(ap.get("dev_watch_logs", True))
             m = FPS_RE.search(clean)
             if m:
                 fps = float(m.group("fps"))
@@ -360,11 +929,15 @@ class LauncherState:
                 self.telemetry["frames"] += 1
                 if fps > self.telemetry["peak_fps"]:
                     self.telemetry["peak_fps"] = round(fps, 2)
-        self.broadcast("log", {"line": clean, "telemetry": self.telemetry})
+            if watch_logs:
+                self.log_tail.append(clean)
+                if len(self.log_tail) > 250:
+                    self.log_tail = self.log_tail[-250:]
+        if watch_logs:
+            self.broadcast("log", {"line": clean, "telemetry": self.telemetry})
 
     def _poll_hw_loop(self) -> None:
-        while True:
-            time.sleep(2.0)
+        while not self._stop_event.wait(2.0):
             stats = {**get_gpu_vram_stats(), **get_system_ram_stats()}
             with self.lock:
                 self.hw_stats = stats
@@ -507,8 +1080,7 @@ class LauncherState:
 
     def _ui_watch_loop(self) -> None:
         tracked = {p.name: p.stat().st_mtime for p in UI_DIR.glob("*") if p.is_file()}
-        while True:
-            time.sleep(0.4)
+        while not self._stop_event.wait(0.4):
             for p in UI_DIR.glob("*"):
                 if not p.is_file():
                     continue
@@ -528,6 +1100,8 @@ class LauncherState:
                 "dev_mode": DEV_MODE,
                 "tray_active": self.tray_active,
                 "embedded_in_launcher": self.embedded_in_launcher,
+                "p2p_port": self.get_p2p_port(),
+                "p2p_listening": self.p2p_server is not None,
                 "git_info": get_launcher_git_info(),
                 "milestones": load_milestones(),
                 "hw": self.hw_stats,
@@ -721,6 +1295,7 @@ def snapshot_live_save(slot_name: str) -> str:
     if dst.exists():
         shutil.rmtree(dst)
     shutil.copytree(live_dir, dst)
+    STATE.sync_shared_folder(("saves",))
     return f"Saved live checkpoint as '{clean_name}'."
 
 
@@ -1234,10 +1809,14 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
                 STATE.exit_file.unlink(missing_ok=True); STATE.exit_file = None
         STATE.append_log(f"[launcher] Session exited with code {rc}.")
         STATE.broadcast("status", {"status": "READY", "exit_code": rc})
+        if STATE.is_close_on_play():
+            STATE.broadcast("launcher_restore", {"reason": "exit", "exit_code": rc})
 
     threading.Thread(target=_watch_window, daemon=True).start()
     threading.Thread(target=_pump, daemon=True).start()
     STATE.broadcast("status", {"status": "RUNNING", "job_kind": "game"})
+    if STATE.is_close_on_play():
+        STATE.broadcast("launcher_minimize", {"reason": "play", "pid": STATE.game_proc.pid})
     return {"ok": True, "pid": STATE.game_proc.pid}
 
 
@@ -1687,14 +2266,16 @@ class UpdateSensor:
             return
 
         def _loop() -> None:
-            time.sleep(8)
-            while True:
+            if STATE._stop_event.wait(8):
+                return
+            while not STATE._stop_event.is_set():
                 try:
                     self.check_now(quiet=True)
                 except Exception:
                     pass
                 interval_min = max(5, int(STATE.config.get("update_check_interval_min", 15)))
-                time.sleep(interval_min * 60)
+                if STATE._stop_event.wait(interval_min * 60):
+                    break
 
         threading.Thread(target=_loop, daemon=True).start()
 
@@ -3086,6 +3667,7 @@ AGENT_TOOLS = [
     {"tool": "approve_commit", "description": "Approve a pending commit approval request by ID.", "args_schema": {"id": "string"}},
     {"tool": "install_warehouse_mod", "description": "Install and activate a Multiplayer or Community package from the Mods Warehouse by ID.", "args_schema": {"id": "string", "clone_repo": "boolean"}},
     {"tool": "run_preflight", "description": "Verify workspace folders, executable path, runtime binary, staged mods, and GPU readiness.", "args_schema": {}},
+    {"tool": "download_runtime_release", "description": "Download a prebuilt runtime binary from GitHub Releases into ./workspace/runtimes/<id>/release-bin.", "args_schema": {"runtime_id": "string"}},
 ]
 
 
@@ -3183,6 +3765,7 @@ def install_mod_archive(body: dict[str, Any]) -> dict[str, Any]:
         mods.append(new_mod)
         STATE.config["mods"] = mods
         STATE.save_config()
+    STATE.sync_shared_folder(("mods",))
     STATE.append_log(f"[mods] Installed '{mod_title}' ({len(installed_files)} file(s)) to {dest_dir}")
     return {"ok": True, "mod": new_mod, "files": installed_files, "state": STATE.snapshot()}
 
@@ -3285,6 +3868,7 @@ def install_warehouse_mod(mod_id: str, clone_repo: bool = False) -> dict[str, An
             clone_started = True
 
     stage_overlay_mods()
+    STATE.sync_shared_folder(("mods",))
     STATE.append_log(f"[warehouse] Installed '{new_mod['name']}' ({len(staged_files)} overlay file(s)) -> {overlay_root}")
     return {
         "ok": True,
@@ -3724,6 +4308,9 @@ def execute_agent_plan(steps: list[dict[str, Any]]) -> dict[str, Any]:
                 passed = sum(1 for c in r.get("checks", []) if c.get("ok"))
                 total = len(r.get("checks", []))
                 results.append({"tool": tool, "ok": True, "detail": f"Preflight {passed}/{total} checks ready (recommended preset: {r.get('recommended_preset')})."})
+            elif tool == "download_runtime_release":
+                r = STATE.download_runtime_release(str(args.get("runtime_id") or STATE.config.get("active_runtime", "")))
+                results.append({"tool": tool, "ok": bool(r.get("ok")), "detail": r.get("message") or r.get("error", "")})
             else:
                 results.append({"tool": tool, "ok": False, "detail": f"Unsupported tool '{tool}'."})
         except Exception as exc:
@@ -3983,11 +4570,13 @@ class ChatHub:
             return
 
         last_announce = 0.0
-        while True:
+        while not STATE._stop_event.is_set():
             if not (STATE.config.get("multiplayer") or {}).get("udp_discovery", True):
-                time.sleep(2.0)
+                if STATE._stop_event.wait(2.0):
+                    break
                 continue
             now = time.time()
+            p2p_port = STATE.get_p2p_port()
             if now - last_announce >= 10.0:
                 last_announce = now
                 try:
@@ -3995,7 +4584,8 @@ class ChatHub:
                         "type": "vicedeck_peer",
                         "peer_id": self.store.get("peer_id"),
                         "handle": self.store.get("handle"),
-                        "port": STATE.port,
+                        "port": p2p_port,
+                        "p2p_port": p2p_port,
                     }).encode("utf-8")
                     sock.sendto(pkt, ("255.255.255.255", 18429))
                 except Exception:
@@ -4005,15 +4595,23 @@ class ChatHub:
                 info = json.loads(raw.decode("utf-8", errors="replace"))
                 if info.get("type") == "vicedeck_peer" and info.get("peer_id") != self.store.get("peer_id"):
                     pid = str(info["peer_id"])
+                    peer_port = int(info.get("p2p_port") or info.get("port") or p2p_port)
+                    if not (1024 <= peer_port <= 65535):
+                        peer_port = p2p_port
                     self.discovered_peers[pid] = {
-                        "id": pid, "name": str(info.get("handle") or pid),
-                        "url": f"http://{addr[0]}:{int(info.get('port', 18420))}",
+                        "id": pid, "name": str(info.get("handle") or pid)[:32],
+                        "url": f"http://{addr[0]}:{peer_port}",
                         "online": True, "latency_ms": 1, "discovered": True, "seen_at": now,
                     }
             except socket.timeout:
                 pass
             except Exception:
-                time.sleep(1.0)
+                if STATE._stop_event.wait(1.0):
+                    break
+        try:
+            sock.close()
+        except Exception:
+            pass
 
     def snapshot(self) -> dict[str, Any]:
         with self.lock:
@@ -4022,11 +4620,13 @@ class ChatHub:
             by_url = {p["url"]: p for p in self.store.get("peers", [])}
             for lp in live:
                 by_url.setdefault(lp["url"], lp)
+            p2p_port = STATE.get_p2p_port()
             return {
                 "ok": True,
                 "peer_id": self.store.get("peer_id"),
                 "handle": self.store.get("handle"),
-                "local_addr": f"http://{_get_local_ip()}:{STATE.port}",
+                "p2p_port": p2p_port,
+                "local_addr": f"http://{_get_local_ip()}:{p2p_port}",
                 "rooms": self.store.get("rooms", []),
                 "peers": list(by_url.values()),
                 "messages_by_room": self.store.get("messages_by_room", {}),
@@ -4052,17 +4652,9 @@ class ChatHub:
         return self.snapshot()
 
     def add_peer(self, name: str, url: str) -> dict[str, Any]:
-        clean = url.strip().rstrip("/")
-        if not clean.startswith(("http://", "https://")):
-            return {"ok": False, "error": "Peer URL must start with http:// or https://"}
-        online, lat, t0 = False, None, time.time()
-        try:
-            req = urllib.request.Request(f"{clean}/api/health", headers={"User-Agent": "ViceDeck-P2P"})
-            with urllib.request.urlopen(req, timeout=2.5) as resp:
-                if resp.status == 200:
-                    online, lat = True, round((time.time() - t0) * 1000)
-        except Exception:
-            pass
+        online, lat, clean = STATE.ping_peer(url)
+        if not clean:
+            return {"ok": False, "error": "Peer URL must be a valid http:// or https:// address or LAN host."}
         with self.lock:
             peers = [p for p in self.store.get("peers", []) if p.get("url") != clean]
             peers.append({"id": uuid.uuid4().hex[:8], "name": (name or clean).strip()[:40], "url": clean, "online": online, "latency_ms": lat})
@@ -4078,36 +4670,68 @@ class ChatHub:
                     urls.append(lp["url"])
         if not urls:
             return
-        data = json.dumps(msg).encode("utf-8")
 
         def send_all() -> None:
             for u in urls:
-                try:
-                    urllib.request.urlopen(urllib.request.Request(f"{u}/api/chat/p2p-receive", data=data, headers={"Content-Type": "application/json"}, method="POST"), timeout=2.5).close()
-                except Exception:
-                    pass
+                STATE.send_peer_message(u, msg)
 
         threading.Thread(target=send_all, daemon=True).start()
 
+    @staticmethod
+    def _sanitize_message(raw_msg: dict[str, Any]) -> dict[str, Any]:
+        mid = re.sub(r"[^A-Za-z0-9._-]+", "", str(raw_msg.get("id") or ""))[:48] or uuid.uuid4().hex[:12]
+        rid = re.sub(r"[^a-z0-9-]+", "-", str(raw_msg.get("room_id") or "general-lobby").strip().lower()).strip("-")[:32] or "general-lobby"
+        mtype = str(raw_msg.get("type") or "text").strip().lower()
+        if mtype not in ("text", "fork_push", "announce"):
+            mtype = "text"
+        author = str(raw_msg.get("author") or "Peer").replace("\r", " ").replace("\n", " ").strip()[:32] or "Peer"
+        peer_id = re.sub(r"[^A-Za-z0-9._-]+", "", str(raw_msg.get("peer_id") or "remote"))[:32] or "remote"
+        text = str(raw_msg.get("text") or "").strip()[:1200]
+        raw_ts = raw_msg.get("ts")
+        ts = int(raw_ts) if isinstance(raw_ts, (int, float)) and not isinstance(raw_ts, bool) else int(time.time())
+        clean: dict[str, Any] = {
+            "id": mid,
+            "room_id": rid,
+            "author": author,
+            "peer_id": peer_id,
+            "type": mtype,
+            "text": text,
+            "ts": ts,
+        }
+        if mtype == "fork_push" and isinstance(raw_msg.get("fork"), dict):
+            fk = raw_msg["fork"]
+            remote_u = str(fk.get("remote_url") or "").strip()[:240]
+            if remote_u and not remote_u.startswith(("https://", "http://")):
+                remote_u = ""
+            clean["fork"] = {
+                "repo_key": str(fk.get("repo_key") or "").strip()[:40],
+                "label": str(fk.get("label") or "").strip()[:60],
+                "branch": str(fk.get("branch") or "").strip()[:60],
+                "sha": re.sub(r"[^0-9a-fA-F]", "", str(fk.get("sha") or ""))[:40],
+                "subject": str(fk.get("subject") or "").strip()[:140],
+                "remote_url": remote_u,
+            }
+        return clean
+
     def receive_message(self, msg: dict[str, Any], relay: bool = False) -> tuple[bool, dict[str, Any]]:
-        mid = str(msg.get("id") or uuid.uuid4().hex[:12])
-        rid = str(msg.get("room_id") or "general-lobby")
+        clean = self._sanitize_message(msg if isinstance(msg, dict) else {})
+        mid = clean["id"]
+        rid = clean["room_id"]
         with self.lock:
             if mid in self._seen_ids:
-                return False, msg
+                return False, clean
             self._seen_ids.add(mid)
-            msg["id"] = mid; msg["room_id"] = rid
             if not any(r["id"] == rid for r in self.store["rooms"]):
                 self.store["rooms"].append({"id": rid, "name": rid, "topic": "P2P channel", "server_url": ""})
             arr = self.store.setdefault("messages_by_room", {}).setdefault(rid, [])
-            arr.append(msg)
+            arr.append(clean)
             if len(arr) > 150:
                 self.store["messages_by_room"][rid] = arr[-150:]
             self._save()
-        STATE.broadcast("chat_msg", msg)
+        STATE.broadcast("chat_msg", clean)
         if relay:
-            self._relay_message(msg)
-        return True, msg
+            self._relay_message(clean)
+        return True, clean
 
     def send_text(self, room_id: str, text: str) -> dict[str, Any]:
         clean = text.strip()
@@ -4156,6 +4780,81 @@ class ChatHub:
 
 
 CHAT_HUB = ChatHub()
+STATE.chat_hub = CHAT_HUB
+
+
+class P2PHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    MAX_BODY_BYTES = 65536
+
+    def log_message(self, format: str, *args: Any) -> None:
+        return
+
+    def _send_json(self, code: int, data: Any) -> None:
+        body = json.dumps(data).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _reject_404(self) -> None:
+        self._send_json(404, {"ok": False, "error": "Not available on P2P endpoint"})
+
+    def do_GET(self) -> None:
+        path = urlparse(self.path).path
+        if path == "/api/chat/ping":
+            return self._send_json(200, {
+                "ok": True,
+                "peer": CHAT_HUB.store.get("handle") or "Pilot",
+                "peer_id": CHAT_HUB.store.get("peer_id") or "",
+                "p2p_port": STATE.get_p2p_port(),
+            })
+        return self._reject_404()
+
+    def do_POST(self) -> None:
+        path = urlparse(self.path).path
+        if path != "/api/chat/p2p-receive":
+            return self._reject_404()
+
+        raw_len = self.headers.get("Content-Length", "").strip()
+        if raw_len:
+            try:
+                length = int(raw_len)
+            except ValueError:
+                return self._send_json(400, {"ok": False, "error": "Invalid Content-Length"})
+            if length < 0:
+                return self._send_json(400, {"ok": False, "error": "Invalid Content-Length"})
+            if length > self.MAX_BODY_BYTES:
+                return self._send_json(413, {"ok": False, "error": "Payload too large (max 65536 bytes)"})
+            raw_bytes = self.rfile.read(length) if length > 0 else b""
+        else:
+            if self.headers.get("Transfer-Encoding"):
+                return self._send_json(411, {"ok": False, "error": "Content-Length required"})
+            raw_bytes = b""
+
+        if len(raw_bytes) > self.MAX_BODY_BYTES:
+            return self._send_json(413, {"ok": False, "error": "Payload too large (max 65536 bytes)"})
+
+        try:
+            body = json.loads(raw_bytes.decode("utf-8")) if raw_bytes else {}
+        except Exception:
+            return self._send_json(400, {"ok": False, "error": "Invalid JSON payload"})
+        if not isinstance(body, dict):
+            return self._send_json(400, {"ok": False, "error": "JSON object expected"})
+
+        mesh_secret = STATE.get_mesh_secret()
+        if mesh_secret:
+            hdr_key = str(self.headers.get("X-ViceDeck-Mesh-Key") or "").strip()
+            body_key = str(body.get("mesh_secret") or "").strip()
+            if not (hmac.compare_digest(hdr_key, mesh_secret) or hmac.compare_digest(body_key, mesh_secret)):
+                return self._send_json(403, {"ok": False, "error": "Invalid mesh secret"})
+
+        accepted, msg = CHAT_HUB.receive_message(body, relay=False)
+        return self._send_json(200, {"ok": True, "accepted": accepted, "id": msg.get("id")})
+
+    do_PUT = do_DELETE = do_PATCH = do_OPTIONS = do_HEAD = _reject_404
 
 
 class _NOTIFYICONDATAW(ctypes.Structure):
@@ -4681,8 +5380,32 @@ class Handler(BaseHTTPRequestHandler):
             res = CHAT_HUB.push_fork(str(body.get("room_id", "fork-approvals")), str(body.get("repo_key", "launcher")), str(body.get("note", "")))
             return self._send_json(200 if res.get("ok") else 400, res)
         if path == "/api/chat/p2p-receive":
+            mesh_secret = STATE.get_mesh_secret()
+            if mesh_secret:
+                hdr_key = str(self.headers.get("X-ViceDeck-Mesh-Key") or "").strip()
+                body_key = str(body.get("mesh_secret") or "").strip()
+                if not (hmac.compare_digest(hdr_key, mesh_secret) or hmac.compare_digest(body_key, mesh_secret)):
+                    return self._send_json(403, {"ok": False, "error": "Invalid mesh secret"})
             accepted, msg = CHAT_HUB.receive_message(body, relay=False)
             return self._send_json(200, {"ok": True, "accepted": accepted, "id": msg.get("id")})
+
+        if path == "/api/shutdown":
+            client_ip = self.client_address[0] if self.client_address else ""
+            if client_ip not in ("127.0.0.1", "::1"):
+                return self._send_json(403, {"ok": False, "error": "Shutdown is strictly restricted to loopback clients."})
+            self._send_json(200, {"ok": True, "shutting_down": True})
+            try:
+                self.wfile.flush()
+            except Exception:
+                pass
+
+            def _shutdown_soon() -> None:
+                time.sleep(0.15)
+                STATE.shutdown_services()
+                os._exit(0)
+
+            threading.Thread(target=_shutdown_soon, daemon=True).start()
+            return
 
         if path == "/api/dev/git-branch":
             return self._send_json(200, dev_git_branch(str(body.get("repo", "launcher")), str(body.get("branch", ""))))
@@ -4715,19 +5438,52 @@ class Handler(BaseHTTPRequestHandler):
                 ):
                     if key in body:
                         STATE.config[key] = body[key]
+                if "close_launcher_on_play" in body:
+                    STATE.config.setdefault("app_prefs", {})["close_launcher_on_play"] = bool(body["close_launcher_on_play"])
                 if "multiplayer" in body and isinstance(body["multiplayer"], dict):
+                    mp_in = body["multiplayer"]
                     mp = STATE.config.setdefault("multiplayer", {})
-                    for mk, mv in body["multiplayer"].items():
-                        mp[str(mk)] = mv
+                    if "p2p_port" in mp_in and mp_in["p2p_port"] not in (None, ""):
+                        raw_p2p = mp_in["p2p_port"]
+                        try:
+                            if isinstance(raw_p2p, bool):
+                                raise ValueError("bool")
+                            p2p_val = int(raw_p2p)
+                            if not (1024 <= p2p_val <= 65535):
+                                raise ValueError("range")
+                        except (TypeError, ValueError):
+                            return self._send_json(400, {"ok": False, "error": "multiplayer.p2p_port must be an integer between 1024 and 65535."})
+                        mp["p2p_port"] = p2p_val
+                    for mk, mv in mp_in.items():
+                        k_str = str(mk)
+                        if k_str == "p2p_port":
+                            if mv in (None, ""):
+                                mp["p2p_port"] = 18430
+                            continue
+                        if k_str == "mesh_secret":
+                            mp["mesh_secret"] = str(mv if mv is not None else "").strip()[:256]
+                        else:
+                            mp[k_str] = mv
                 if "app_prefs" in body and isinstance(body["app_prefs"], dict):
                     ap = STATE.config.setdefault("app_prefs", {})
                     for ak, av in body["app_prefs"].items():
-                        ap[str(ak)] = av
+                        k_str = str(ak)
+                        if k_str in ("shared_folder_mode", "dev_watch_logs", "auto_open_browser", "close_launcher_on_play", "auto_check_updates"):
+                            ap[k_str] = bool(av)
+                            if k_str == "close_launcher_on_play":
+                                STATE.config["close_launcher_on_play"] = bool(av)
+                        elif k_str in ("shared_folder_path", "window_mode", "language"):
+                            ap[k_str] = str(av if av is not None else "").strip()
+                        else:
+                            ap[k_str] = av
                 if "custom_env" in body and isinstance(body["custom_env"], dict):
                     STATE.config["custom_env"] = {str(k): str(v) for k, v in body["custom_env"].items()}
                 if body.get("delete_env_key"):
                     STATE.config.setdefault("custom_env", {}).pop(str(body["delete_env_key"]).strip(), None)
                 STATE.save_config()
+                sync_shared = bool((STATE.config.get("app_prefs") or {}).get("shared_folder_mode", False))
+            if sync_shared:
+                threading.Thread(target=STATE.sync_shared_folder, daemon=True).start()
             return self._send_json(200, {"ok": True, "state": STATE.snapshot()})
 
         if path == "/api/settings/reset":
@@ -4823,6 +5579,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/runtime/install":
             res = install_runtime_repo(str(body.get("runtime_id", "")))
             return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/runtime/download-release":
+            res = STATE.download_runtime_release(str(body.get("runtime_id") or STATE.config.get("active_runtime", "")))
+            return self._send_json(200 if res.get("ok") else 400, res)
         if path == "/api/runtime/build":
             rt = STATE.get_runtime(body.get("runtime_id"))
             return self._send_json(200, start_background_job(f"build:{rt['id']}", ["cargo", "build", *rt.get("build_args", [])], _resolve_path(rt["repo_path"])))
@@ -4875,9 +5634,25 @@ def main() -> None:
     threading.Thread(target=STATE._ui_watch_loop, daemon=True).start()
     ThreadingHTTPServer.allow_reuse_address = True
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    STATE.http_server = server
+
+    p2p_port = STATE.get_p2p_port()
+    STATE.p2p_port = p2p_port
+    try:
+        p2p_server = ThreadingHTTPServer(("0.0.0.0", p2p_port), P2PHandler)
+        STATE.p2p_server = p2p_server
+        threading.Thread(target=p2p_server.serve_forever, name="ViceDeck-P2P", daemon=True).start()
+        print(f"ViceDeck P2P listener on http://0.0.0.0:{p2p_port}", flush=True)
+    except Exception as exc:
+        STATE.append_log(f"[p2p] Warning: failed to bind P2P listener on 0.0.0.0:{p2p_port}: {exc}")
+        print(f"Warning: failed to bind P2P listener on 0.0.0.0:{p2p_port}: {exc}", file=sys.stderr, flush=True)
+
     mode_tag = " [DEV HOT-RELOAD]" if DEV_MODE else ""
     print(f"ViceDeck{mode_tag} listening on http://127.0.0.1:{args.port}", flush=True)
-    server.serve_forever()
+    try:
+        server.serve_forever()
+    finally:
+        STATE.shutdown_services()
 
 
 if __name__ == "__main__":

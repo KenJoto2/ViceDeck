@@ -54,6 +54,50 @@ def _apply_win_icon(hwnd: int) -> None:
         pass
 
 
+def _load_app_prefs() -> dict:
+    prefs = {
+        "window_mode": "auto",
+        "auto_open_browser": True,
+        "close_launcher_on_play": False,
+    }
+    cfg = ROOT / "config.json"
+    if cfg.is_file():
+        try:
+            data = json.loads(cfg.read_text(encoding="utf-8"))
+            ap = data.get("app_prefs")
+            if not isinstance(ap, dict):
+                ap = {}
+            mode = str(ap.get("window_mode", "auto")).lower()
+            if mode in {"auto", "browser", "tray"}:
+                prefs["window_mode"] = mode
+            if "auto_open_browser" in ap:
+                prefs["auto_open_browser"] = bool(ap["auto_open_browser"])
+            if "close_launcher_on_play" in ap:
+                prefs["close_launcher_on_play"] = bool(ap["close_launcher_on_play"])
+            elif "close_launcher_on_play" in data:
+                prefs["close_launcher_on_play"] = bool(data["close_launcher_on_play"])
+        except Exception:
+            pass
+    return prefs
+
+
+def _shutdown_backend(port: int, owned_proc: subprocess.Popen[bytes] | None) -> None:
+    if owned_proc and owned_proc.poll() is None:
+        owned_proc.terminate()
+        return
+    try:
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/shutdown",
+            data=b"{}",
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=1.5):
+            pass
+    except Exception:
+        pass
+
+
 def launch_pywebview(port: int, owned_proc: subprocess.Popen[bytes] | None) -> bool:
     try:
         import webview  # type: ignore
@@ -64,13 +108,26 @@ def launch_pywebview(port: int, owned_proc: subprocess.Popen[bytes] | None) -> b
         def __init__(self) -> None:
             self._win = None
             self._max = False
+            self._hwnd = 0
 
         def bind(self, w) -> None:
             self._win = w
 
+        def set_hwnd(self, hwnd: int) -> None:
+            self._hwnd = int(hwnd or 0)
+
         def drag(self) -> None:
-            # pywebview native drag or user move
-            pass
+            if os.name != "nt":
+                return
+            try:
+                u32 = ctypes.windll.user32
+                if not self._hwnd or not u32.IsWindow(self._hwnd):
+                    self._hwnd = int(u32.FindWindowW(None, "ViceDeck") or 0)
+                if self._hwnd:
+                    u32.ReleaseCapture()
+                    u32.SendMessageW(self._hwnd, 0x00A1, 2, 0)
+            except Exception:
+                pass
 
         def minimize(self) -> None:
             if self._win:
@@ -106,19 +163,25 @@ def launch_pywebview(port: int, owned_proc: subprocess.Popen[bytes] | None) -> b
     def _on_loaded() -> None:
         if os.name == "nt":
             hwnd = ctypes.windll.user32.FindWindowW(None, "ViceDeck")
+            api.set_hwnd(hwnd)
             _apply_win_icon(hwnd)
 
     try:
         webview.start(func=_on_loaded)
     finally:
-        if owned_proc and owned_proc.poll() is None:
-            owned_proc.terminate()
+        _shutdown_backend(port, owned_proc)
     return True
 
 
-def launch_tkinter_host(port: int, owned_proc: subprocess.Popen[bytes] | None) -> None:
+def launch_tkinter_host(
+    port: int,
+    owned_proc: subprocess.Popen[bytes] | None,
+    force_browser: bool = False,
+) -> None:
     import tkinter as tk
     from tkinter import messagebox
+
+    prefs = _load_app_prefs()
 
     root = tk.Tk()
     root.title("ViceDeck")
@@ -153,7 +216,7 @@ def launch_tkinter_host(port: int, owned_proc: subprocess.Popen[bytes] | None) -
         data = json.dumps(payload).encode("utf-8") if payload is not None else None
         headers = {"Content-Type": "application/json"} if data is not None else {}
         req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=data, headers=headers, method=method)
-        with urllib.request.urlopen(req, timeout=3) as resp:
+        with urllib.request.urlopen(req, timeout=2.0) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
     def open_browser() -> None:
@@ -186,27 +249,51 @@ def launch_tkinter_host(port: int, owned_proc: subprocess.Popen[bytes] | None) -
     tk.Button(body, text="Enable Embedded Frameless Window (pip install pywebview)", bg="#202229", fg="#b4bccb", command=install_pywebview, **btn_style).pack(fill="x", pady=4)
     tk.Button(body, text="Quit ViceDeck", bg="#3a2326", fg="#f2f5fa", command=root.destroy, **btn_style).pack(fill="x", pady=(10, 0))
 
+    play_state = {"was_running": False, "auto_minimized": False}
+
     def _poll() -> None:
         try:
             st = _api("/api/state")
             hw = st.get("hw", {})
             hw_var.set(f"{hw.get('gpu_name', 'GPU')} · VRAM {hw.get('vram_used_mb', 0)}/{hw.get('vram_total_mb', 0)} MB · RAM {hw.get('ram_used_gb', 0)}/{hw.get('ram_total_gb', 0)} GB")
-            if st.get("status") == "RUNNING":
+            cfg = st.get("config") or {}
+            ap = cfg.get("app_prefs") or {}
+            close_on_play = bool(
+                ap.get("close_launcher_on_play")
+                if "close_launcher_on_play" in ap
+                else cfg.get("close_launcher_on_play", prefs["close_launcher_on_play"])
+            )
+            running = st.get("status") == "RUNNING"
+            if running:
                 play_var.set("■ Stop Active Session")
                 status_var.set(f"Session LIVE on http://127.0.0.1:{port}/")
+                if close_on_play and not play_state["was_running"]:
+                    try:
+                        root.iconify()
+                        play_state["auto_minimized"] = True
+                    except Exception:
+                        pass
             else:
                 play_var.set("▶ Launch Miami Simulator")
                 status_var.set(f"Ready on http://127.0.0.1:{port}/ (No Edge Required)")
+                if play_state["was_running"] and play_state["auto_minimized"]:
+                    try:
+                        root.deiconify()
+                    except Exception:
+                        pass
+                    play_state["auto_minimized"] = False
+            play_state["was_running"] = running
         except Exception:
             status_var.set("Connecting to ViceDeck backend...")
         root.after(2000, _poll)
 
+    if force_browser or prefs["auto_open_browser"]:
+        root.after(150, open_browser)
     root.after(250, _poll)
     try:
         root.mainloop()
     finally:
-        if owned_proc and owned_proc.poll() is None:
-            owned_proc.terminate()
+        _shutdown_backend(port, owned_proc)
 
 
 def run_check() -> int:
@@ -218,16 +305,7 @@ def run_check() -> int:
 
 
 def _configured_window_mode() -> str:
-    cfg = ROOT / "config.json"
-    if cfg.is_file():
-        try:
-            data = json.loads(cfg.read_text(encoding="utf-8"))
-            mode = str((data.get("app_prefs") or {}).get("window_mode", "auto")).lower()
-            if mode in {"auto", "browser", "tray"}:
-                return mode
-        except Exception:
-            pass
-    return "auto"
+    return _load_app_prefs()["window_mode"]
 
 
 def main() -> None:
@@ -244,8 +322,7 @@ def main() -> None:
     owned = ensure_server(args.port, args.dev)
     mode = "browser" if args.browser else _configured_window_mode()
     if mode == "browser":
-        webbrowser.open(f"http://127.0.0.1:{args.port}/")
-        launch_tkinter_host(args.port, owned)
+        launch_tkinter_host(args.port, owned, force_browser=args.browser)
         return
     if mode == "tray" or not launch_pywebview(args.port, owned):
         launch_tkinter_host(args.port, owned)
