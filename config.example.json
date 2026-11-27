@@ -1,5 +1,9 @@
 {
-  "launcher_version": "2.1.0",
+  "launcher_version": "2.2.0",
+  "edition_name": "ViceDeck",
+  "launcher_upstream": "vicedeck-community/vicedeck",
+  "launcher_branch": "main",
+  "launcher_commit_sha": "",
   "workspace_dir": "./workspace",
   "tracker_url": "https://portwatch-vi.xyz/data/tracker.json",
   "update_check_interval_min": 15,

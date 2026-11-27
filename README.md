@@ -31,35 +31,41 @@ ViceDeck includes a zero-404 static preview mode (`PAGES PREVIEW`) that runs int
 
 ## Screenshots Tour
 
-| Home Deck & Live Update Pulse | Mods & ZIP Archive Installer |
+| Home Deck & Upscaled Animated Footer | Mods & ZIP Archive Installer |
 | :---: | :---: |
 | ![ViceDeck Home Deck](docs/screenshots/01-home.png) | ![Mods and ZIP Installer](docs/screenshots/02-mods.png) |
-| *Unified AMD + NVIDIA hero panel, live Update Sensor ticker, quick mods, and bottom Play bar.* | *Toggle hardware optimizations, stage mod ZIPs into `./workspace/mods/overlay/`, or add custom switches.* |
+| *Custom wordmark, streamlined hero, `↻ Update` & `⑂ Fork` controls, and glossy `PLAY` bar.* | *Toggle hardware optimizations, stage mod ZIPs into `./workspace/mods/overlay/`, or add custom switches.* |
 
-| Curated Mains, Forks & MegaForks | Repo Discovery & Ranking Algo (0–100) |
+| Watchlist Drop/Paste & Curated Repos | Repo Discovery & Ranking Algo (0–100) |
 | :---: | :---: |
-| ![Repositories and Aggregator](docs/screenshots/03-repositories.png) | ![Repo Discovery and Ranking Algo](docs/screenshots/08-discovery-algo.png) |
-| *19 curated Mains, MegaForks, GPU Forks, and Isolated repos behind the GPL-2.0 Firewall.* | *Ranks Curated, PortWatch efforts/candidates, live GitHub search, and fork trees 0–100.* |
+| ![Watchlist Drop and Curated Repos](docs/screenshots/03-repositories.png) | ![Repo Discovery and Ranking Algo](docs/screenshots/08-discovery-algo.png) |
+| *Drag/drop or paste GitHub URLs to watch & pin, filter by type/vendor, and fork any row.* | *Ranks Curated, PortWatch efforts/candidates, live GitHub search, and fork trees 0–100.* |
 
-| Personal MegaFork Studio | Off-Discord P2P Chat & Fork Sharing |
+| Personal MegaFork Studio | 1-Click Easy Fork & Custom Edition |
 | :---: | :---: |
-| ![Personal MegaFork Studio](docs/screenshots/09-megafork-studio.png) | ![P2P Messages](docs/screenshots/04-messages.png) |
-| *Combine a mainline base with firewall-approved GPL-3.0 forks into your own custom runtime.* | *Automatic LAN UDP `18429` discovery, VPN peer links, and one-click `Push Active Fork` cards.* |
+| ![Personal MegaFork Studio](docs/screenshots/09-megafork-studio.png) | ![Easy Fork and Custom Edition Modal](docs/screenshots/10-easy-fork-modal.png) |
+| *Combine a mainline base with firewall-approved GPL-3.0 forks into your own custom runtime.* | *Fork ViceDeck or any runtime, rename your own edition, preserve upstream updates, and push.* |
 
-| Developer Dashboard & Agentic AI Workbench | Built-In Interactive Guide |
+| Off-Discord P2P Chat & Fork Sharing | Developer Dashboard & Agentic AI Workbench |
 | :---: | :---: |
-| ![Agentic AI Workbench](docs/screenshots/05-agentic-workbench.png) | ![Built-In Guide](docs/screenshots/06-guide.png) |
-| *13 inspectable deck tools, approval-gated plan execution, Ollama/LM Studio & Zero-Key Prompt Bundles.* | *Seven-section in-app setup manual covering discovery, MegaForks, updates, P2P, and agentic AI.* |
+| ![P2P Messages](docs/screenshots/04-messages.png) | ![Agentic AI Workbench](docs/screenshots/05-agentic-workbench.png) |
+| *Automatic LAN UDP `18429` discovery, VPN peer links, and one-click `Push Active Fork` cards.* | *14 inspectable deck tools, approval-gated plan execution, Ollama/LM Studio & Zero-Key Prompt Bundles.* |
 
-<p align="center">
-  <img src="docs/screenshots/07-settings.png" alt="ViceDeck Settings, Browse Pickers and Living Workspace" width="760" /><br />
-  <em>Native Browse file/folder pickers for game files, Living Workspace controls, and mergeable bundle import/export.</em>
-</p>
+| Built-In Interactive Guide | Settings, Pickers & Edition Updater |
+| :---: | :---: |
+| ![Built-In Guide](docs/screenshots/06-guide.png) | ![ViceDeck Settings](docs/screenshots/07-settings.png) |
+| *Seven-section in-app setup manual covering drop watchlist, updates, MegaForks, P2P, and AI.* | *Browse game files, set edition name & main upstream repo, and export/merge team bundles.* |
 
 ---
 
 ## Features at a Glance
 
+- **Drag/Drop & Paste Repo Watchlist + `Ctrl+K` Command Bar (`/api/workshop/import-repos`)**
+  - Drag `.txt` / `.json` / `.url` files or GitHub URLs anywhere over ViceDeck — or paste `https://github.com/owner/repo`, SSH URLs, or `owner/repo` lines in **Watchlist & Drop** or the top **`Ctrl+K`** bar — to watch, auto-classify (License Firewall), and pin (`★`) repos in your own edition.
+- **Restart-to-Update From Main ViceDeck Repo (`/api/launcher/self-update`)**
+  - Click **`↻ Update`** in the topbar to check the main ViceDeck repository and pull updates via **Git fast-forward** or **ZIP archive sync** (if downloaded as a ZIP) with automatic restart and auto-reconnect — preserving `config.json`, `./workspace/`, `.vicedeck.local.json`, chat, and approvals.
+- **1-Click Easy Fork & Custom Editions (`⑂ Fork` / `/api/dev/fork-self`)**
+  - Click **`⑂ Fork`** in the topbar, Home Hero, or any repository row to name your own edition, preserve `upstream`, set up a personal `my-fork` remote & branch, open GitHub fork creation, or push directly with an optional local PAT.
 - **Curated Mainlines, Forks & MegaForks Catalog**
   - Ships 19 pre-vetted upstream repositories grouped by **Mains** (`Marvisak/VIctory`, `stellarr-studio/kelvaroq`, `Belobug/VIctory-Belobug-AMD`, `DexNom/VIctory`, `fxceless/victory-fork`), **MegaForks** (`rorodev6/victory-nvidia-megafork`, `Fayberr/Victory-United`, `NitricAcidDev/VIctory-Omega-Fork`, `Bebrik229/VIctory-NVIDIA-Hybrid`), popular GPU **Forks** (`Androtim/MiniVI`, `trustno1-coder/VIctory-NVIDIA`, `avatarmanz/VIctory-7900XTX`, etc.), and **Standalone** (`xcl-dev/xcl`).
 - **Repo Discovery & Ranking Algorithm (`/api/workshop/discover`)**
@@ -72,8 +78,8 @@ ViceDeck includes a zero-404 static preview mode (`PAGES PREVIEW`) that runs int
 - **ZIP-Ready Onboarding & Non-Edge Native Window (`vicedeck_window.py`)**
   - Launches inside an isolated **`pywebview` frameless window** or built-in **`tkinter` matte-charcoal host** (no Edge browser dependency or kiosk profile needed).
   - Native **Browse...** pickers in **Settings → Living Folders**, safe Mod ZIP unpacking into `./workspace/mods/overlay/`, and `VD_*` → upstream `VICTORY_*` environment bridge at game launch.
-- **Off-Discord P2P Chat Mesh & Approval-Gated Agentic AI (`13` Tools)**
-  - LAN auto-discovery on **UDP `18429`**, VPN peer links, and `#fork-approvals` notifications paired with **13 inspectable Agentic tools** (`/api/agent/tools`) and offline + Ollama/LM Studio plan execution.
+- **Off-Discord P2P Chat Mesh & Approval-Gated Agentic AI (`14` Tools)**
+  - LAN auto-discovery on **UDP `18429`**, VPN peer links, and `#fork-approvals` notifications paired with **14 inspectable Agentic tools** (`/api/agent/tools`) and offline + Ollama/LM Studio plan execution.
 
 ---
 
@@ -149,7 +155,7 @@ workspace/
 
 ViceDeck supports agentic automation and AI-assisted debugging without requiring anyone to share API keys:
 
-1. **Approval-Gated Agentic Planner (Always Available Offline):** Under **Developer Dashboard → AI Workbench**, click any quick goal chip (`Auto-Tune My GPU`, `Discover Top Forks`, `Check & Integrate Updates`, `Build My MegaFork`, `Audit Approvals`) or write a custom objective. ViceDeck inspects your live deck state, proposes explicit tool calls (`GET /api/agent/tools` exposes 13 inspectable actions), and waits for you to click **Approve & Execute Plan**.
+1. **Approval-Gated Agentic Planner (Always Available Offline):** Under **Developer Dashboard → AI Workbench**, click any quick goal chip (`Auto-Tune My GPU`, `Discover Top Forks`, `Check & Integrate Updates`, `Build My MegaFork`, `Audit Approvals`) or write a custom objective. ViceDeck inspects your live deck state, proposes explicit tool calls (`GET /api/agent/tools` exposes 14 inspectable actions), and waits for you to click **Approve & Execute Plan**.
 2. **Local Ollama / LM Studio (Private On-Device):** Click **Ollama** (`http://127.0.0.1:11434/v1`) or **LM Studio** (`http://127.0.0.1:1234/v1`), click **Save AI Config**, check *Use Configured LLM Endpoint* (or run **Triage Recent Logs** / **Review Pending Approvals**). Endpoint settings and optional keys save strictly to gitignored `.vicedeck.local.json`.
 3. **Zero-Key Prompt & Tool Bundles:** Click **Copy Zero-Key Prompt Bundle** or **Copy Tool Manifest** to copy structured Markdown or JSON schemas for external coding agents and AI chats.
 

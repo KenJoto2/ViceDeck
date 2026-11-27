@@ -16,6 +16,7 @@ def mtimes() -> dict[Path, float]:
 def start_server(port: int) -> subprocess.Popen[bytes]:
     env = os.environ.copy()
     env["VICEDECK_DEV"] = "1"
+    env["VICEDECK_SUPERVISED"] = "1"
     return subprocess.Popen(
         [sys.executable, str(ROOT / "server.py"), "--dev", "--port", str(port)],
         cwd=str(ROOT),

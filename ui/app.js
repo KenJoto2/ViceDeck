@@ -50,11 +50,15 @@ function showToast(msg) {
 }
 
 // Built-in GitHub Pages / Static Preview Backend Simulator
-const PAGES_STORE_KEY = "vicedeck_pages_preview_v3";
+const PAGES_STORE_KEY = "vicedeck_pages_preview_v4";
 let PAGES_DB = null;
+let LAUNCHER_UPD_INFO = null;
 
 function defaultStaticConfig() {
   return {
+    edition_name: "ViceDeck",
+    launcher_upstream: "vicedeck-community/vicedeck",
+    launcher_branch: "main",
     workspace_dir: "./workspace",
     tracker_url: "",
     game: { title: "Miami Simulator", exe: "./workspace/miami-simulator/MiamiSimulator.exe", mods_dir: "./workspace/mods" },
@@ -200,6 +204,9 @@ function buildPagesSnapshot() {
     approvals_count: (PAGES_DB.approvals || []).filter((a) => a.status === "pending").length,
     updates_count: (PAGES_DB.updates || []).filter((u) => u.status === "new").length,
     tracker_updated: "Pages Preview Sync",
+    edition_name: c.edition_name || "ViceDeck",
+    launcher_upstream: c.launcher_upstream || "vicedeck-community/vicedeck",
+    launcher_branch: c.launcher_branch || "main",
     ai_config: PAGES_DB.ai_config,
   };
 }
@@ -297,7 +304,37 @@ async function mockPagesApi(path, method, body) {
     if (body?.workspace_dir) db.config.workspace_dir = body.workspace_dir;
     if (body?.mods_dir) db.config.game.mods_dir = body.mods_dir;
     if ("tracker_url" in (body || {})) db.config.tracker_url = body.tracker_url;
+    if (body?.edition_name) db.config.edition_name = body.edition_name;
+    if (body?.launcher_upstream) db.config.launcher_upstream = body.launcher_upstream;
     savePagesDB(); return { ok: true, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/workshop/import-repos") {
+    const raw = String(body?.text || "");
+    const found = new Set();
+    for (const m of raw.matchAll(/github\.com[:/]([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)/gi)) found.add(m[1].replace(/\.git$/i, ""));
+    for (const tok of raw.split(/[\r\n,;\s]+/)) {
+      const clean = tok.trim().replace(/\.git$/i, "");
+      if (/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(clean) && !clean.startsWith(".")) found.add(clean);
+    }
+    let added = 0;
+    found.forEach((slug) => {
+      if (!db.config.tracked_repos.some((r) => r.repo.toLowerCase() === slug.toLowerCase())) {
+        db.config.tracked_repos.push({ repo: slug, tag: "Watched Repo", category: "fork", vendor: "cross", license: "GPL-3.0-or-later", combinable: true, pinned: body?.pin !== false });
+        added++;
+      }
+    });
+    savePagesDB(); return { ok: true, added, updated: found.size - added, count: found.size, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/workshop/pin-repo") {
+    const r = db.config.tracked_repos.find((x) => x.repo.toLowerCase() === String(body?.repo || "").toLowerCase());
+    if (r) r.pinned = body?.pinned !== undefined ? !!body.pinned : !r.pinned;
+    savePagesDB(); return { ok: true, repo: body?.repo, pinned: !!r?.pinned, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/launcher/update-check") {
+    return { ok: true, upstream: db.config.launcher_upstream || "vicedeck-community/vicedeck", branch: "main", mode: "zip", local_sha: "pages-preview", remote_sha: "latest", remote_subject: "Preview Ready", update_available: false, protected_paths: ["config.json", "workspace", ".vicedeck.local.json"] };
+  }
+  if (path === "/api/launcher/self-update") {
+    return { ok: true, dry_run: !!body?.dry_run, mode: "zip", upstream: body?.upstream || db.config.launcher_upstream || "vicedeck-community/vicedeck", branch: "main", restarting: false, protected_paths: ["config.json", "workspace", ".vicedeck.local.json"], message: "Preview simulation: Run locally (`python dev.py`) to pull updates from upstream and restart." };
   }
   if (path === "/api/workspace/init") { db.ws_init = true; savePagesDB(); return { ok: true, state: buildPagesSnapshot() }; }
   if (path === "/api/play") {
@@ -549,6 +586,12 @@ function renderTopHeroAndFooter() {
   const cfg = STATE.config;
   $("devModePill").classList.toggle("hidden", PAGES_MODE || !STATE.dev_mode);
   $("pagesModePill")?.classList.toggle("hidden", !PAGES_MODE);
+  const ed = String(cfg.edition_name || "ViceDeck").trim();
+  const edBadge = $("editionBadge");
+  if (edBadge) {
+    edBadge.textContent = ed;
+    edBadge.classList.toggle("hidden", !ed || ed.toLowerCase() === "vicedeck");
+  }
   renderUpdatesPill();
 
   const dm = cfg.display_mode || (cfg.fullscreen ? "fullscreen" : "windowed");
@@ -841,6 +884,8 @@ function renderSettings() {
   $("settingWorkspaceDir").value = cfg.workspace_dir || "./workspace";
   $("settingModsDir").value = cfg.game?.mods_dir || "./workspace/mods";
   $("settingTrackerUrl").value = cfg.tracker_url || "";
+  if ($("settingEditionName")) $("settingEditionName").value = cfg.edition_name || "ViceDeck";
+  if ($("settingLauncherUpstream")) $("settingLauncherUpstream").value = cfg.launcher_upstream || "vicedeck-community/vicedeck";
   $("effectiveEnvBox").textContent = Object.entries(STATE.effective_env).map(([k, v]) => `${k}=${v}`).join("\n");
 
   const wfList = $("workspaceFoldersList");
@@ -870,16 +915,21 @@ function renderRepositories() {
 
   const tbody = $("workshopRepoTbody"); tbody.innerHTML = "";
   const rawList = STATE.workshop_repos && STATE.workshop_repos.length ? STATE.workshop_repos : cfg.tracked_repos;
-  const list = REPO_VENDOR_FILTER === "all"
+  const pinnedMap = new Set(cfg.tracked_repos.filter((x) => x.pinned).map((x) => x.repo.toLowerCase()));
+  const filtered = REPO_VENDOR_FILTER === "all"
     ? rawList
-    : REPO_VENDOR_FILTER.startsWith("cat:")
-      ? rawList.filter((r) => (r.category || "fork") === REPO_VENDOR_FILTER.slice(4))
-      : rawList.filter((r) => (r.vendor || "cross") === REPO_VENDOR_FILTER);
+    : REPO_VENDOR_FILTER === "pinned"
+      ? rawList.filter((r) => !!r.pinned || pinnedMap.has((r.repo || "").toLowerCase()))
+      : REPO_VENDOR_FILTER.startsWith("cat:")
+        ? rawList.filter((r) => (r.category || "fork") === REPO_VENDOR_FILTER.slice(4))
+        : rawList.filter((r) => (r.vendor || "cross") === REPO_VENDOR_FILTER);
+  const list = [...filtered].sort((a, b) => Number(!!b.pinned || pinnedMap.has((b.repo || "").toLowerCase())) - Number(!!a.pinned || pinnedMap.has((a.repo || "").toLowerCase())));
   const vendorLabels = { nvidia: "NVIDIA", amd: "AMD", cross: "CROSS", standalone: "STANDALONE" };
   const catLabels = { main: "MAIN", megafork: "MEGAFORK", fork: "FORK", standalone: "ISOLATED" };
   const newUpdRepos = new Set((UPDATES_STATE?.updates || []).filter((u) => u.status === "new").map((u) => u.repo));
   list.forEach((r) => {
     const isGpl2 = !r.combinable || (r.license && r.license.includes("GPL-2.0"));
+    const isPinned = !!r.pinned || pinnedMap.has((r.repo || "").toLowerCase());
     const v = r.vendor || (isGpl2 ? "standalone" : "cross");
     const cat = r.category || (isGpl2 ? "standalone" : "fork");
     const hasUpd = newUpdRepos.has(r.repo);
@@ -887,13 +937,14 @@ function renderRepositories() {
     const tr = document.createElement("tr");
     tr.innerHTML = `
       <td><input type="checkbox" class="repo-chk" data-repo-chk="${r.repo}" ${SELECTED_REPOS.has(r.repo) ? "checked" : ""} /></td>
+      <td><button class="pin-star-btn ${isPinned ? "pinned" : ""}" data-pin-repo="${r.repo}" title="${isPinned ? "Unpin" : "Pin to Top"}">${isPinned ? "★" : "☆"}</button></td>
       <td><strong>${r.repo}</strong>${hasUpd ? ` <span class="news-tag" style="margin-left:4px;">NEW</span>` : ""}</td>
       <td><span class="cat-pill ${cat}">${catLabels[cat] || cat.toUpperCase()}</span></td>
       <td><span class="vendor-pill ${v}">${vendorLabels[v] || v.toUpperCase()}</span></td>
       <td>${r.tag || ""}</td>
       <td><span class="lic-pill ${isGpl2 ? "lic-gpl2" : "lic-gpl3"}">${r.license || "GPL-3.0"}</span></td>
       <td>${starsTxt}</td>
-      <td><div class="pane-actions"><button class="raised-btn raised-xs" data-install-repo="${r.repo}">Install</button><button class="raised-btn raised-xs" data-remove-repo="${r.repo}" title="Remove">×</button></div></td>`;
+      <td><div class="pane-actions"><button class="raised-btn raised-xs" data-install-repo="${r.repo}">Install</button><button class="raised-btn raised-xs" data-fork-repo="${r.repo}">Fork</button><button class="raised-btn raised-xs" data-remove-repo="${r.repo}" title="Remove">×</button></div></td>`;
     tbody.appendChild(tr);
   });
   renderApprovals();
@@ -1112,21 +1163,93 @@ function openConfigModal(modId) {
 }
 
 function handleSearch(query) {
-  const box = $("searchResults"), q = query.trim().toLowerCase();
+  const box = $("searchResults"), raw = query.trim(), q = raw.toLowerCase();
   if (!q || !STATE) { box.classList.add("hidden"); return; }
   const hits = [];
+  if (raw.includes("github.com/") || /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(raw)) {
+    hits.push({ label: `+ Watch '${raw}' in Your Edition`, kind: "Watch Repo", fn: async () => { await submitWatchedRepos(raw, true); } });
+  }
+  const cmds = [
+    { match: "update", label: "Restart to Update ViceDeck from Main Repo", kind: "Action", fn: () => openRestartUpdateModal() },
+    { match: "fork", label: "Fork ViceDeck / Customize Edition (⑂)", kind: "Action", fn: () => openEasyForkModal("launcher") },
+    { match: "megafork", label: "Open MegaFork Studio", kind: "Tab", fn: () => { switchTab("repositories"); switchRepoSubTab("megafork"); } },
+    { match: "discover", label: "Run Repo Discovery Algo", kind: "Tab", fn: () => { switchTab("repositories"); switchRepoSubTab("discover"); } },
+  ];
+  cmds.forEach((c) => { if (q.startsWith(">") || c.match.includes(q.replace(/^>\s*/, ""))) hits.push(c); });
   STATE.config.mods.forEach((m) => { if (m.name.toLowerCase().includes(q)) hits.push({ label: m.name, kind: "Mod", tab: "mods" }); });
   STATE.runtimes_info.forEach((r) => { if (r.name.toLowerCase().includes(q)) hits.push({ label: r.name, kind: "Runtime", tab: "dev" }); });
   STATE.config.tracked_repos.forEach((f) => { if (f.repo.toLowerCase().includes(q)) hits.push({ label: f.repo, kind: "Repo", tab: "repositories" }); });
   (CHAT?.rooms || []).forEach((r) => { if (r.name.toLowerCase().includes(q)) hits.push({ label: `#${r.name}`, kind: "Chat", tab: "messages" }); });
   box.innerHTML = hits.length ? "" : `<div class="search-row"><span class="muted">No matches</span></div>`;
-  hits.slice(0, 7).forEach((h) => {
+  hits.slice(0, 8).forEach((h) => {
     const row = document.createElement("div"); row.className = "search-row";
     row.innerHTML = `<span>${h.label}</span><span class="search-kind">${h.kind}</span>`;
-    row.addEventListener("click", () => { switchTab(h.tab); box.classList.add("hidden"); $("globalSearchInput").value = ""; });
+    row.addEventListener("click", async () => {
+      box.classList.add("hidden"); $("globalSearchInput").value = "";
+      if (h.fn) await h.fn();
+      else switchTab(h.tab);
+    });
     box.appendChild(row);
   });
   box.classList.remove("hidden");
+}
+
+async function submitWatchedRepos(rawText, pin = true) {
+  const clean = String(rawText || "").trim();
+  if (!clean) return showToast("Paste a GitHub URL or owner/repo first.");
+  const r = await api("/api/workshop/import-repos", "POST", { text: clean, pin });
+  if (r.ok) {
+    STATE = r.state;
+    if ($("pasteRepoInput")) $("pasteRepoInput").value = "";
+    renderAll();
+    switchTab("repositories");
+    switchRepoSubTab("tracked");
+    showToast(`Watched ${r.added || 0} new / ${r.updated || 0} updated repo(s)!`);
+  } else showToast(r.error || "Failed to import repos.");
+}
+
+async function checkLauncherUpdate(silent = false) {
+  const res = await api("/api/launcher/update-check");
+  if (!res.ok) return res;
+  LAUNCHER_UPD_INFO = res;
+  const btn = $("restartUpdateBtn");
+  if (btn) {
+    btn.classList.toggle("hot", !!res.update_available);
+    btn.textContent = res.update_available ? "↻ Restart to Update" : "↻ Update";
+  }
+  const box = $("ruStatusBox");
+  if (box) {
+    box.textContent = `Upstream: ${res.upstream} (${res.branch} · ${res.mode.toUpperCase()}) | Local: ${res.local_sha || "--"} | Remote: ${res.remote_sha || (res.check_error || "offline")}${res.remote_subject ? ` — ${res.remote_subject}` : ""}`;
+  }
+  if ($("ruUpstreamInput") && document.activeElement !== $("ruUpstreamInput")) $("ruUpstreamInput").value = res.upstream || "";
+  if (!silent) showToast(res.update_available ? `Update available (${res.remote_sha})!` : "Checked main ViceDeck repo.");
+  return res;
+}
+
+function openEasyForkModal(target = "launcher", presetSlug = "") {
+  if ($("easyForkTargetSel")) $("easyForkTargetSel").value = target;
+  if ($("easyForkEditionInput")) $("easyForkEditionInput").value = STATE?.config?.edition_name || "ViceDeck";
+  if (presetSlug && $("easyForkRepoInput")) $("easyForkRepoInput").value = presetSlug.split("/").pop() || "vicedeck";
+  else if ($("easyForkRepoInput") && !$("easyForkRepoInput").value) $("easyForkRepoInput").value = target === "launcher" ? "vicedeck" : "my-megafork";
+  if (presetSlug && $("easyForkStatusMsg")) LAST_FORK_BROWSER_URL = `https://github.com/${presetSlug}/fork`;
+  $("easyForkModal")?.classList.remove("hidden");
+}
+
+function openRestartUpdateModal() {
+  $("restartUpdateModal")?.classList.remove("hidden");
+  checkLauncherUpdate(true);
+}
+
+function pollReconnectAfterRestart() {
+  let tries = 0;
+  const t = setInterval(async () => {
+    tries++;
+    try {
+      const r = await fetch("/api/health", { cache: "no-store" });
+      if (r.ok) { clearInterval(t); location.reload(); }
+    } catch (_) {}
+    if (tries > 45) clearInterval(t);
+  }, 600);
 }
 
 async function applyWindowCompound(compound) {
@@ -1189,15 +1312,18 @@ function bindEvents() {
   const doStop = async () => { await api("/api/stop", "POST", {}); await refreshState(); showToast("Stopped session cleanly."); };
 
   $("footerPlayBtn").addEventListener("click", () => doPlay(STATE?.config?.display_mode === "dev_docked"));
-  $("devLaunchInsideBtn").addEventListener("click", () => doPlay(true));
-  $("heroDevBtn").addEventListener("click", () => doPlay(true));
-  $("heroSetupFilesBtn").addEventListener("click", () => switchTab("settings"));
-  $("heroConfigureBtn").addEventListener("click", () => switchTab("mods"));
-  $("heroGuideBtn").addEventListener("click", () => switchTab("guide"));
+  $("devLaunchInsideBtn")?.addEventListener("click", () => doPlay(true));
+  $("heroDevBtn")?.addEventListener("click", () => doPlay(true));
+  $("heroSetupFilesBtn")?.addEventListener("click", () => switchTab("settings"));
+  $("heroEasyForkBtn")?.addEventListener("click", () => openEasyForkModal("launcher"));
+  $("openEasyForkBtn")?.addEventListener("click", () => openEasyForkModal("launcher"));
+  $("restartUpdateBtn")?.addEventListener("click", openRestartUpdateModal);
+  $("heroConfigureBtn")?.addEventListener("click", () => switchTab("mods"));
+  $("heroGuideBtn")?.addEventListener("click", () => switchTab("guide"));
   $("footerStopBtn").addEventListener("click", doStop);
   $("vhudStopBtn").addEventListener("click", doStop);
   $("footerPlayingBtn").addEventListener("click", () => switchTab("dev"));
-  $("sideOpenDevBtn").addEventListener("click", () => switchTab("dev"));
+  $("sideOpenDevBtn")?.addEventListener("click", () => switchTab("dev"));
   $("homeOpenMessagesBtn").addEventListener("click", () => switchTab("messages"));
 
   const doFocus = async () => { const r = await api("/api/dev/dock-game", "POST", { mode: "center" }); showToast(r.ok ? "Focused game window." : r.error); };
@@ -1412,7 +1538,114 @@ function bindEvents() {
 
   $("masterModSwitch").addEventListener("change", async (e) => { const r = await api("/api/mods/toggle", "POST", { master: e.target.checked }); if (r.ok) { STATE = r.state; renderAll(); } });
   $("globalSearchInput").addEventListener("input", (e) => handleSearch(e.target.value));
+  $("globalSearchInput").addEventListener("keydown", async (e) => {
+    if (e.key === "Enter") {
+      const val = e.target.value.trim();
+      if (val.includes("github.com/") || /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(val)) {
+        $("searchResults").classList.add("hidden"); e.target.value = "";
+        await submitWatchedRepos(val, true);
+      }
+    } else if (e.key === "Escape") { $("searchResults").classList.add("hidden"); }
+  });
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault(); $("globalSearchInput")?.focus(); $("globalSearchInput")?.select();
+    }
+  });
   document.addEventListener("click", (e) => { if (!e.target.closest("#searchWrap")) $("searchResults").classList.add("hidden"); });
+
+  // Drag & Drop + Paste Repo Watchlist
+  $("importReposBtn")?.addEventListener("click", () => submitWatchedRepos($("pasteRepoInput")?.value, $("pasteRepoPinChk")?.checked !== false));
+  const readDroppedPayload = async (dt) => {
+    if (!dt) return "";
+    if (dt.files && dt.files.length) {
+      let out = "";
+      for (const f of dt.files) {
+        if (f.size <= 512 * 1024 && /\.(txt|json|url|md|csv|list)$/i.test(f.name)) {
+          try { out += "\n" + await f.text(); } catch (_) {}
+        }
+      }
+      if (out.trim()) return out;
+    }
+    return dt.getData("text/uri-list") || dt.getData("text/plain") || "";
+  };
+  const dropZone = $("repoDropZone");
+  if (dropZone) {
+    ["dragenter", "dragover"].forEach((ev) => dropZone.addEventListener(ev, (e) => { e.preventDefault(); dropZone.classList.add("drag-over"); }));
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag-over"));
+    dropZone.addEventListener("drop", async (e) => {
+      e.preventDefault(); e.stopPropagation(); dropZone.classList.remove("drag-over");
+      $("globalDropOverlay")?.classList.add("hidden");
+      const txt = await readDroppedPayload(e.dataTransfer);
+      if (txt) await submitWatchedRepos(txt, $("pasteRepoPinChk")?.checked !== false);
+    });
+  }
+  let dragDepth = 0;
+  window.addEventListener("dragenter", (e) => { if (e.dataTransfer) { dragDepth++; $("globalDropOverlay")?.classList.remove("hidden"); } });
+  window.addEventListener("dragover", (e) => { e.preventDefault(); });
+  window.addEventListener("dragleave", () => { dragDepth = Math.max(0, dragDepth - 1); if (dragDepth === 0) $("globalDropOverlay")?.classList.add("hidden"); });
+  window.addEventListener("drop", async (e) => {
+    e.preventDefault(); dragDepth = 0; $("globalDropOverlay")?.classList.add("hidden");
+    const txt = await readDroppedPayload(e.dataTransfer);
+    if (txt && (txt.includes("github.com/") || /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+/m.test(txt))) {
+      await submitWatchedRepos(txt, true);
+    }
+  });
+
+  // Easy Fork & Custom Edition Modal + Restart to Update Modal
+  $("closeEasyForkBtn")?.addEventListener("click", () => $("easyForkModal")?.classList.add("hidden"));
+  $("easyForkOpenWebBtn")?.addEventListener("click", () => api("/api/open-external", "POST", { url: LAST_FORK_BROWSER_URL }));
+  const runEasyForkAction = async (autoPush) => {
+    const ed = ($("easyForkEditionInput")?.value || "").trim();
+    if (ed) await api("/api/paths", "POST", { edition_name: ed });
+    const tok = ($("easyForkTokenInput")?.value || "").trim();
+    if (tok) await api("/api/ai/config", "POST", { github_token: tok });
+    const r = await api("/api/dev/fork-self", "POST", {
+      target: $("easyForkTargetSel")?.value || "launcher",
+      github_user: $("easyForkUserInput")?.value || "",
+      fork_repo_name: $("easyForkRepoInput")?.value || "",
+      branch: $("easyForkBranchInput")?.value || "custom/my-edition",
+      create_via_api: true,
+      auto_push: autoPush,
+    });
+    if (r.ok) {
+      LAST_FORK_BROWSER_URL = r.browser_fork_url || LAST_FORK_BROWSER_URL;
+      if ($("easyForkStatusMsg")) $("easyForkStatusMsg").textContent = r.message;
+      await refreshState();
+      showToast(autoPush ? "Pushed your edition fork!" : "Edition fork remote & branch ready!");
+    } else {
+      if ($("easyForkStatusMsg")) $("easyForkStatusMsg").textContent = r.error || "Check your GitHub handle.";
+      if (r.browser_fork_url) LAST_FORK_BROWSER_URL = r.browser_fork_url;
+      showToast(r.error || "Fork setup incomplete.");
+    }
+  };
+  $("easyForkSaveBtn")?.addEventListener("click", () => runEasyForkAction(false));
+  $("easyForkPushBtn")?.addEventListener("click", () => runEasyForkAction(true));
+
+  $("closeRestartUpdateBtn")?.addEventListener("click", () => $("restartUpdateModal")?.classList.add("hidden"));
+  $("cancelRestartUpdateBtn")?.addEventListener("click", () => $("restartUpdateModal")?.classList.add("hidden"));
+  $("ruCheckBtn")?.addEventListener("click", async () => {
+    const up = ($("ruUpstreamInput")?.value || "").trim();
+    if (up) await api("/api/paths", "POST", { launcher_upstream: up });
+    await checkLauncherUpdate(false);
+  });
+  $("ruDryRunBtn")?.addEventListener("click", async () => {
+    const r = await api("/api/launcher/self-update", "POST", { upstream: $("ruUpstreamInput")?.value || "", dry_run: true, restart: false });
+    if ($("ruStatusBox")) $("ruStatusBox").textContent = r.message || r.error;
+    showToast(r.ok ? "Dry-run verified protected paths!" : r.error);
+  });
+  $("applyRestartUpdateBtn")?.addEventListener("click", async () => {
+    if ($("ruStatusBox")) $("ruStatusBox").textContent = "Pulling update from main ViceDeck repo & preparing clean restart...";
+    const r = await api("/api/launcher/self-update", "POST", { upstream: $("ruUpstreamInput")?.value || "", dry_run: false, restart: true });
+    if (r.ok) {
+      if ($("ruStatusBox")) $("ruStatusBox").textContent = r.message;
+      showToast(r.message);
+      if (r.restarting && !PAGES_MODE) pollReconnectAfterRestart();
+    } else {
+      if ($("ruStatusBox")) $("ruStatusBox").textContent = r.error || "Update failed.";
+      showToast(r.error || "Update failed.");
+    }
+  });
 
   document.body.addEventListener("change", async (e) => {
     const tid = e.target.dataset?.toggleId;
@@ -1430,6 +1663,8 @@ function bindEvents() {
     if (d.installRepo) { switchTab("dev"); switchDevSubTab("viewport"); const r = await api("/api/workshop/install-repo", "POST", { repo: d.installRepo }); showToast(r.ok ? `Cloning/pulling ${d.installRepo}...` : r.error); return; }
     if (d.installRt) { switchTab("dev"); switchDevSubTab("viewport"); const r = await api("/api/runtime/install", "POST", { runtime_id: d.installRt }); showToast(r.ok ? `Cloning/pulling ${d.installRt}...` : r.error); return; }
     if (d.removeRepo) { SELECTED_REPOS.delete(d.removeRepo); const r = await api("/api/workshop/remove-repo", "POST", { repo: d.removeRepo }); if (r.ok) { STATE = r.state; renderRepositories(); showToast(`Removed ${d.removeRepo}`); } return; }
+    if (d.pinRepo) { const r = await api("/api/workshop/pin-repo", "POST", { repo: d.pinRepo }); if (r.ok) { STATE = r.state; renderRepositories(); showToast(`${r.pinned ? "Pinned ★" : "Unpinned"} ${r.repo}`); } return; }
+    if (d.forkRepo) { openEasyForkModal("runtime", d.forkRepo); return; }
     if (d.approveId) { const r = await api("/api/approvals/approve", "POST", { id: d.approveId }); if (r.ok) { APPROVALS = r.approvals; renderApprovals(); await loadChatState(); showToast(r.message || "Approved!"); } else showToast(r.error); return; }
     if (d.rejectId) { const r = await api("/api/approvals/reject", "POST", { id: d.rejectId }); if (r.ok) { APPROVALS = r.approvals; renderApprovals(); showToast("Rejected commit."); } return; }
     if (d.trackDisc) {
@@ -1520,8 +1755,15 @@ function bindEvents() {
   });
 
   $("savePathsBtn").addEventListener("click", async () => {
-    const r = await api("/api/paths", "POST", { game_exe: $("settingGameExe").value, workspace_dir: $("settingWorkspaceDir").value, mods_dir: $("settingModsDir").value, tracker_url: $("settingTrackerUrl").value });
-    if (r.ok) { STATE = r.state; renderAll(); showToast("Workspace paths saved!"); }
+    const r = await api("/api/paths", "POST", {
+      game_exe: $("settingGameExe").value,
+      workspace_dir: $("settingWorkspaceDir").value,
+      mods_dir: $("settingModsDir").value,
+      tracker_url: $("settingTrackerUrl").value,
+      edition_name: $("settingEditionName")?.value || "ViceDeck",
+      launcher_upstream: $("settingLauncherUpstream")?.value || "vicedeck-community/vicedeck",
+    });
+    if (r.ok) { STATE = r.state; renderAll(); showToast("Paths & edition settings saved!"); }
   });
 
   $("exportBundleBtn").addEventListener("click", async () => {
@@ -1575,7 +1817,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     await initPagesDB();
   }
   await refreshState();
-  await Promise.all([loadFeed24h(), loadChatState(), loadApprovals(), loadUpdatesStatus()]);
+  await Promise.all([loadFeed24h(), loadChatState(), loadApprovals(), loadUpdatesStatus(), checkLauncherUpdate(true)]);
   renderHomeLower();
   connectSSE();
   if (PAGES_MODE) showToast("GitHub Pages Interactive Preview active");

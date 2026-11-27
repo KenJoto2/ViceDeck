@@ -498,6 +498,9 @@ class LauncherState:
                 "approvals_count": len([a for a in load_approvals() if a.get("status") == "pending"]),
                 "updates_count": len([u for u in UPDATE_SENSOR.updates if u.get("status") == "new"]) if "UPDATE_SENSOR" in globals() else 0,
                 "tracker_updated": UPDATE_SENSOR.tracker_updated if "UPDATE_SENSOR" in globals() else "",
+                "edition_name": self.config.get("edition_name", "ViceDeck"),
+                "launcher_upstream": self.config.get("launcher_upstream", "vicedeck-community/vicedeck"),
+                "launcher_branch": self.config.get("launcher_branch", "main"),
                 "ai_config": {
                     "endpoint": ai_cur["endpoint"],
                     "model": ai_cur["model"],
@@ -1937,6 +1940,321 @@ def scan_workshop_repos() -> dict[str, Any]:
     return {"ok": True, "repos": results, "tracker": tracker_summary}
 
 
+PROTECTED_USER_PATHS = {"config.json", "workspace", ".vicedeck.local.json", "chat_store.json", "approvals.json", "update_state.json", "logs", ".git"}
+
+
+def _extract_repo_slugs(raw_text: str = "", repos_list: list[Any] | None = None) -> list[dict[str, Any]]:
+    extracted: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    def _add(slug: str, meta: dict[str, Any] | None = None) -> None:
+        clean = slug.strip().strip("/").removesuffix(".git")
+        parts = clean.split("/")
+        if len(parts) < 2:
+            return
+        owner, repo = parts[0], parts[1]
+        if owner.lower() in {"http:", "https:", "github.com", "orgs", "users", "topics", "search", "explore", "settings"}:
+            return
+        if not re.match(r"^[A-Za-z0-9_.-]+$", owner) or not re.match(r"^[A-Za-z0-9_.-]+$", repo):
+            return
+        canonical = f"{owner}/{repo}"
+        k = canonical.lower()
+        if k in seen:
+            return
+        seen.add(k)
+        row = dict(meta or {})
+        row["repo"] = canonical
+        extracted.append(row)
+
+    for it in (repos_list or []):
+        if isinstance(it, str):
+            raw_text = f"{raw_text}\n{it}"
+        elif isinstance(it, dict) and it.get("repo"):
+            _add(str(it["repo"]), it)
+
+    txt = (raw_text or "").strip()
+    if txt.startswith(("{", "[")):
+        try:
+            parsed = json.loads(txt)
+            arr = parsed.get("tracked_repos", []) if isinstance(parsed, dict) else (parsed if isinstance(parsed, list) else [])
+            for item in arr:
+                if isinstance(item, str):
+                    _add(item)
+                elif isinstance(item, dict) and item.get("repo"):
+                    _add(str(item["repo"]), item)
+            if extracted:
+                return extracted
+        except Exception:
+            pass
+
+    for m in re.finditer(r"https?://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)", txt, re.IGNORECASE):
+        _add(m.group(1))
+    for m in re.finditer(r"git@github\.com:([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)", txt, re.IGNORECASE):
+        _add(m.group(1))
+    for line in re.split(r"[\r\n,;\s]+", txt):
+        tok = line.strip().strip("\"'<>[]()")
+        if "/" in tok and not tok.startswith(("http", "git@", ".", "/")):
+            _add(tok)
+    return extracted
+
+
+def import_watched_repos(text: str = "", repos_list: list[Any] | None = None, pin: bool = False) -> dict[str, Any]:
+    candidates = _extract_repo_slugs(text, repos_list)
+    if not candidates:
+        return {"ok": False, "error": "No valid GitHub repositories (owner/repo or https://github.com/owner/repo) detected."}
+
+    headers = _github_headers()
+    rate_limited = False
+    gh_looked = 0
+    added = 0
+    updated = 0
+
+    with STATE.lock:
+        tracked = list(STATE.config.get("tracked_repos", []))
+        by_lower = {str(r.get("repo", "")).lower(): r for r in tracked if r.get("repo")}
+
+    for cand in candidates:
+        slug = cand["repo"]
+        desc = str(cand.get("tag") or "")
+        lic = str(cand.get("license") or "")
+        if not rate_limited and gh_looked < 15:
+            try:
+                req = urllib.request.Request(f"https://api.github.com/repos/{slug}", headers=headers)
+                with urllib.request.urlopen(req, timeout=4) as resp:
+                    gdata = json.loads(resp.read().decode("utf-8"))
+                gh_looked += 1
+                lic = (gdata.get("license") or {}).get("spdx_id") or lic or "GPL-3.0-or-later"
+                desc = _sanitize_tracker_text(str(gdata.get("description") or ""))[:64] or desc
+            except urllib.error.HTTPError as he:
+                if he.code in (403, 429):
+                    rate_limited = True
+            except Exception:
+                pass
+
+        meta = _infer_repo_meta(slug, desc, lic)
+        entry = {
+            "repo": slug,
+            "tag": cand.get("tag") or desc or f"Watched {meta['category'].title()}",
+            "category": cand.get("category") or meta["category"],
+            "vendor": cand.get("vendor") or meta["vendor"],
+            "license": lic or meta["license"],
+            "combinable": bool(meta["combinable"]),
+            "pinned": bool(pin or cand.get("pinned", False)),
+        }
+        k = slug.lower()
+        if k in by_lower:
+            by_lower[k].update(entry)
+            updated += 1
+        else:
+            by_lower[k] = entry
+            tracked.append(entry)
+            added += 1
+
+    with STATE.lock:
+        STATE.config["tracked_repos"] = tracked
+        STATE.save_config()
+    STATE.append_log(f"[watchlist] Imported {added} new, updated {updated} watched repo(s).")
+    return {"ok": True, "added": added, "updated": updated, "count": len(candidates), "rate_limited": rate_limited, "state": STATE.snapshot()}
+
+
+def toggle_pin_repo(repo_slug: str, pinned: bool | None = None) -> dict[str, Any]:
+    slug_l = repo_slug.strip().lower()
+    if not slug_l:
+        return {"ok": False, "error": "Repository slug required."}
+    found = None
+    with STATE.lock:
+        for r in STATE.config.get("tracked_repos", []):
+            if str(r.get("repo", "")).lower() == slug_l:
+                r["pinned"] = (not bool(r.get("pinned"))) if pinned is None else bool(pinned)
+                found = r
+                break
+        if found:
+            STATE.save_config()
+    if not found:
+        return {"ok": False, "error": f"Tracked repository '{repo_slug}' not found."}
+    return {"ok": True, "repo": found["repo"], "pinned": bool(found["pinned"]), "state": STATE.snapshot()}
+
+
+def _resolve_launcher_upstream() -> tuple[str, str]:
+    up = str(STATE.config.get("launcher_upstream") or "").strip()
+    br = str(STATE.config.get("launcher_branch") or "main").strip() or "main"
+    if (ROOT / ".git").exists() and (not up or up == "vicedeck-community/vicedeck"):
+        for rname in ("upstream", "origin"):
+            rc, rurl = _run_git(ROOT, ["remote", "get-url", rname], timeout=3)
+            if rc == 0 and "github.com" in rurl:
+                m = re.search(r"github\.com[:/]([^/\s]+/[^/\s.]+)", rurl)
+                if m:
+                    up = m.group(1)
+                    break
+    return up or "vicedeck-community/vicedeck", br
+
+
+def check_launcher_update() -> dict[str, Any]:
+    upstream, branch = _resolve_launcher_upstream()
+    is_git = (ROOT / ".git").exists()
+    local_sha = ""
+    if is_git:
+        rc, out = _run_git(ROOT, ["rev-parse", "HEAD"], timeout=3)
+        if rc == 0:
+            local_sha = out.strip()
+    else:
+        local_sha = str(STATE.config.get("launcher_commit_sha") or "").strip()
+
+    remote_sha, remote_subj, remote_date, check_err = "", "", "", ""
+    try:
+        req = urllib.request.Request(f"https://api.github.com/repos/{upstream}/commits/{branch}", headers=_github_headers())
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            cdata = json.loads(resp.read().decode("utf-8"))
+        remote_sha = str(cdata.get("sha") or "")
+        cm = cdata.get("commit") or {}
+        remote_subj = _sanitize_tracker_text((cm.get("message") or "").splitlines()[0][:100])
+        remote_date = str((cm.get("committer") or {}).get("date") or "")[:19].replace("T", " ")
+    except Exception as exc:
+        check_err = str(exc)[:120]
+
+    update_avail = bool(remote_sha and local_sha and not remote_sha.lower().startswith(local_sha[:10].lower())) or bool(remote_sha and not local_sha and not is_git)
+    return {
+        "ok": True,
+        "upstream": upstream,
+        "branch": branch,
+        "mode": "git" if is_git else "zip",
+        "local_sha": local_sha[:10] if local_sha else ("zip-install" if not is_git else ""),
+        "remote_sha": remote_sha[:10] if remote_sha else "",
+        "remote_subject": remote_subj,
+        "remote_date": remote_date,
+        "update_available": update_avail,
+        "protected_paths": sorted(PROTECTED_USER_PATHS),
+        "check_error": check_err,
+    }
+
+
+def _apply_zip_update_stream(zip_bytes: bytes, target_root: Path) -> list[str]:
+    updated: list[str] = []
+    target_res = target_root.resolve()
+    with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as zf:
+        names = [n for n in zf.namelist() if n and not n.endswith("/")]
+        top_prefix = ""
+        if names and all("/" in n for n in names):
+            first_seg = names[0].split("/", 1)[0]
+            if all(n.startswith(first_seg + "/") for n in names):
+                top_prefix = first_seg + "/"
+        for member in zf.infolist():
+            if member.is_dir():
+                continue
+            rel_str = member.filename[len(top_prefix):] if top_prefix and member.filename.startswith(top_prefix) else member.filename
+            rel_p = Path(rel_str)
+            if not rel_str or rel_p.is_absolute() or ".." in rel_p.parts:
+                continue
+            if rel_p.parts[0] in PROTECTED_USER_PATHS:
+                continue
+            out_p = (target_root / rel_p).resolve()
+            if not str(out_p).startswith(str(target_res)):
+                continue
+            out_p.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open(member, "r") as src_f, out_p.open("wb") as dst_f:
+                shutil.copyfileobj(src_f, dst_f)
+            updated.append(rel_str)
+    return updated
+
+
+def apply_launcher_self_update(upstream_ovr: str = "", branch_ovr: str = "", restart: bool = True, dry_run: bool = False) -> dict[str, Any]:
+    info = check_launcher_update()
+    upstream = upstream_ovr.strip() or info["upstream"]
+    branch = branch_ovr.strip() or info["branch"]
+    mode = info["mode"]
+
+    if upstream_ovr.strip() or branch_ovr.strip():
+        with STATE.lock:
+            STATE.config["launcher_upstream"] = upstream
+            STATE.config["launcher_branch"] = branch
+            STATE.save_config()
+
+    if dry_run:
+        return {
+            "ok": True,
+            "dry_run": True,
+            "mode": mode,
+            "upstream": upstream,
+            "branch": branch,
+            "local_sha": info["local_sha"],
+            "remote_sha": info["remote_sha"],
+            "update_available": info["update_available"],
+            "protected_paths": info["protected_paths"],
+            "message": f"Dry-run: would pull {upstream} ({branch}) via {mode.upper()} preserving {', '.join(sorted(PROTECTED_USER_PATHS))}.",
+        }
+
+    updated_files: list[str] = []
+    if mode == "git":
+        url = f"https://github.com/{upstream}.git" if "/" in upstream and not upstream.startswith(("http://", "https://")) else upstream
+        rc_s, st_out = _run_git(ROOT, ["status", "--short"], timeout=5)
+        stashed = False
+        if rc_s == 0 and st_out.strip():
+            rc_st, _ = _run_git(ROOT, ["stash", "push", "-u", "-m", "vicedeck-autoupdate"], timeout=10)
+            stashed = (rc_st == 0)
+        rc_f, out_f = _run_git(ROOT, ["fetch", url, branch, "--depth=30"], timeout=45)
+        if rc_f != 0:
+            if stashed:
+                _run_git(ROOT, ["stash", "pop"], timeout=10)
+            return {"ok": False, "error": f"Failed fetching {upstream} ({branch}): {out_f[:180]}"}
+        rc_m, out_m = _run_git(ROOT, ["merge", "--ff-only", "FETCH_HEAD"], timeout=15)
+        if rc_m != 0:
+            rc_m2, out_m2 = _run_git(ROOT, ["merge", "--no-edit", "FETCH_HEAD"], timeout=15)
+            if rc_m2 != 0:
+                _run_git(ROOT, ["merge", "--abort"], timeout=5)
+                if stashed:
+                    _run_git(ROOT, ["stash", "pop"], timeout=10)
+                return {"ok": False, "error": f"Update merge conflict (aborted cleanly): {out_m2[:180]}"}
+        if stashed:
+            _run_git(ROOT, ["stash", "pop"], timeout=10)
+        _, diff_out = _run_git(ROOT, ["diff", "--name-only", "HEAD@{1}..HEAD"], timeout=5)
+        updated_files = diff_out.splitlines()[:40] or ["git fast-forward complete"]
+    else:
+        zip_url = f"https://github.com/{upstream}/archive/refs/heads/{branch}.zip"
+        try:
+            req = urllib.request.Request(zip_url, headers={"User-Agent": "ViceDeck-Updater/2.2"})
+            with urllib.request.urlopen(req, timeout=45) as resp:
+                zbytes = resp.read()
+        except Exception as exc:
+            return {"ok": False, "error": f"Failed downloading update ZIP from {zip_url}: {exc}"}
+        updated_files = _apply_zip_update_stream(zbytes, ROOT)
+        if info.get("remote_sha"):
+            with STATE.lock:
+                STATE.config["launcher_commit_sha"] = info["remote_sha"]
+                STATE.save_config()
+
+    STATE.append_log(f"[self-update] Updated {len(updated_files)} item(s) from {upstream}@{branch} ({mode}).")
+    if restart:
+        def _restart_soon() -> None:
+            time.sleep(0.5)
+            try:
+                TRAY.remove()
+            except Exception:
+                pass
+            if os.environ.get("VICEDECK_SUPERVISED") == "1":
+                os._exit(0)
+            try:
+                subprocess.Popen(
+                    [sys.executable, str(ROOT / "server.py"), *sys.argv[1:]],
+                    cwd=str(ROOT),
+                    creationflags=(subprocess.CREATE_NEW_PROCESS_GROUP | _no_win_flag()) if os.name == "nt" else 0,
+                )
+            except Exception:
+                pass
+            os._exit(0)
+
+        threading.Thread(target=_restart_soon, daemon=True).start()
+
+    return {
+        "ok": True,
+        "restarting": bool(restart),
+        "mode": mode,
+        "upstream": upstream,
+        "branch": branch,
+        "updated_files": updated_files[:30],
+        "message": f"Updated {len(updated_files)} file(s) from {upstream}. {'Restarting ViceDeck...' if restart else 'Ready.'}",
+    }
+
+
 def fetch_source_commits(repo_slug: str, count: int = 8) -> dict[str, Any]:
     entry = next((r for r in STATE.config["tracked_repos"] if r["repo"] == repo_slug), None)
     if not entry:
@@ -2207,6 +2525,7 @@ AGENT_TOOLS = [
     {"tool": "check_updates", "description": "Poll PortWatch and tracked GitHub repositories for newly pushed commits or efforts.", "args_schema": {}},
     {"tool": "integrate_update", "description": "Integrate a sensed repository update via queue_approval, cherry_pick, pull_runtime, or merge_megafork.", "args_schema": {"repo": "string", "sha": "string", "target_runtime_id": "string", "strategy": "string"}},
     {"tool": "build_megafork", "description": "Clone a base mainline repo and merge multiple GPL-3.0 forks into a personal MegaFork branch.", "args_schema": {"name": "string", "base_repo": "string", "source_repos": ["owner/repo"], "dry_run": "boolean"}},
+    {"tool": "import_repos", "description": "Bulk-import pasted/dropped GitHub repository URLs or owner/repo lists into the watchlist.", "args_schema": {"text": "string", "pin": "boolean"}},
     {"tool": "install_runtime", "description": "Clone or pull an upstream runtime fork into ./workspace/runtimes.", "args_schema": {"runtime_id": "string"}},
     {"tool": "aggregate_forks", "description": "Audit and queue/combine multiple GPL-3.0 forks onto a runtime target.", "args_schema": {"target_runtime_id": "string", "repos": ["owner/repo"], "mode": "approval_queue|combine_branch"}},
     {"tool": "submit_approval", "description": "Submit a fork commit to the GPL-2.0 Firewall & Commit Approvals Queue.", "args_schema": {"runtime_id": "string", "source_repo": "string", "sha": "string", "subject": "string"}},
@@ -2597,6 +2916,9 @@ def execute_agent_plan(steps: list[dict[str, Any]]) -> dict[str, Any]:
             elif tool == "build_megafork":
                 r = build_megafork(str(args.get("name", "ViceDeck MegaFork")), str(args.get("base_repo", "Marvisak/VIctory")), list(args.get("source_repos") or []), str(args.get("vendor", "cross")), bool(args.get("auto_build", False)), bool(args.get("dry_run", True)))
                 results.append({"tool": tool, "ok": bool(r.get("ok")), "detail": r.get("message") or r.get("error", "")})
+            elif tool == "import_repos":
+                r = import_watched_repos(str(args.get("text", "")), list(args.get("repos") or []), bool(args.get("pin", False)))
+                results.append({"tool": tool, "ok": bool(r.get("ok")), "detail": f"Added {r.get('added', 0)}, updated {r.get('updated', 0)} repo(s)."})
             elif tool == "install_runtime":
                 r = install_runtime_repo(str(args.get("runtime_id", STATE.config.get("active_runtime"))))
                 results.append({"tool": tool, "ok": bool(r.get("ok")), "detail": r.get("kind") or r.get("error", "")})
@@ -3205,6 +3527,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json(200, get_curated_catalog())
         if path == "/api/updates/status":
             return self._send_json(200, UPDATE_SENSOR.status_payload())
+        if path == "/api/launcher/update-check":
+            return self._send_json(200, check_launcher_update())
         if path == "/api/ai/config":
             cfg = _load_local_ai_cfg()
             return self._send_json(200, {"ok": True, "endpoint": cfg["endpoint"], "model": cfg["model"], "has_key": bool(cfg["api_key"]), "has_github_token": bool(cfg.get("github_token"))})
@@ -3308,6 +3632,10 @@ class Handler(BaseHTTPRequestHandler):
                     g["game_dir"] = str(Path(g["exe"]).parent)
                 if body.get("mods_dir"):
                     g["mods_dir"] = str(body["mods_dir"]).strip()
+                if "edition_name" in body and str(body["edition_name"]).strip():
+                    STATE.config["edition_name"] = str(body["edition_name"]).strip()
+                if "launcher_upstream" in body and str(body["launcher_upstream"]).strip():
+                    STATE.config["launcher_upstream"] = str(body["launcher_upstream"]).strip()
                 STATE.save_config()
             return self._send_json(200, {"ok": True, "state": STATE.snapshot()})
         if path == "/api/config/import":
@@ -3349,6 +3677,20 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/workshop/scan":
             return self._send_json(200, scan_workshop_repos())
+        if path == "/api/workshop/import-repos":
+            res = import_watched_repos(str(body.get("text", "")), list(body.get("repos") or []), bool(body.get("pin", False)))
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/workshop/pin-repo":
+            res = toggle_pin_repo(str(body.get("repo", "")), body.get("pinned"))
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/launcher/self-update":
+            res = apply_launcher_self_update(
+                str(body.get("upstream", "")),
+                str(body.get("branch", "")),
+                bool(body.get("restart", True)),
+                bool(body.get("dry_run", False)),
+            )
+            return self._send_json(200 if res.get("ok") else 400, res)
         if path == "/api/workshop/discover":
             res = discover_repos(
                 str(body.get("query", "")),
@@ -3544,7 +3886,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/settings":
             with STATE.lock:
-                for key in ("active_game", "active_runtime", "active_preset", "console", "window_size", "display_mode", "fullscreen", "smooth_motion", "auto_enter_game", "save_slot", "selected_mod_id", "master_mods_enabled", "play_mode"):
+                for key in ("active_game", "active_runtime", "active_preset", "console", "window_size", "display_mode", "fullscreen", "smooth_motion", "auto_enter_game", "save_slot", "selected_mod_id", "master_mods_enabled", "play_mode", "edition_name", "launcher_upstream", "launcher_branch"):
                     if key in body:
                         STATE.config[key] = body[key]
                 if "custom_env" in body and isinstance(body["custom_env"], dict):
