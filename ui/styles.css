@@ -508,3 +508,23 @@ h1, h2, .brand-title, .nav-item, .raised-btn, .seg-btn, .footer-lbl, .card-head,
 .upd-item-desc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--text-muted); margin-top: 3px; }
 .upd-item-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; white-space: nowrap; }
 .upd-section-lbl { font-size: 10.5px; font-weight: 800; letter-spacing: 0.7px; color: var(--text-muted); text-transform: uppercase; margin: 4px 0 2px; }
+.sentiment-card { margin-bottom: 12px; }
+.sentiment-meter { height: 7px; border-radius: 4px; overflow: hidden; display: flex; margin: 0 12px 12px; background: var(--bg-input); }
+.sent-seg { height: 100%; transition: width 0.3s ease; }
+.sent-seg.bull { background: linear-gradient(90deg, #22c55e, #38d96b); }
+.sent-seg.neut { background: #64748b; }
+.sent-seg.caut { background: linear-gradient(90deg, #f59e0b, #ef4444); }
+.sent-pill { font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.4px; }
+.sent-pill.bullish { background: rgba(56, 217, 107, 0.16); color: #6ef097; border: 1px solid rgba(56, 217, 107, 0.35); }
+.sent-pill.neutral { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.28); }
+.sent-pill.cautious { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.38); }
+.news-grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 12px; align-items: start; }
+.tweet-card { display: flex; gap: 11px; padding: 11px 13px; background: var(--bg-input); border: 1px solid rgba(255,255,255,0.06); border-radius: 8px; }
+.tweet-avatar { width: 34px; height: 34px; border-radius: 8px; background: var(--vice-gradient); color: #fff; font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.tweet-body-col { flex: 1; min-width: 0; }
+.tweet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.tweet-text { font-size: 12.5px; color: #e2e8f0; line-height: 1.45; margin: 5px 0; }
+.tweet-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--text-muted); flex-wrap: wrap; }
+.dl-steps-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.dl-step-card { padding: 11px; border-radius: 8px; background: var(--bg-input); border: 1px solid rgba(255,255,255,0.07); display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
+.dl-step-num { width: 22px; height: 22px; border-radius: 6px; background: var(--vice-gradient); color: #fff; font-weight: 800; font-size: 12px; display: flex; align-items: center; justify-content: center; }

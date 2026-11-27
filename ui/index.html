@@ -82,6 +82,7 @@
             <button class="raised-btn raised-xs" id="openEasyForkBtn" title="Fork ViceDeck or create your own edition">⑂ Fork</button>
             <button class="raised-btn raised-xs updates-pill" id="updatesPillBtn" title="PortWatch &amp; Repo Update Sensor">🔔 0 Updates</button>
             <button class="raised-btn raised-xs" id="topFocusBtn" title="Center / Focus Active Game Window"><span class="tray-dot" id="trayDot"></span> Focus</button>
+            <button class="raised-btn raised-play-sm hidden" id="pagesDownloadTopBtn" title="Download standalone ViceDeck Windows ZIP">⬇ Download ViceDeck</button>
             <span class="dev-badge hidden" id="devModePill">DEV HOT</span>
             <span class="pages-badge hidden" id="pagesModePill" title="Running interactively in GitHub Pages Static Preview">PAGES PREVIEW</span>
           </div>
@@ -107,6 +108,7 @@
                 <p class="hero-sub" id="heroStackSubtitle">NVIDIA 8GB Stack · NVIDIA 8GB Speed</p>
               </div>
               <div class="hero-action-strip">
+                <button class="raised-btn raised-play-sm hidden" id="pagesDownloadHeroBtn">⬇ Download This Launcher</button>
                 <button class="raised-btn raised-outline" id="heroSetupWizardBtn">⚙ Setup Wizard</button>
                 <button class="raised-btn raised-outline" id="heroSetupFilesBtn">Paths &amp; Files</button>
                 <button class="raised-btn raised-outline" id="heroEasyForkBtn">⑂ Fork Edition</button>
@@ -223,7 +225,7 @@
           <div class="grey-card hidden" id="addRepoForm" style="margin-bottom:12px;">
             <div class="card-head"><span>ADD SINGLE GITHUB REPOSITORY</span></div>
             <div class="combiner-bar">
-              <input type="text" id="addRepoSlugInput" class="grey-input" style="flex:1.4;" placeholder="owner/repository-name" />
+              <input type="text" id="addRepoSlugInput" class="grey-input" style="flex:1.4;" placeholder="owner/repo (e.g. Belobug/VIctory-Belobug-AMD)" />
               <select id="addRepoCatSelect" class="grey-input">
                 <option value="fork">Fork</option>
                 <option value="main">Mainline</option>
@@ -396,7 +398,7 @@
                     </div>
                   </div>
                   <div class="combiner-bar hidden" id="manualApprovalForm">
-                    <input type="text" id="appRepoInput" class="grey-input rect-sm" style="flex:1;" placeholder="owner/repo" />
+                    <input type="text" id="appRepoInput" class="grey-input rect-sm" style="flex:1;" placeholder="e.g. fxceless/victory-fork" />
                     <input type="text" id="appShaInput" class="grey-input rect-sm" style="width:95px;" placeholder="SHA" />
                     <input type="text" id="appSubjInput" class="grey-input rect-sm" style="flex:1.2;" placeholder="Commit summary..." />
                     <button class="raised-btn raised-play-sm" id="submitManualApprovalBtn">Submit</button>
@@ -763,25 +765,67 @@
           </div>
         </section>
 
-        <!-- NEWS -->
+        <!-- NEWS & X/TWITTER SENTIMENT -->
         <section class="tab-pane" id="tab-news">
           <div class="pane-head">
             <div>
-              <h2>News, Community &amp; 24H Pulse</h2>
-              <p class="sub">Release updates, AMD + NVIDIA preset highlights, P2P mesh status, and AI tooling notes.</p>
+              <h2>X / Twitter Sentiment, News &amp; 24H Pulse</h2>
+              <p class="sub">Follow @handles, #topics, or public RSS feeds with live community sentiment scoring alongside release &amp; mesh updates.</p>
             </div>
             <div class="pane-actions">
-              <button class="raised-btn raised-play-sm" id="refreshNewsBtn">↻ Refresh Feed</button>
+              <button class="raised-btn raised-play-sm" id="refreshNewsBtn">↻ Refresh Feed &amp; Tweets</button>
             </div>
           </div>
-          <div class="two-col">
-            <div class="grey-card">
-              <div class="card-head"><span>ACTIVITY &amp; RELEASE NOTES</span></div>
-              <div class="news-full-list" id="newsFullList"></div>
+
+          <div class="grey-card sentiment-card">
+            <div class="card-head" style="flex-wrap:wrap;gap:8px;">
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <span>COMMUNITY X / TWITTER SENTIMENT</span>
+                <span class="sent-pill bullish" id="twOverallBadge">BULLISH</span>
+                <span class="mono-stat" id="twSentimentStats">--% Bullish · --% Neutral · --% Cautious</span>
+              </div>
+              <div class="pane-actions">
+                <div class="seg-group seg-sm" id="twSentimentFilter">
+                  <button class="seg-btn active" data-twsent="all">All</button>
+                  <button class="seg-btn" data-twsent="bullish">Bullish</button>
+                  <button class="seg-btn" data-twsent="neutral">Neutral</button>
+                  <button class="seg-btn" data-twsent="cautious">Cautious</button>
+                </div>
+                <input type="text" id="twSearchInput" class="grey-input rect-sm" style="width:170px;" placeholder="Filter tweets..." />
+              </div>
             </div>
+            <div class="sentiment-meter">
+              <div class="sent-seg bull" id="twBarBull" style="width:60%;"></div>
+              <div class="sent-seg neut" id="twBarNeut" style="width:25%;"></div>
+              <div class="sent-seg caut" id="twBarCaut" style="width:15%;"></div>
+            </div>
+          </div>
+
+          <div class="news-grid">
             <div class="grey-card">
-              <div class="card-head"><span>PLATFORM &amp; MESH CHANNELS</span></div>
-              <div class="socials-list" id="newsSocialsBox"><div class="muted">Loading...</div></div>
+              <div class="card-head">
+                <span>X / TWITTER NEWS &amp; COMMUNITY TWEETS</span>
+                <span class="muted" id="twUpdatedLabel" style="font-size:11px;">Live Pulse</span>
+              </div>
+              <div class="combiner-bar">
+                <input type="text" id="twFollowInput" class="grey-input rect-sm" style="flex:1;" placeholder="Follow @handle, #topic, or public RSS/Nitter URL..." />
+                <button class="raised-btn raised-play-sm" id="twFollowBtn">+ Follow</button>
+              </div>
+              <div class="env-chips" id="twFollowedChips" style="padding:8px 12px 4px;"></div>
+              <div class="commits-list" id="twTweetList" style="max-height:390px;padding:10px 12px;gap:8px;">
+                <div class="muted">Loading X / Twitter community pulse...</div>
+              </div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:12px;">
+              <div class="grey-card">
+                <div class="card-head"><span>ACTIVITY &amp; RELEASE NOTES</span></div>
+                <div class="news-full-list" id="newsFullList"></div>
+              </div>
+              <div class="grey-card">
+                <div class="card-head"><span>PLATFORM &amp; MESH CHANNELS</span></div>
+                <div class="socials-list" id="newsSocialsBox"><div class="muted">Loading...</div></div>
+              </div>
             </div>
           </div>
         </section>
@@ -1160,7 +1204,7 @@ Launch-ViceDeck.bat --install-extras</pre>
                     </label>
                   </div>
                   <div class="two-col">
-                    <label>Main ViceDeck Upstream Repo <input type="text" id="settingLauncherUpstream" class="grey-input rect-sm" placeholder="vicedeck-community/vicedeck" /></label>
+                    <label>Main ViceDeck Upstream Repo <input type="text" id="settingLauncherUpstream" class="grey-input rect-sm" placeholder="Auto-detected from git remote (or paste owner/repo)" /></label>
                     <label>Upstream Branch <input type="text" id="settingLauncherBranch" class="grey-input rect-sm" placeholder="main" /></label>
                   </div>
                   <label>PortWatch / Community Tracker JSON URL <input type="text" id="settingTrackerUrl" class="grey-input rect-sm" placeholder="https://portwatch-vi.xyz/data/tracker.json" /></label>
@@ -1436,6 +1480,41 @@ Launch-ViceDeck.bat --install-extras</pre>
         <button class="raised-btn raised-sm hidden" id="wizBackBtn">← Back</button>
         <button class="raised-btn raised-play-sm" id="wizNextBtn">Next →</button>
         <button class="raised-btn raised-play-sm hidden" id="wizFinishBtn">✓ Complete Setup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pages Download This Launcher & 3-Step Intuitive Flow Modal -->
+  <div class="modal hidden" id="downloadFlowModal">
+    <div class="modal-card grey-card" style="width:620px;max-width:94vw;">
+      <div class="card-head"><span>⬇ DOWNLOAD &amp; LAUNCH VICEDECK STANDALONE</span><button class="win-ctl" id="closeDownloadFlowBtn">✕</button></div>
+      <div class="modal-body form-stack">
+        <div class="git-summary-line" id="dlFlowStatusMsg">Ready to download clean ViceDeck standalone ZIP (zero bundled .exe/.dll/.ps1 warnings).</div>
+        <div class="dl-steps-grid">
+          <div class="dl-step-card">
+            <div class="dl-step-num">1</div>
+            <strong>Extract ZIP Anywhere</strong>
+            <div class="muted" style="font-size:11.5px;">Unzip the downloaded folder. Keep root files cleanly together alongside <code>app/</code> and <code>ui/</code>.</div>
+          </div>
+          <div class="dl-step-card">
+            <div class="dl-step-num">2</div>
+            <strong>Run Launch-ViceDeck.bat</strong>
+            <div class="muted" style="font-size:11.5px;">Double-click <code>Launch-ViceDeck.bat</code> at root (needs Python 3.10+ on Windows; zero Edge dependency).</div>
+          </div>
+          <div class="dl-step-card">
+            <div class="dl-step-num">3</div>
+            <strong>Setup Wizard &amp; ▶ PLAY</strong>
+            <div class="muted" style="font-size:11.5px;">Pick your game exe, auto-tune AMD/NVIDIA preset, install Co-Op &amp; ASI mods, and hit <strong>PLAY</strong>.</div>
+          </div>
+        </div>
+        <div class="pane-actions">
+          <a href="https://www.python.org/downloads/" target="_blank" rel="noopener" class="raised-btn raised-xs" style="text-decoration:none;">Python 3.10+ ↗</a>
+          <button class="raised-btn raised-xs" id="dlFlowOpenGuideBtn">Open Full Guide</button>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="raised-btn raised-sm" id="cancelDownloadFlowBtn">Close</button>
+        <button class="raised-btn raised-play-sm" id="dlZipAgainBtn">⬇ Download Standalone ZIP</button>
       </div>
     </div>
   </div>

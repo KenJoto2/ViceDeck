@@ -2,7 +2,7 @@
   "launcher_version": "2.3.0",
   "edition_name": "ViceDeck",
   "setup_completed": false,
-  "launcher_upstream": "vicedeck-community/vicedeck",
+  "launcher_upstream": "",
   "launcher_branch": "main",
   "launcher_commit_sha": "",
   "workspace_dir": "./workspace",
@@ -114,7 +114,7 @@
   "runtimes": [
     {
       "id": "nvidia_combined_diag",
-      "name": "NVIDIA 8GB Stack (MiniVI Diag)",
+      "name": "NVIDIA 8GB Stack (Androtim/MiniVI Diag)",
       "vendor": "nvidia",
       "repo_path": "./workspace/runtimes/minivi",
       "branch": "main",
@@ -126,6 +126,36 @@
       "build_profile": "diag",
       "build_args": ["--locked", "--profile", "diag"],
       "notes": "8 GB VRAM reclamation, async texture read-back, KBM mouse camera follow, and diagnostic telemetry."
+    },
+    {
+      "id": "leonida_main",
+      "name": "Leonida (#1 PortWatch 32k+ Mainline)",
+      "vendor": "cross",
+      "repo_path": "./workspace/runtimes/leonida",
+      "branch": "main",
+      "upstream": "ItsNotRexed/Leonida",
+      "license": "GPL-3.0-or-later",
+      "standalone_only": false,
+      "exe_path": "./workspace/runtimes/leonida/target/release/leonida.exe",
+      "cache_dir": "./workspace/cache/leonida-release",
+      "build_profile": "release",
+      "build_args": ["--locked", "--release"],
+      "notes": "#1 starred cross-vendor PortWatch mainline runtime with broad title compatibility."
+    },
+    {
+      "id": "victory_core",
+      "name": "VIctory Upstream Core (Marvisak Main)",
+      "vendor": "cross",
+      "repo_path": "./workspace/runtimes/victory",
+      "branch": "main",
+      "upstream": "Marvisak/VIctory",
+      "license": "GPL-3.0-or-later",
+      "standalone_only": false,
+      "exe_path": "./workspace/runtimes/victory/target/release/victory.exe",
+      "cache_dir": "./workspace/cache/victory-core",
+      "build_profile": "release",
+      "build_args": ["--locked", "--release"],
+      "notes": "Upstream core mainline repository (13.7k+ stars) used as clean MegaFork base."
     },
     {
       "id": "amd_rdna_diag",
@@ -156,6 +186,21 @@
       "build_profile": "release",
       "build_args": ["--locked", "--release"],
       "notes": "Multi-fork unified runtime combining low-VRAM reclamation, async DXIL lowering, and cross-vendor GPU tuning."
+    },
+    {
+      "id": "xbox2windows_main",
+      "name": "Xbox2Windows (NVIDIA/AMD/Intel Mainline)",
+      "vendor": "cross",
+      "repo_path": "./workspace/runtimes/xbox2windows",
+      "branch": "main",
+      "upstream": "R0Y00/Xbox2Windows",
+      "license": "GPL-3.0-or-later",
+      "standalone_only": false,
+      "exe_path": "./workspace/runtimes/xbox2windows/target/release/xbox2windows.exe",
+      "cache_dir": "./workspace/cache/x2w-release",
+      "build_profile": "release",
+      "build_args": ["--locked", "--release"],
+      "notes": "Multi-vendor hardware runtime with Intel Arc, AMD Radeon, and NVIDIA support."
     },
     {
       "id": "nvidia_megafork_release",
@@ -928,6 +973,11 @@
       "combinable": false
     }
   ],
+  "twitter_feed": {
+    "handles": ["@PortWatchVI", "@ItsNotRexed", "@MarvisakDev", "@BelobugAMD", "@ViceDeckHub"],
+    "topics": ["#PortWatch", "#MiamiSimulator", "#VIctory", "#Leonida", "#RDNA3", "#VRAM8GB"],
+    "rss_urls": []
+  },
   "news": [
     {
       "title": "ViceDeck 2.3 Zero-Warning ZIP & Setup Wizard",

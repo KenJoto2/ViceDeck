@@ -25,6 +25,9 @@ let WAREHOUSE_CAT = "all";
 let WAREHOUSE_DATA = null;
 let PREFLIGHT_DATA = null;
 let WIZ_STEP = 1;
+let TWITTER_STATE = null;
+let TW_SENT_FILTER = "all";
+let RESOLVED_DL_TARGET = null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -54,7 +57,7 @@ function showToast(msg) {
 }
 
 // Built-in GitHub Pages / Static Preview Backend Simulator
-const PAGES_STORE_KEY = "vicedeck_pages_preview_v5";
+const PAGES_STORE_KEY = "vicedeck_pages_preview_v6";
 let PAGES_DB = null;
 let LAUNCHER_UPD_INFO = null;
 
@@ -62,7 +65,7 @@ function defaultStaticConfig() {
   return {
     edition_name: "ViceDeck",
     setup_completed: true,
-    launcher_upstream: "vicedeck-community/vicedeck",
+    launcher_upstream: "",
     launcher_branch: "main",
     workspace_dir: "./workspace",
     tracker_url: "https://portwatch-vi.xyz/data/tracker.json",
@@ -88,12 +91,17 @@ function defaultStaticConfig() {
     close_launcher_on_play: false,
     multiplayer: { enabled: true, nickname: "PreviewPilot", role: "auto", bind_port: 18435, relay_url: "", nat_upnp: true, udp_discovery: true, tickrate: 60 },
     app_prefs: { window_mode: "auto", auto_open_browser: true, dev_watch_logs: false, auto_check_updates: true, shared_folder_mode: false, shared_folder_path: "" },
+    twitter_feed: { handles: ["@PortWatchVI", "@ItsNotRexed", "@MarvisakDev", "@BelobugAMD", "@ViceDeckHub"], topics: ["#PortWatch", "#MiamiSimulator", "#VIctory", "#Leonida", "#RDNA3", "#VRAM8GB"], rss_urls: [] },
     custom_env: {},
     runtimes: [
-      { id: "nvidia_combined_diag", name: "NVIDIA 8GB Stack (Diag)", vendor: "nvidia", upstream: "vicedeck-community/nvidia-vram-stack", branch: "main", license: "GPL-3.0-or-later", notes: "8 GB VRAM reclamation & async pipeline stack." },
-      { id: "amd_rdna_diag", name: "AMD RDNA3 / Wave64 Stack (Diag)", vendor: "amd", upstream: "vicedeck-community/amd-rdna-wave64", branch: "main", license: "GPL-3.0-or-later", notes: "RDNA2/RDNA3 Wave64 compute & descriptor sync." },
-      { id: "cross_release", name: "Cross-Vendor Optimized (Release)", vendor: "cross", upstream: "vicedeck-community/miami-runtime-core", branch: "main", license: "GPL-3.0-or-later", notes: "Cross-vendor LTO runtime & shader warmup." },
-      { id: "isolated_gpl2", name: "Isolated Standalone [GPL-2.0-only]", vendor: "standalone", upstream: "vicedeck-community/isolated-gpl2-core", branch: "main", license: "GPL-2.0-only", standalone_only: true, notes: "Firewall-isolated GPL-2.0 runtime." },
+      { id: "nvidia_combined_diag", name: "NVIDIA 8GB Stack (Androtim/MiniVI Diag)", vendor: "nvidia", upstream: "Androtim/MiniVI", branch: "main", license: "GPL-3.0-or-later", notes: "8 GB VRAM reclamation & async pipeline stack." },
+      { id: "leonida_main", name: "Leonida (#1 PortWatch 32k+ Mainline)", vendor: "cross", upstream: "ItsNotRexed/Leonida", branch: "main", license: "GPL-3.0-or-later", notes: "#1 starred cross-vendor PortWatch mainline runtime." },
+      { id: "victory_core", name: "VIctory Upstream Core (Marvisak Main)", vendor: "cross", upstream: "Marvisak/VIctory", branch: "main", license: "GPL-3.0-or-later", notes: "Upstream core mainline repository (13.7k+ stars)." },
+      { id: "amd_rdna_diag", name: "AMD RDNA3 / Wave64 (Belobug Diag)", vendor: "amd", upstream: "Belobug/VIctory-Belobug-AMD", branch: "main", license: "GPL-3.0-or-later", notes: "RDNA2/RDNA3 Wave64 compute & descriptor sync." },
+      { id: "hydra_megafork", name: "VIctory-Hydra (Unified MegaFork)", vendor: "cross", upstream: "ToLIManl/VIctory-Hydra", branch: "main", license: "GPL-3.0-or-later", notes: "Multi-fork unified D3D12 MegaFork runtime." },
+      { id: "xbox2windows_main", name: "Xbox2Windows (NVIDIA/AMD/Intel Mainline)", vendor: "cross", upstream: "R0Y00/Xbox2Windows", branch: "main", license: "GPL-3.0-or-later", notes: "Multi-vendor runtime supporting Intel, AMD, and NVIDIA." },
+      { id: "cross_release", name: "Kelvaroq / Upstream Core (Release)", vendor: "cross", upstream: "stellarr-studio/kelvaroq", branch: "main", license: "GPL-3.0-or-later", notes: "Cross-vendor LTO runtime & shader warmup." },
+      { id: "isolated_gpl2", name: "Isolated Standalone [GPL-2.0-only]", vendor: "standalone", upstream: "xcl-dev/xcl", branch: "main", license: "GPL-2.0-only", standalone_only: true, notes: "Firewall-isolated GPL-2.0 runtime." },
     ],
     presets: {
       nvidia_8gb_speed: { label: "NVIDIA 8GB Speed (540p -> 1080p)", env: { VD_RENDER_SCALE: "0.5", VD_LEVELS_MAX_DIM: "1024", VD_CARD_BUFFERS_MB: "1024" } },
@@ -155,7 +163,7 @@ async function initPagesDB() {
       uptime_s: 0,
       ws_init: false,
       approvals: [
-        { id: "demo01", runtime_id: "nvidia_combined_diag", source_repo: "vicedeck-community/amd-rdna-wave64", sha: "a41c92e0", subject: "Align Wave64 & NVIDIA descriptor flush timing", author: "Teammate-A", firewall_ok: true, status: "pending", created_at: "Today" },
+        { id: "demo01", runtime_id: "nvidia_combined_diag", source_repo: "Belobug/VIctory-Belobug-AMD", sha: "a41c92e0", subject: "Align Wave64 & NVIDIA descriptor flush timing", author: "Teammate-A", firewall_ok: true, status: "pending", created_at: "Today" },
       ],
       chat: {
         ok: true, handle: "PreviewPilot", local_addr: "http://127.0.0.1:18420",
@@ -222,7 +230,7 @@ function buildPagesSnapshot() {
     updates_count: (PAGES_DB.updates || []).filter((u) => u.status === "new").length,
     tracker_updated: "Pages Preview Sync",
     edition_name: c.edition_name || "ViceDeck",
-    launcher_upstream: c.launcher_upstream || "vicedeck-community/vicedeck",
+    launcher_upstream: c.launcher_upstream || "",
     launcher_branch: c.launcher_branch || "main",
     ai_config: PAGES_DB.ai_config,
   };
@@ -245,6 +253,52 @@ async function mockPagesApi(path, method, body) {
         { title: "AMD + NVIDIA Unified Presets", handle: "Miami Simulator", platform: "PRESETS", body: "Toggle presets & mods cleanly in Settings.", url: "tab:settings" },
         { title: "Agentic AI Workbench", handle: "Local Plan Builder", platform: "AI AGENT", body: "Build & run approval-gated tuning plans.", url: "tab:dev" },
       ],
+    };
+  }
+  if (path === "/api/news/twitter" || path === "/api/news/twitter/refresh" || path === "/api/news/twitter/follow") {
+    const tf = (db.config.twitter_feed = db.config.twitter_feed || {
+      handles: ["@PortWatchVI", "@ItsNotRexed", "@MarvisakDev", "@BelobugAMD", "@ViceDeckHub"],
+      topics: ["#PortWatch", "#MiamiSimulator", "#VIctory", "#Leonida", "#RDNA3", "#VRAM8GB"],
+      rss_urls: [],
+    });
+    if (path === "/api/news/twitter/follow" && body?.value) {
+      const v = String(body.value).trim();
+      if (body.action === "remove") {
+        tf.handles = (tf.handles || []).filter((x) => x.toLowerCase() !== v.toLowerCase());
+        tf.topics = (tf.topics || []).filter((x) => x.toLowerCase() !== v.toLowerCase());
+        tf.rss_urls = (tf.rss_urls || []).filter((x) => x !== v);
+      } else if (v.startsWith("http")) {
+        if (!tf.rss_urls.includes(v)) tf.rss_urls.push(v);
+      } else if (v.startsWith("#")) {
+        if (!tf.topics.some((x) => x.toLowerCase() === v.toLowerCase())) tf.topics.push(v);
+      } else {
+        const h = v.startsWith("@") ? v : `@${v}`;
+        if (!tf.handles.some((x) => x.toLowerCase() === h.toLowerCase())) tf.handles.push(h);
+      }
+      savePagesDB();
+    }
+    const baseTweets = [
+      { id: "ptw1", handle: "@PortWatchVI", display_name: "PortWatch Tracker", source: "X / Community Pulse", sentiment: "bullish", sentiment_score: 0.75, age: "Today", tags: ["#PortWatch", "#VRAM8GB"], url: "https://x.com/search?q=%23PortWatch", text: "Async DXIL shader pipeline warmup + 1024px mip reclamation deliver smooth, stable frame pacing across 8GB NVIDIA & AMD RDNA2 setups. #PortWatch #VRAM8GB" },
+      { id: "ptw2", handle: "@BelobugAMD", display_name: "RDNA Wave64 Lab", source: "X / Dev Notes", sentiment: "bullish", sentiment_score: 0.65, age: "Today", tags: ["#RDNA3", "#VIctory"], url: "https://x.com/search?q=%23RDNA3", text: "RDNA3 Wave64 compute tuning boosts descriptor sync throughput cleanly on Radeon GPUs — ready for community playtests! #RDNA3 #VIctory" },
+      { id: "ptw3", handle: "@ItsNotRexed", display_name: "Leonida Upstream", source: "X / Dev Notes", sentiment: "cautious", sentiment_score: -0.35, age: "Today", tags: ["#Leonida", "#VRAM8GB"], url: "https://x.com/search?q=%23Leonida", text: "Heads up: minor texture stutter can occur on 8GB cards during fast traversal unless card-buffer residency clamp is enabled. #Leonida" },
+      { id: "ptw4", handle: "@ViceDeckHub", display_name: "ViceDeck Release", source: "X / Community", sentiment: "bullish", sentiment_score: 0.8, age: "Today", tags: ["#MiamiSimulator"], url: "https://x.com/search?q=%23MiamiSimulator", text: "Download the standalone Windows ZIP directly from GitHub Pages — zero bundled .exe/.ps1 warnings, Co-Op Mods Warehouse & 4-Step Setup Wizard ready! #MiamiSimulator" },
+    ];
+    (tf.handles || []).slice(5).forEach((h, i) => {
+      baseTweets.unshift({ id: `cust_${i}`, handle: h, display_name: h.replace(/^@/, ""), source: "Followed Handle", sentiment: "neutral", sentiment_score: 0.1, age: "Pinned", tags: tf.topics.slice(0, 2), url: `https://x.com/${h.replace(/^@/, "")}`, text: `Tracking public posts and community sentiment updates from ${h} in ViceDeck News.` });
+    });
+    const bull = baseTweets.filter((t) => t.sentiment === "bullish").length;
+    const caut = baseTweets.filter((t) => t.sentiment === "cautious").length;
+    const tot = Math.max(1, baseTweets.length);
+    const bullPct = Math.round((bull / tot) * 100);
+    const cautPct = Math.round((caut / tot) * 100);
+    return {
+      ok: true,
+      tweets: baseTweets,
+      sentiment: { overall: bull >= caut ? "Bullish" : "Cautious", score: 0.48, bullish_pct: bullPct, neutral_pct: Math.max(0, 100 - bullPct - cautPct), cautious_pct: cautPct, total: baseTweets.length, trending_tags: tf.topics.slice(0, 5) },
+      handles: tf.handles,
+      topics: tf.topics,
+      rss_urls: tf.rss_urls,
+      updated: "Preview Live",
     };
   }
   if (path === "/api/agent/tools") {
@@ -417,11 +471,11 @@ async function mockPagesApi(path, method, body) {
     savePagesDB(); return { ok: true, repo: body?.repo, pinned: !!r?.pinned, state: buildPagesSnapshot() };
   }
   if (path === "/api/launcher/update-check") {
-    return { ok: true, upstream: db.config.launcher_upstream || "vicedeck-community/vicedeck", branch: "main", mode: "zip", local_sha: "pages-preview", remote_sha: "latest", remote_subject: "Preview Ready", update_available: false, protected_paths: ["config.json", "workspace", ".vicedeck.local.json"] };
+    return { ok: true, upstream: db.config.launcher_upstream || "", branch: "main", mode: "zip", needs_upstream_config: !(db.config.launcher_upstream), local_sha: "pages-preview", remote_sha: "", remote_subject: "", update_available: false, protected_paths: ["config.json", "workspace", ".vicedeck.local.json"], check_error: "Standalone local mode (no upstream repo linked yet). Paste your ViceDeck GitHub owner/repo (or URL) above when published, or install a Local Update ZIP." };
   }
   if (path === "/api/launcher/self-update") {
     if (body?.restart_only) return { ok: true, mode: "restart", restarting: false, message: "Preview simulation: Run locally (`Launch-ViceDeck.bat`) to restart ViceDeck." };
-    return { ok: true, dry_run: !!body?.dry_run, mode: "zip", upstream: body?.upstream || db.config.launcher_upstream || "vicedeck-community/vicedeck", branch: "main", restarting: false, protected_paths: ["config.json", "workspace", ".vicedeck.local.json"], message: "Preview simulation: Run locally (`Launch-ViceDeck.bat`) to pull updates from upstream and restart." };
+    return { ok: true, dry_run: !!body?.dry_run, mode: "zip", upstream: body?.upstream || db.config.launcher_upstream || "", branch: "main", restarting: false, protected_paths: ["config.json", "workspace", ".vicedeck.local.json"], message: "Preview simulation: Run locally (`Launch-ViceDeck.bat`) to pull updates from upstream and restart." };
   }
   if (path === "/api/launcher/self-update-zip") {
     return { ok: true, mode: "zip-upload", restarting: false, updated_files: ["ui/index.html", "app/server.py"], message: `Preview simulation: '${body?.filename || "update.zip"}' verified cleanly.` };
@@ -678,6 +732,8 @@ function renderTopHeroAndFooter() {
   const cfg = STATE.config;
   $("devModePill").classList.toggle("hidden", PAGES_MODE || !STATE.dev_mode);
   $("pagesModePill")?.classList.toggle("hidden", !PAGES_MODE);
+  $("pagesDownloadTopBtn")?.classList.toggle("hidden", !PAGES_MODE);
+  $("pagesDownloadHeroBtn")?.classList.toggle("hidden", !PAGES_MODE);
   const ed = String(cfg.edition_name || "ViceDeck").trim();
   const edBadge = $("editionBadge");
   if (edBadge) {
@@ -756,6 +812,132 @@ async function loadFeed24h() {
     }
   } catch (_) {}
   if (!FEED_TIMER) FEED_TIMER = setInterval(() => { if (!FEED_PAUSED && FEED_ITEMS.length > 1) { FEED_IDX = (FEED_IDX + 1) % FEED_ITEMS.length; renderFeedSlide(); } }, 7000);
+}
+
+async function resolvePagesDownloadTarget() {
+  if (RESOLVED_DL_TARGET) return RESOLVED_DL_TARGET;
+  const host = (location.hostname || "").toLowerCase();
+  if (host.endsWith(".github.io")) {
+    try {
+      const r = await fetch("./pages-meta.json", { cache: "no-store" });
+      if (r.ok) {
+        const meta = await r.json();
+        if (meta.zip_url) {
+          const zchk = await fetch(meta.zip_url, { method: "HEAD" });
+          if (zchk.ok) {
+            RESOLVED_DL_TARGET = { url: meta.zip_url, filename: "ViceDeck-Standalone.zip", kind: "pages-artifact", label: meta.repo || "ViceDeck" };
+            return RESOLVED_DL_TARGET;
+          }
+        }
+        if (meta.github_zip_url) {
+          RESOLVED_DL_TARGET = { url: meta.github_zip_url, filename: "ViceDeck-main.zip", kind: "github-archive", label: meta.repo || "ViceDeck" };
+          return RESOLVED_DL_TARGET;
+        }
+      }
+    } catch (_) {}
+    const owner = host.split(".")[0];
+    const seg = location.pathname.split("/").filter(Boolean)[0];
+    if (owner && seg) {
+      RESOLVED_DL_TARGET = { url: `https://github.com/${owner}/${seg}/archive/refs/heads/main.zip`, filename: `${seg}-main.zip`, kind: "github-derived", label: `${owner}/${seg}` };
+      return RESOLVED_DL_TARGET;
+    }
+  }
+  const cfgUp = String(STATE?.config?.launcher_upstream || "").trim();
+  if (cfgUp && cfgUp.includes("/") && cfgUp.toLowerCase() !== "vicedeck-community/vicedeck") {
+    RESOLVED_DL_TARGET = { url: `https://github.com/${cfgUp}/archive/refs/heads/main.zip`, filename: "ViceDeck-main.zip", kind: "config-upstream", label: cfgUp };
+    return RESOLVED_DL_TARGET;
+  }
+  RESOLVED_DL_TARGET = { url: "", filename: "ViceDeck-Standalone.zip", kind: "local-preview", label: "GitHub Pages CI ZIP" };
+  return RESOLVED_DL_TARGET;
+}
+
+async function openDownloadFlowModal(triggerNow = true) {
+  const modal = $("downloadFlowModal");
+  const statusEl = $("dlFlowStatusMsg");
+  modal?.classList.remove("hidden");
+  const tgt = await resolvePagesDownloadTarget();
+  if (tgt.url) {
+    if (statusEl) statusEl.textContent = triggerNow ? `Starting download from ${tgt.label} (${tgt.filename}) — follow steps 1–3 below to launch.` : `Ready to download ${tgt.filename} from ${tgt.label}.`;
+    if (triggerNow) {
+      const a = document.createElement("a");
+      a.href = tgt.url;
+      a.download = tgt.filename;
+      a.rel = "noopener";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast(`Downloading ${tgt.filename}...`);
+    }
+  } else if (statusEl) {
+    statusEl.textContent = "GitHub Pages Actions automatically bundles ./downloads/ViceDeck-Standalone.zip when deployed to *.github.io (or link a GitHub upstream repo in Settings).";
+  }
+}
+
+async function loadTwitterSentiment(force = false) {
+  try {
+    const res = force ? await api("/api/news/twitter/refresh", "POST", {}) : await api("/api/news/twitter");
+    if (res.ok) {
+      TWITTER_STATE = res;
+      renderTwitterSentiment();
+    }
+  } catch (_) {}
+}
+
+function renderTwitterSentiment() {
+  if (!TWITTER_STATE) return;
+  const sent = TWITTER_STATE.sentiment || {};
+  const badge = $("twOverallBadge");
+  if (badge) {
+    const ov = String(sent.overall || "Bullish");
+    badge.textContent = ov.toUpperCase();
+    badge.className = `sent-pill ${ov.toLowerCase() === "cautious" ? "cautious" : ov.toLowerCase() === "mixed" ? "neutral" : "bullish"}`;
+  }
+  const bull = Number(sent.bullish_pct ?? 60), neut = Number(sent.neutral_pct ?? 25), caut = Number(sent.cautious_pct ?? 15);
+  if ($("twSentimentStats")) $("twSentimentStats").textContent = `${bull}% Bullish · ${neut}% Neutral · ${caut}% Cautious (${sent.total || 0} posts)`;
+  if ($("twBarBull")) $("twBarBull").style.width = `${bull}%`;
+  if ($("twBarNeut")) $("twBarNeut").style.width = `${neut}%`;
+  if ($("twBarCaut")) $("twBarCaut").style.width = `${caut}%`;
+  if ($("twUpdatedLabel")) $("twUpdatedLabel").textContent = `Updated ${TWITTER_STATE.updated || "Live"} · Trending: ${(sent.trending_tags || []).slice(0, 3).join(" ")}`;
+
+  const chipsEl = $("twFollowedChips");
+  if (chipsEl) {
+    chipsEl.innerHTML = "";
+    const allFollowed = [...(TWITTER_STATE.handles || []), ...(TWITTER_STATE.topics || []), ...(TWITTER_STATE.rss_urls || [])];
+    allFollowed.forEach((v) => {
+      const chip = document.createElement("span");
+      chip.className = "env-chip";
+      chip.innerHTML = `${v} <button data-unfollow-tw="${v}" title="Unfollow">×</button>`;
+      chipsEl.appendChild(chip);
+    });
+  }
+
+  const listEl = $("twTweetList");
+  if (!listEl) return;
+  const q = ($("twSearchInput")?.value || "").trim().toLowerCase();
+  const filtered = (TWITTER_STATE.tweets || []).filter((t) => {
+    if (TW_SENT_FILTER !== "all" && t.sentiment !== TW_SENT_FILTER) return false;
+    if (q && !`${t.handle} ${t.display_name} ${t.text} ${(t.tags || []).join(" ")}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  listEl.innerHTML = filtered.length ? "" : `<div class="muted">No tweets match this sentiment or keyword filter.</div>`;
+  filtered.forEach((t) => {
+    const card = document.createElement("div");
+    card.className = "tweet-card";
+    const initCh = (t.handle || "@V").replace(/^@/, "").slice(0, 2).toUpperCase();
+    const sentCls = t.sentiment === "bullish" ? "bullish" : t.sentiment === "cautious" ? "cautious" : "neutral";
+    const linkHtml = t.url ? `<a href="${t.url}" target="_blank" rel="noopener" style="color:#f472b6;text-decoration:none;font-weight:700;">View on X ↗</a>` : "";
+    card.innerHTML = `
+      <div class="tweet-avatar">${initCh}</div>
+      <div class="tweet-body-col">
+        <div class="tweet-head">
+          <div><strong style="color:#f4f6fa;">${t.display_name || t.handle}</strong> <span class="muted">${t.handle} · ${t.source || "Pulse"} · ${t.age || "Today"}</span></div>
+          <span class="sent-pill ${sentCls}">${(t.sentiment || "neutral").toUpperCase()}</span>
+        </div>
+        <div class="tweet-text">${t.text || ""}</div>
+        <div class="tweet-foot"><span>${(t.tags || []).join(" ")}</span>${linkHtml}</div>
+      </div>`;
+    listEl.appendChild(card);
+  });
 }
 
 function renderHomeLower() {
@@ -1112,7 +1294,7 @@ function renderSettings() {
   const ap = cfg.app_prefs || {};
   $("settingTrackerUrl").value = cfg.tracker_url || "";
   if ($("settingEditionName")) $("settingEditionName").value = cfg.edition_name || "ViceDeck";
-  if ($("settingLauncherUpstream")) $("settingLauncherUpstream").value = cfg.launcher_upstream || "vicedeck-community/vicedeck";
+  if ($("settingLauncherUpstream")) $("settingLauncherUpstream").value = cfg.launcher_upstream || "";
   if ($("settingLauncherBranch")) $("settingLauncherBranch").value = cfg.launcher_branch || "main";
   if ($("settingWindowMode")) $("settingWindowMode").value = ap.window_mode || "auto";
   if ($("settingAutoOpenBrowser")) $("settingAutoOpenBrowser").checked = ap.auto_open_browser !== false;
@@ -1391,7 +1573,7 @@ function renderMegaForkStudio() {
   const baseSel = $("mfBaseSelect"), srcList = $("mfSourcesList");
   if (!baseSel || !srcList) return;
   const tracked = STATE.config.tracked_repos || [];
-  const curBase = baseSel.value;
+  const curBase = baseSel.value || "Marvisak/VIctory";
   baseSel.innerHTML = "";
   const mains = tracked.filter((r) => (r.category === "main" || r.category === "megafork") && r.combinable !== false);
   (mains.length ? mains : tracked.filter((r) => r.combinable !== false)).forEach((r) => {
@@ -1400,15 +1582,14 @@ function renderMegaForkStudio() {
     baseSel.appendChild(o);
   });
 
+  const recommendedForks = new Set(["Belobug/VIctory-Belobug-AMD", "Androtim/MiniVI", "fxceless/victory-fork", "trustno1-coder/VIctory-NVIDIA"]);
   const checkedBefore = new Set(Array.from(srcList.querySelectorAll("input:checked")).map((i) => i.value));
   srcList.innerHTML = "";
-  let defCount = 0;
   const order = { fork: 0, megafork: 1, main: 2, standalone: 3 };
   [...tracked].sort((a, b) => (order[a.category || "fork"] ?? 9) - (order[b.category || "fork"] ?? 9)).forEach((r) => {
     const isFw = r.combinable !== false && !(r.license || "").includes("GPL-2.0");
     const row = document.createElement("label"); row.className = "mf-source-row";
-    const defChk = checkedBefore.size ? checkedBefore.has(r.repo) : (isFw && r.category === "fork" && defCount < 4);
-    if (defChk) defCount++;
+    const defChk = checkedBefore.size ? checkedBefore.has(r.repo) : (isFw && recommendedForks.has(r.repo));
     row.innerHTML = `
       <span style="display:flex;align-items:center;gap:7px;min-width:0;">
         <input type="checkbox" class="mf-src-chk" value="${r.repo}" ${defChk ? "checked" : ""} ${isFw ? "" : "disabled"} />
@@ -1607,6 +1788,7 @@ function bindEvents() {
     switchTab(b.dataset.tab);
     if (b.dataset.tab === "mods" && !WAREHOUSE_DATA) loadWarehouse();
     if (b.dataset.tab === "settings" && !PREFLIGHT_DATA) loadPreflight();
+    if (b.dataset.tab === "news" && !TWITTER_STATE) loadTwitterSentiment(false);
   }));
   document.querySelectorAll("#devSubTabs .seg-btn[data-devsub]").forEach((b) => b.addEventListener("click", () => switchDevSubTab(b.dataset.devsub)));
   document.querySelectorAll("#repoSubTabs .seg-btn[data-reposub]").forEach((b) => b.addEventListener("click", () => switchRepoSubTab(b.dataset.reposub)));
@@ -2101,6 +2283,11 @@ function bindEvents() {
       if (r.ok) { STATE = r.state; renderSettings(); showToast(`Removed override ${d.delEnv}`); }
       return;
     }
+    if (d.unfollowTw) {
+      const r = await api("/api/news/twitter/follow", "POST", { action: "remove", value: d.unfollowTw });
+      if (r.ok) { TWITTER_STATE = r; renderTwitterSentiment(); showToast(`Unfollowed ${d.unfollowTw}`); }
+      return;
+    }
     if (d.openWs) { const r = await api("/api/workspace/open", "POST", { key: d.openWs }); if (!r.ok) showToast(r.error); return; }
     if (d.installRepo) { switchTab("dev"); switchDevSubTab("viewport"); const r = await api("/api/workshop/install-repo", "POST", { repo: d.installRepo }); showToast(r.ok ? `Cloning/pulling ${d.installRepo}...` : r.error); return; }
     if (d.installRt) { switchTab("dev"); switchDevSubTab("viewport"); const r = await api("/api/runtime/install", "POST", { runtime_id: d.installRt }); showToast(r.ok ? `Cloning/pulling ${d.installRt}...` : r.error); return; }
@@ -2162,7 +2349,34 @@ function bindEvents() {
 
   $("snapshotSaveBtn").addEventListener("click", async () => { const r = await api("/api/saves/snapshot", "POST", { name: $("snapshotNameInput").value }); if (r.ok) { STATE = r.state; renderAll(); showToast(r.message); } else showToast(r.error); });
   $("scanWorkshopBtn").addEventListener("click", async () => { showToast("Scanning shared repos..."); const r = await api("/api/workshop/scan", "POST", {}); if (r.ok) { await refreshState(); await loadFeed24h(); showToast(`Scanned ${r.repos.length} repos.`); } });
-  $("refreshNewsBtn").addEventListener("click", async () => { await loadFeed24h(); await refreshState(); showToast("Feed refreshed."); });
+  $("pagesDownloadTopBtn")?.addEventListener("click", () => openDownloadFlowModal(true));
+  $("pagesDownloadHeroBtn")?.addEventListener("click", () => openDownloadFlowModal(true));
+  $("closeDownloadFlowBtn")?.addEventListener("click", () => $("downloadFlowModal")?.classList.add("hidden"));
+  $("cancelDownloadFlowBtn")?.addEventListener("click", () => $("downloadFlowModal")?.classList.add("hidden"));
+  $("dlZipAgainBtn")?.addEventListener("click", () => openDownloadFlowModal(true));
+  $("dlFlowOpenGuideBtn")?.addEventListener("click", () => { $("downloadFlowModal")?.classList.add("hidden"); switchTab("guide"); });
+  document.querySelectorAll("#twSentimentFilter .seg-btn[data-twsent]").forEach((b) => {
+    b.addEventListener("click", () => {
+      TW_SENT_FILTER = b.dataset.twsent || "all";
+      document.querySelectorAll("#twSentimentFilter .seg-btn[data-twsent]").forEach((x) => x.classList.toggle("active", x === b));
+      renderTwitterSentiment();
+    });
+  });
+  $("twSearchInput")?.addEventListener("input", renderTwitterSentiment);
+  const submitTwFollow = async () => {
+    const v = ($("twFollowInput")?.value || "").trim();
+    if (!v) return showToast("Enter a @handle, #topic, or public RSS URL.");
+    const r = await api("/api/news/twitter/follow", "POST", { action: "add", value: v });
+    if (r.ok) {
+      if ($("twFollowInput")) $("twFollowInput").value = "";
+      TWITTER_STATE = r;
+      renderTwitterSentiment();
+      showToast(`Following ${v}!`);
+    } else showToast(r.error || "Unable to follow item.");
+  };
+  $("twFollowBtn")?.addEventListener("click", submitTwFollow);
+  $("twFollowInput")?.addEventListener("keydown", (e) => { if (e.key === "Enter") submitTwFollow(); });
+  $("refreshNewsBtn").addEventListener("click", async () => { await Promise.all([loadFeed24h(), loadTwitterSentiment(true), refreshState()]); showToast("News & X Sentiment refreshed."); });
 
   $("fetchCommitsBtn").addEventListener("click", async () => {
     const repo = $("combinerSource").value;
@@ -2208,7 +2422,7 @@ function bindEvents() {
       auto_enter_game: $("settingAutoEnter").checked,
       close_launcher_on_play: !!$("settingCloseOnPlay")?.checked,
       edition_name: $("settingEditionName")?.value || "ViceDeck",
-      launcher_upstream: $("settingLauncherUpstream")?.value || "vicedeck-community/vicedeck",
+      launcher_upstream: $("settingLauncherUpstream")?.value || "",
       launcher_branch: $("settingLauncherBranch")?.value || "main",
       tracker_url: $("settingTrackerUrl")?.value || "",
       multiplayer: {
@@ -2243,7 +2457,7 @@ function bindEvents() {
       cache_dir: $("settingCacheDir")?.value || "./workspace/cache",
       tracker_url: $("settingTrackerUrl").value,
       edition_name: $("settingEditionName")?.value || "ViceDeck",
-      launcher_upstream: $("settingLauncherUpstream")?.value || "vicedeck-community/vicedeck",
+      launcher_upstream: $("settingLauncherUpstream")?.value || "",
     });
     if (r.ok) { STATE = r.state; renderAll(); loadPreflight(); showToast("Paths & edition settings saved!"); }
   });
@@ -2324,7 +2538,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     await initPagesDB();
   }
   await refreshState();
-  await Promise.all([loadFeed24h(), loadChatState(), loadApprovals(), loadUpdatesStatus(), checkLauncherUpdate(true)]);
+  await Promise.all([loadFeed24h(), loadTwitterSentiment(false), loadChatState(), loadApprovals(), loadUpdatesStatus(), checkLauncherUpdate(true)]);
   renderHomeLower();
   connectSSE();
   if (PAGES_MODE) showToast("GitHub Pages Interactive Preview active");

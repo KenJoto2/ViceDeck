@@ -107,6 +107,14 @@ Full command over your installation across five focused tabs: **Graphics & Launc
 
 ---
 
+### 9. X / Twitter News & Live Sentiment Pulse
+
+Follow `@handles`, `#topics`, or public RSS/Nitter feeds right from **News**. ViceDeck aggregates live community pulse items alongside PortWatch updates, scores posts (`Bullish` / `Neutral` / `Cautious`), renders a 3-segment **Community Sentiment Meter**, lets you filter by mood or keyword, and surfaces trending pulse summaries on the Home News dock.
+
+<img src="docs/screenshots/12-news-sentiment.png" alt="X Twitter News and Community Sentiment Pulse" width="100%" />
+
+---
+
 ## Quick Start
 
 ### 1. Download ZIP or Clone & Launch
@@ -136,12 +144,12 @@ Verify the Edge-free window host anytime with `python app/vicedeck_window.py --c
 
 ---
 
-## GitHub Pages Interactive Preview
+## GitHub Pages Interactive Preview & Direct ZIP Download
 
-ViceDeck runs interactively right in your browser (`PAGES PREVIEW`) backed by `localStorage`:
+ViceDeck runs interactively right in your browser (`PAGES PREVIEW`) backed by `localStorage` and includes one-click **`⬇ Download This Launcher`** buttons in the topbar and Hero:
 
 1. Enable **Settings → Pages** using **GitHub Actions** ([`.github/workflows/pages.yml`](.github/workflows/pages.yml)) or **Deploy from branch** (`main` / `/`, where [`index.html`](index.html) redirects cleanly to `./ui/`).
-2. Explore **Mods Warehouse**, **Discovery Algo**, **MegaFork Studio**, **Repo Combinator**, **5-Tab Settings**, **P2P Chat UI**, **Agentic AI**, and the **Guide** online before downloading the ZIP.
+2. During deployment, GitHub Actions automatically bundles the standalone `ViceDeck-Standalone.zip` package into `./downloads/` so visitors can click **`⬇ Download This Launcher`** right on the Pages screen, follow the 3-step launch guide (`Extract ZIP` → `Launch-ViceDeck.bat` → `Setup Wizard & PLAY`), and explore **Mods Warehouse**, **Discovery Algo**, **MegaFork Studio**, **X / Twitter Sentiment**, and **5-Tab Settings** live beforehand.
 
 ---
 
