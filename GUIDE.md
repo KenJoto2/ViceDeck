@@ -32,16 +32,19 @@ When you open ViceDeck locally for the first time, the **4-Step Setup Wizard** l
 
 ---
 
-## 3. Proper Game Launch Pipeline
+## 3. Proper Game Launch Pipeline & Playability Engine
 
-When you click the pink-to-purple gradient **▶ PLAY** footer button (or **Preview Launch Command** in Settings):
+When you click the pink-to-purple gradient **▶ PLAY** footer button (or **Launch Safe Mode** / **Preview Launch Command**):
 
-1. **Runtime Environment Resolution (`VD_*` -> `VICTORY_*`)**:
-   - Builds vendor-tuned environment variables (`VICTORY_ADAPTER_PREF`, `VICTORY_SHADER_BACKEND`, `VICTORY_ASYNC_COMPUTE`, `VICTORY_PRESENT_MODE`, `VICTORY_DLSS_FSR_MODE`, `VICTORY_RESOLUTION_SCALE`, `VICTORY_FPS_CAP`, `VICTORY_TEXTURE_STREAMING_MB`, `VICTORY_RAYTRACING_MODE`, `VICTORY_FAST_CORES`, `VICTORY_ONLINE_OFFLINE_BYPASS`, `VICTORY_TITLE_STATS`, `VICTORY_CRASH_DUMP_DIR`, `VICTORY_MEMORY_LIMIT_MB`, etc.).
-2. **Active Mod Overlay Staging**:
-   - Copies all enabled mod overlay files into `./workspace/data/overlay/` and writes `vicedeck_active_mods.json` + `vicedeck_mp.json` (`VICTORY_OVERLAY_DIR`) so installed mods and multiplayer settings load cleanly.
-3. **Command & Priority Execution**:
-   - Resolves `<runtime_exe> <game_exe> <cli_args>` (using safe `shlex` tokenization, appending `--fullscreen` or `--windowed` as selected) inside the target working directory, with configurable Windows process priority (`Normal`, `Above Normal`, or `High`).
+1. **Runtime Launch Adapter & Environment Resolution (`VD_*` -> `VICTORY_*` / `XCL_*`)**:
+   - Uses each runtime's native launch template (`VIctory`, `Leonida`, `xcl`, `Xbox2Windows`, etc.) and builds vendor-tuned environment variables (`VICTORY_ADAPTER_PREF`, `VICTORY_SHADER_BACKEND`, `VICTORY_ASYNC_COMPUTE`, `VICTORY_PRESENT_MODE`, `VICTORY_DLSS_FSR_MODE`, `VICTORY_RESOLUTION_SCALE`, `VICTORY_FPS_CAP`, `VICTORY_TEXTURE_STREAMING_MB`, `VICTORY_RAYTRACING_MODE`, `VICTORY_FAST_CORES`, `VICTORY_SMOOTH_MOTION`, `VICTORY_AUTO_ENTER_GAME`, `VICTORY_LOW_LATENCY`, `VICTORY_ONLINE_OFFLINE_BYPASS`, plus `DXVK_STATE_CACHE_PATH` / `__GL_SHADER_DISK_CACHE_PATH` / `XCL_CACHE_DIR` pointing into `./workspace/cache/`).
+   - **Single Player vs. Multiplayer** footer toggle directly controls `VD_MP_ENABLED` and `vicedeck_mp.json`.
+2. **Manifest-Tracked Hardlink Mod Overlay & Conflict Matrix**:
+   - Stages enabled mods in load order (`↑` / `↓`) using instant zero-copy NTFS **hardlinks** (`os.link`, falling back cleanly to copy across volumes), prunes files from disabled/removed mods via `.vicedeck_manifest.json`, and surfaces overlapping path conflicts directly in **Mods**.
+3. **Zero-Stutter OS & Shader Cache Safeguards**:
+   - **Low-Overhead Game Mode** pauses heavy background telemetry/GitHub sensors while the game is running.
+   - Optional **Pin Hybrid CPU P-Cores** (`GetLogicalProcessorInformationEx` + `SetProcessAffinityMask`) and **Session High-Performance Power Plan** (auto-restored on exit), plus **Shader Cache Driver-Change Guard**, **Pre-Warm**, **Archive & Purge**, and full **Process Tree Termination** on Stop.
+   - Non-zero exits trigger **Crash Exit-Code Intelligence** (decoding `0x887A0005`, `0x887A0006` TDR/Device Hung, `0xC0000005`, `0xC0000135`, and rapid crash loops) with **Launch Safe Mode** and **Export PII-Scrubbed Diagnostic ZIP**.
 
 ---
 
@@ -73,7 +76,7 @@ All warehouse installs create real active overlay files inside `./workspace/mods
 - **MegaFork Integration Studio**:
   - Pick an upstream main (`Marvisak/VIctory`, `ItsNotRexed/Leonida`, `xcl-dev/xcl`, `ToLIManl/VIctory-Hydra`), cherry-pick or blend donor forks across AMD/NVIDIA/Xbox layers, run build scripts, and manage conflicts.
 - **Easy Forking (`Fork -> Track -> Build -> Launch -> Push`)**:
-  - Enter your fork's `owner/repo` (or full URL), update `origin` remote, export/import your portable **Edition Bundle** JSON, or test **Restart-to-Update** to pull clean updates from upstream ViceDeck without overwriting your user config.
+  - Enter your fork's `owner/repo` (or full URL), update `origin` remote, export/import your portable **Edition Bundle** JSON, or use the **5-Stage Atomic Self-Updater** (stages & `py_compile`-validates updates before swapping, preserves `config.json`/`workspace/`/`.vicedeck.local.json`, backs up `.update_backup/` for **One-Click Rollback**, supports **Main Branch vs. Stable Releases** channels + live changelog preview, ETag-caches GitHub API quota, cleanly waits for port handoff via `--wait-pid`, and includes an automatic boot-failure watchdog rollback in `vicedeck_window.py`).
 
 ---
 
@@ -94,8 +97,8 @@ All warehouse installs create real active overlay files inside `./workspace/mods
 ## 7. Replete Settings Reference (5 Sub-Tabs)
 
 Go to **Settings** for full control across five focused sub-tabs:
-1. **Graphics & Launch**: Preset selector, Shader Backend, DLSS/FSR Upscaler, Raytracing Mode, FPS Cap, Texture Streaming Pool, Resolution Scale, Fullscreen/Windowed mode, Windows Process Priority, Custom CLI Flags, and **Preview Launch Command**.
+1. **Graphics & Launch**: Preset selector, Shader Backend, DLSS/FSR Upscaler, Raytracing Mode, FPS Cap, Texture Streaming Pool, Resolution Scale, Fullscreen/Windowed mode, Windows Process Priority, **Low-Overhead Game Mode**, **Pin Hybrid P-Cores**, **Session High-Performance Power Plan**, Custom CLI Flags, and **Preview Launch Command**.
 2. **Multiplayer & P2P**: P2P Nickname, Co-Op Role (`auto`/`host`/`client`), Dedicated P2P Port (`18430`), Optional Mesh Passphrase, Bind Port (`18435`), Peer Relay URL, Lobby Tickrate, NAT UPnP toggle, and UDP LAN Discovery toggle (`18429`).
-3. **Workspace & Preflight**: Game Executable, Runtime Binary / MegaFork selector, Mods Overlay, Workspace, Saves, Shader Cache (all with OS **Browse...** dialogs), plus live **Launch Preflight Checklist**.
-4. **App, Updates & Edition**: Custom Edition Name, Window Mode (`Auto` / `System Browser` / `Tray`), Auto-Open Browser, Dev Watch Logs, Upstream Update Repo + Branch, GitHub Token (masked locally in `.vicedeck.local.json`), Shared Folder Mode, PortWatch Tracker URL, **Export/Import Edition Bundle**, and **Factory Reset**.
+3. **Workspace & Preflight**: Game Executable, Runtime Binary / MegaFork selector, Mods Overlay, Workspace, Saves, Shader Cache (all with OS **Browse...** dialogs), **Shader Cache Hygiene & Driver-Change Guard** (**Pre-Warm** / **Archive & Purge**), **Export Diagnostic ZIP**, plus expanded **12-Point Launch Preflight Checklist** (`TdrDelay`, disk space, VRAM headroom, Game Mode/HAGS, VC++ Runtime, with copyable `Fix` hints).
+4. **App, Updates & Edition**: Custom Edition Name, Window Mode (`Auto` / `System Browser` / `Tray`), Auto-Open Browser, **Auto-Backup Saves Before Restore**, Dev Watch Logs, Upstream Update Repo + Branch + Channel (`branch`/`release`), GitHub Token (masked locally in `.vicedeck.local.json`), Shared Folder Mode, PortWatch Tracker URL, **Export/Import Edition Bundle**, and **Factory Reset**.
 5. **Environment & CLI**: Direct `VD_*` / `VICTORY_*` environment override editor (key/value pairs + one-click delete chips), **Apply Preset Defaults**, **Preview Launch Command**, and masked Local Network Endpoint IP display for streamers.

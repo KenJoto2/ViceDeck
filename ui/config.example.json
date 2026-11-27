@@ -77,7 +77,12 @@
     "shared_folder_mode": false,
     "shared_folder_path": "",
     "close_launcher_on_play": false,
-    "language": "en"
+    "language": "en",
+    "low_overhead_game_mode": true,
+    "pin_p_cores": true,
+    "high_perf_power_plan": false,
+    "auto_backup_before_restore": true,
+    "update_channel": "branch"
   },
   "custom_env": {},
   "featured_slides": [
@@ -128,6 +133,9 @@
       "cache_dir": "./workspace/cache/nvidia-diag",
       "build_profile": "diag",
       "build_args": ["--locked", "--profile", "diag"],
+      "launch_template": ["{runtime_exe}", "run", "--console", "{console_profile}", "--execute", "{game_exe}"],
+      "env_prefix": "VICTORY_",
+      "supports_warm_cache": true,
       "notes": "8 GB VRAM reclamation, async texture read-back, KBM mouse camera follow, and diagnostic telemetry."
     },
     {
@@ -143,6 +151,9 @@
       "cache_dir": "./workspace/cache/leonida-release",
       "build_profile": "release",
       "build_args": ["--locked", "--release"],
+      "launch_template": ["{runtime_exe}", "run", "--console", "{console_profile}", "--execute", "{game_exe}"],
+      "env_prefix": "VICTORY_",
+      "supports_warm_cache": true,
       "notes": "#1 starred cross-vendor PortWatch mainline runtime with broad title compatibility."
     },
     {
@@ -158,6 +169,9 @@
       "cache_dir": "./workspace/cache/victory-core",
       "build_profile": "release",
       "build_args": ["--locked", "--release"],
+      "launch_template": ["{runtime_exe}", "run", "--console", "{console_profile}", "--execute", "{game_exe}"],
+      "env_prefix": "VICTORY_",
+      "supports_warm_cache": true,
       "notes": "Upstream core mainline repository (13.7k+ stars) used as clean MegaFork base."
     },
     {
@@ -173,6 +187,9 @@
       "cache_dir": "./workspace/cache/amd-diag",
       "build_profile": "diag",
       "build_args": ["--locked", "--profile", "diag"],
+      "launch_template": ["{runtime_exe}", "run", "--console", "{console_profile}", "--execute", "{game_exe}"],
+      "env_prefix": "VICTORY_",
+      "supports_warm_cache": true,
       "notes": "RDNA2/RDNA3 Wave64 compute tuning, descriptor sync optimization, and high-throughput shader cache."
     },
     {
@@ -188,6 +205,9 @@
       "cache_dir": "./workspace/cache/hydra-release",
       "build_profile": "release",
       "build_args": ["--locked", "--release"],
+      "launch_template": ["{runtime_exe}", "run", "--console", "{console_profile}", "--execute", "{game_exe}"],
+      "env_prefix": "VICTORY_",
+      "supports_warm_cache": true,
       "notes": "Multi-fork unified runtime combining low-VRAM reclamation, async DXIL lowering, and cross-vendor GPU tuning."
     },
     {
@@ -203,6 +223,9 @@
       "cache_dir": "./workspace/cache/x2w-release",
       "build_profile": "release",
       "build_args": ["--locked", "--release"],
+      "launch_template": ["{runtime_exe}", "{game_exe}"],
+      "env_prefix": "VD_",
+      "supports_warm_cache": false,
       "notes": "Multi-vendor hardware runtime with Intel Arc, AMD Radeon, and NVIDIA support."
     },
     {
@@ -218,6 +241,9 @@
       "cache_dir": "./workspace/cache/megafork-release",
       "build_profile": "release",
       "build_args": ["--locked", "--release"],
+      "launch_template": ["{runtime_exe}", "run", "--console", "{console_profile}", "--execute", "{game_exe}"],
+      "env_prefix": "VICTORY_",
+      "supports_warm_cache": true,
       "notes": "Community MegaFork combining NVIDIA 8GB reclaim, async submission, and multi-fork rendering patches."
     },
     {
@@ -233,6 +259,9 @@
       "cache_dir": "./workspace/cache/cross-release",
       "build_profile": "release",
       "build_args": ["--locked", "--release"],
+      "launch_template": ["{runtime_exe}", "run", "--console", "{console_profile}", "--execute", "{game_exe}"],
+      "env_prefix": "VICTORY_",
+      "supports_warm_cache": true,
       "notes": "Release LTO runtime supporting cross-vendor DXIL async pipeline compilation and extended playtests."
     },
     {
@@ -248,6 +277,9 @@
       "cache_dir": "./workspace/cache/isolated",
       "build_profile": "release",
       "build_args": ["--release", "--locked"],
+      "launch_template": ["{runtime_exe}", "{game_exe}"],
+      "env_prefix": "XCL_",
+      "supports_warm_cache": true,
       "notes": "Strictly standalone GPL-2.0-only runtime (blocked from GPL-3.0 cherry-picks by License Firewall)."
     }
   ],

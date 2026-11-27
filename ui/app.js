@@ -75,9 +75,34 @@ function showToast(msg) {
 }
 
 // Built-in GitHub Pages / Static Preview Backend Simulator
-const PAGES_STORE_KEY = "vicedeck_pages_preview_v7";
+const PAGES_STORE_KEY = "vicedeck_pages_preview_v8";
 let PAGES_DB = null;
 let LAUNCHER_UPD_INFO = null;
+
+function computePagesModConflicts(mods, masterEnabled = true) {
+  if (!masterEnabled) return [];
+  const providers = {};
+  (mods || []).forEach((m) => {
+    if (!m || !m.enabled) return;
+    const files = Object.keys(m.overlay_files || {});
+    files.forEach((rel) => {
+      (providers[rel] = providers[rel] || []).push({ id: m.id, name: m.name || m.id });
+    });
+  });
+  const out = [];
+  Object.keys(providers).sort().forEach((rel) => {
+    const chain = providers[rel];
+    if (chain.length < 2) return;
+    const winner = chain[chain.length - 1];
+    out.push({
+      rel_path: rel,
+      winner_mod: winner.id,
+      winner_name: winner.name,
+      loser_mods: chain.slice(0, -1).map((x) => x.id),
+    });
+  });
+  return out;
+}
 
 function defaultStaticConfig() {
   return {
@@ -108,7 +133,19 @@ function defaultStaticConfig() {
     launch_args: "",
     close_launcher_on_play: false,
     multiplayer: { enabled: true, nickname: "PreviewPilot", role: "auto", bind_port: 18435, p2p_port: 18430, mesh_secret: "", relay_url: "", nat_upnp: true, udp_discovery: true, tickrate: 60 },
-    app_prefs: { window_mode: "auto", auto_open_browser: true, dev_watch_logs: false, auto_check_updates: true, shared_folder_mode: false, shared_folder_path: "" },
+    app_prefs: {
+      window_mode: "auto",
+      auto_open_browser: true,
+      dev_watch_logs: false,
+      auto_check_updates: true,
+      shared_folder_mode: false,
+      shared_folder_path: "",
+      low_overhead_game_mode: true,
+      pin_p_cores: true,
+      high_perf_power_plan: false,
+      auto_backup_before_restore: true,
+      update_channel: "branch",
+    },
     twitter_feed: { handles: ["@PortWatchVI", "@ItsNotRexed", "@MarvisakDev", "@BelobugAMD", "@ViceDeckHub"], topics: ["#PortWatch", "#MiamiSimulator", "#VIctory", "#Leonida", "#RDNA3", "#VRAM8GB"], rss_urls: [] },
     custom_env: {},
     runtimes: [
@@ -224,6 +261,19 @@ async function initPagesDB() {
       pw_candidates: [
         { repo: "Linox-IDK/LNX-victory", name: "LNX-victory", description: "NVIDIA 8GB VRAM guard & upscaler fork", stars: 1, pushed_at: "Today" },
       ],
+      shader_cache: {
+        cache_dir: "./workspace/cache",
+        file_count: 142,
+        total_mb: 38.4,
+        stamped_driver: "566.14",
+        current_driver: "566.14",
+        driver_changed: false,
+      },
+      rate_limit: { limit: 60, remaining: 58, reset: 0 },
+      update_backups: [
+        { backup_id: "20261127_preview", created_at: Math.floor(Date.now() / 1000) - 3600, file_count: 12 },
+      ],
+      last_crash: null,
     };
   }
   PAGES_DB.saves = PAGES_DB.saves || [{ name: "checkpoint_preview_01", files: 4, size_kb: 128 }];
@@ -234,6 +284,17 @@ async function initPagesDB() {
     launcher: { label: "ViceDeck Preview", branch: "main", dirty_count: 0, remotes: ["origin"], status_lines: [], commits: ["main | Interactive GitHub Pages Preview"] },
     runtime: { label: "Active Runtime Preview", branch: "main", dirty_count: 0, remotes: ["origin"], status_lines: [], commits: ["main | Curated PortWatch Runtime Snapshot"] },
   };
+  PAGES_DB.shader_cache = PAGES_DB.shader_cache || {
+    cache_dir: "./workspace/cache",
+    file_count: 142,
+    total_mb: 38.4,
+    stamped_driver: "566.14",
+    current_driver: "566.14",
+    driver_changed: false,
+  };
+  PAGES_DB.rate_limit = PAGES_DB.rate_limit || { limit: 60, remaining: 58, reset: 0 };
+  PAGES_DB.update_backups = PAGES_DB.update_backups || [];
+  if (PAGES_DB.last_crash === undefined) PAGES_DB.last_crash = null;
 }
 
 function savePagesDB() {
@@ -275,6 +336,11 @@ function buildPagesSnapshot() {
     launcher_upstream: c.launcher_upstream || "",
     launcher_branch: c.launcher_branch || "main",
     ai_config: PAGES_DB.ai_config,
+    shader_cache: PAGES_DB.shader_cache,
+    mod_conflicts: computePagesModConflicts(c.mods || [], c.master_mods_enabled !== false),
+    rate_limit: PAGES_DB.rate_limit,
+    update_backups: PAGES_DB.update_backups || [],
+    last_crash: PAGES_DB.last_crash ?? null,
   };
 }
 
@@ -374,6 +440,75 @@ async function mockPagesApi(path, method, body) {
     savePagesDB();
     return { ok: true, removed_id: body?.id, state: buildPagesSnapshot() };
   }
+  if (path === "/api/mods/reorder") {
+    const order = Array.isArray(body?.order) ? body.order : [];
+    const byId = new Map((db.config.mods || []).map((m) => [m.id, m]));
+    const next = [];
+    order.forEach((id) => {
+      if (byId.has(id)) { next.push(byId.get(id)); byId.delete(id); }
+    });
+    byId.forEach((m) => next.push(m));
+    db.config.mods = next;
+    savePagesDB();
+    return { ok: true, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/shader-cache/status") {
+    return { ok: true, status: db.shader_cache, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/shader-cache/purge") {
+    const prevCount = db.shader_cache?.file_count || 0;
+    const prevMb = db.shader_cache?.total_mb || 0;
+    db.shader_cache = {
+      ...(db.shader_cache || {}),
+      cache_dir: "./workspace/cache",
+      file_count: 0,
+      total_mb: 0,
+      driver_changed: false,
+      stamped_driver: db.shader_cache?.current_driver || "566.14",
+    };
+    db.logs.push(`[shader-cache] ${body?.archive ? "Archived & purged" : "Purged"} ${prevCount} shader cache file(s) (${prevMb} MB) in preview.`);
+    savePagesDB();
+    return {
+      ok: true,
+      removed_files: prevCount,
+      freed_mb: prevMb,
+      archive_path: body?.archive && prevCount > 0 ? "./workspace/cache_backup_preview.zip" : "",
+      status: db.shader_cache,
+      state: buildPagesSnapshot(),
+    };
+  }
+  if (path === "/api/shader-cache/prewarm") {
+    db.shader_cache = {
+      ...(db.shader_cache || {}),
+      cache_dir: "./workspace/cache",
+      file_count: Number(db.shader_cache?.file_count || 0) + 48,
+      total_mb: Number((Number(db.shader_cache?.total_mb || 0) + 12.4).toFixed(2)),
+      driver_changed: false,
+      stamped_driver: db.shader_cache?.current_driver || "566.14",
+    };
+    db.logs.push("[shader-cache] Pre-warmed 48 DXIL shader pipelines in preview.");
+    savePagesDB();
+    return { ok: true, message: "Preview: pre-warmed 48 DXIL shader pipelines.", status: db.shader_cache, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/crash/dismiss") {
+    db.last_crash = null;
+    savePagesDB();
+    return { ok: true, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/diagnostics/bundle") {
+    const snap = buildPagesSnapshot();
+    return {
+      ok: true,
+      preview: true,
+      bundle: {
+        config_redacted: { ...db.config, tracker_url: db.config.tracker_url },
+        hw: snap.hw,
+        shader_cache: snap.shader_cache,
+        last_crash: snap.last_crash,
+        log_tail: snap.log_tail,
+      },
+    };
+  }
   if (path === "/api/preflight") {
     return {
       ok: true,
@@ -385,6 +520,7 @@ async function mockPagesApi(path, method, body) {
         { id: "workspace", label: "Portable Workspace Initialized", ok: !!db.ws_init, detail: db.ws_init ? "./workspace ready" : "Click Auto-Init Workspace", action_tab: "settings" },
         { id: "game_exe", label: "Miami Simulator Executable", ok: true, detail: db.config.game?.exe || "./workspace/miami-simulator/MiamiSimulator.exe", action_tab: "settings" },
         { id: "mods_overlay", label: "Mods & Multiplayer Overlay", ok: true, detail: `${(db.config.mods || []).filter((m) => m.enabled).length} active module(s) · MP ${db.config.multiplayer?.enabled !== false ? "ON" : "OFF"}`, action_tab: "mods" },
+        { id: "tdr_delay", label: "GPU Driver TDR Timeout", ok: false, detail: "TdrDelay is default (2s); recommend >= 8s for heavy DXIL shader warmup", fix_hint: 'reg add "HKLM\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers" /v TdrDelay /t REG_DWORD /d 8 /f', action_tab: "settings" },
       ],
     };
   }
@@ -569,12 +705,47 @@ async function mockPagesApi(path, method, body) {
     if (r) r.pinned = body?.pinned !== undefined ? !!body.pinned : !r.pinned;
     savePagesDB(); return { ok: true, repo: body?.repo, pinned: !!r?.pinned, state: buildPagesSnapshot() };
   }
-  if (path === "/api/launcher/update-check") {
-    return { ok: true, upstream: db.config.launcher_upstream || "", branch: "main", mode: "zip", needs_upstream_config: !(db.config.launcher_upstream), local_sha: "pages-preview", remote_sha: "", remote_subject: "", update_available: false, protected_paths: ["config.json", "workspace", ".vicedeck.local.json"], check_error: "Standalone local mode (no upstream repo linked yet). Paste your ViceDeck GitHub owner/repo (or URL) above when published, or install a Local Update ZIP." };
+  if (path.startsWith("/api/launcher/update-check")) {
+    const qMatch = path.match(/[?&]channel=([^&]+)/);
+    const ch = qMatch ? decodeURIComponent(qMatch[1]) : (db.config.app_prefs?.update_channel || "branch");
+    const changelog = [
+      { sha: "c9f1a82e1b", message: "Add crash triage exit-code intelligence & Safe Mode launch", author: "ViceDeck Team", date: "2026-11-27 14:20:00" },
+      { sha: "b72e40d91a", message: "Add mod load order priority & conflict matrix detection", author: "ViceDeck Team", date: "2026-11-27 12:05:00" },
+      { sha: "a18c341f09", message: "Add shader cache hygiene, driver stamp & archive purge", author: "ViceDeck Team", date: "2026-11-26 19:40:00" },
+      { sha: "94d0e77c21", message: "Add P-core affinity, low-overhead mode & high-perf power plan", author: "ViceDeck Team", date: "2026-11-26 16:12:00" },
+      { sha: "83b5219d04", message: "Add atomic ZIP staging, rollback snapshots & ETag rate-limit tracking", author: "ViceDeck Team", date: "2026-11-25 22:08:00" },
+    ];
+    return {
+      ok: true,
+      upstream: db.config.launcher_upstream || "",
+      branch: db.config.launcher_branch || "main",
+      channel: ch,
+      mode: "zip",
+      needs_upstream_config: !(db.config.launcher_upstream),
+      local_sha: "pages-preview",
+      remote_sha: "",
+      remote_subject: "",
+      update_available: false,
+      protected_paths: ["config.json", "workspace", ".vicedeck.local.json"],
+      changelog,
+      backups: db.update_backups || [],
+      backup_count: (db.update_backups || []).length,
+      rate_limit: db.rate_limit || { limit: 60, remaining: 58, reset: 0 },
+      check_error: "Standalone local mode (no upstream repo linked yet). Paste your ViceDeck GitHub owner/repo (or URL) above when published, or install a Local Update ZIP.",
+    };
   }
   if (path === "/api/launcher/self-update") {
-    if (body?.restart_only) return { ok: true, mode: "restart", restarting: false, message: "Preview simulation: Run locally (`Launch-ViceDeck.bat`) to restart ViceDeck." };
-    return { ok: true, dry_run: !!body?.dry_run, mode: "zip", upstream: body?.upstream || db.config.launcher_upstream || "", branch: "main", restarting: false, protected_paths: ["config.json", "workspace", ".vicedeck.local.json"], message: "Preview simulation: Run locally (`Launch-ViceDeck.bat`) to pull updates from upstream and restart." };
+    const ch = body?.channel || db.config.app_prefs?.update_channel || "branch";
+    if (body?.restart_only) return { ok: true, mode: "restart", restarting: false, channel: ch, message: "Preview simulation: Run locally (`Launch-ViceDeck.bat`) to restart ViceDeck." };
+    return { ok: true, dry_run: !!body?.dry_run, mode: "zip", channel: ch, upstream: body?.upstream || db.config.launcher_upstream || "", branch: db.config.launcher_branch || "main", restarting: false, protected_paths: ["config.json", "workspace", ".vicedeck.local.json"], message: `Preview simulation (${ch}): Run locally (\`Launch-ViceDeck.bat\`) to pull updates from upstream and restart.` };
+  }
+  if (path === "/api/launcher/rollback") {
+    const backups = db.update_backups || [];
+    if (!backups.length) return { ok: false, error: "No update backup snapshots found." };
+    const popped = backups.shift();
+    db.update_backups = backups;
+    savePagesDB();
+    return { ok: true, backup_id: popped.backup_id, restarting: false, backups: db.update_backups, message: `Preview simulation: rolled back snapshot '${popped.backup_id}'.`, state: buildPagesSnapshot() };
   }
   if (path === "/api/launcher/self-update-zip") {
     return { ok: true, mode: "zip-upload", restarting: false, updated_files: ["ui/index.html", "app/server.py"], message: `Preview simulation: '${body?.filename || "update.zip"}' verified cleanly.` };
@@ -593,6 +764,7 @@ async function mockPagesApi(path, method, body) {
   }
   if (path === "/api/play") {
     db.status = "RUNNING"; db.uptime_s = 1;
+    if (body?.safe_mode) db.logs.push("[play] Launching in Safe Mode (overlay mods disabled).");
     clearInterval(PAGES_TIMER);
     PAGES_TIMER = setInterval(() => { db.uptime_s++; if (STATE) { STATE.status = "RUNNING"; renderStatusControls(db.status, buildPagesSnapshot().hw, buildPagesSnapshot().telemetry); } }, 1000);
     return { ok: true };
@@ -1468,17 +1640,92 @@ function renderPreflightChecklist(targetId) {
   (PREFLIGHT_DATA.checks || []).forEach((c) => {
     const row = document.createElement("div");
     row.className = "preflight-row";
+    const fixHtml = c.fix_hint
+      ? `<div class="preflight-fix-row"><code class="preflight-fix-code">${esc(c.fix_hint)}</code><button class="raised-btn raised-xs" data-copy-fix="${esc(c.fix_hint)}">Copy Fix</button></div>`
+      : "";
     row.innerHTML = `
-      <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+      <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
         <span class="preflight-dot ${c.ok ? "ok" : "warn"}"></span>
         <div style="min-width:0;">
           <div style="font-weight:700;color:#eef2fa;">${esc(c.label)}</div>
           <div class="muted" style="font-size:11px;word-break:break-all;">${esc(c.detail || "")}</div>
         </div>
       </div>
-      <span class="status-badge" style="${c.ok ? "" : "background:rgba(245,158,11,0.16);color:#fcd34d;border-color:rgba(245,158,11,0.35);"}">${c.ok ? "READY" : "CHECK"}</span>`;
+      <span class="status-badge" style="${c.ok ? "" : "background:rgba(245,158,11,0.16);color:#fcd34d;border-color:rgba(245,158,11,0.35);"}">${c.ok ? "READY" : "CHECK"}</span>
+      ${fixHtml}`;
     box.appendChild(row);
   });
+}
+
+function renderCrashTriageBanner() {
+  const banner = $("crashTriageBanner");
+  if (!banner) return;
+  const crash = STATE?.last_crash;
+  if (!crash) {
+    banner.classList.add("hidden");
+    return;
+  }
+  banner.classList.remove("hidden");
+  if ($("crashTriageTitle")) $("crashTriageTitle").textContent = crash.title || "Unexpected Crash";
+  if ($("crashTriageHex")) $("crashTriageHex").textContent = crash.hex_code || (crash.exit_code != null ? `0x${(Number(crash.exit_code) >>> 0).toString(16).toUpperCase().padStart(8, "0")}` : "");
+  if ($("crashTriageCause")) $("crashTriageCause").textContent = crash.likely_cause || "";
+  const recsEl = $("crashTriageRecs");
+  if (recsEl) {
+    recsEl.innerHTML = (Array.isArray(crash.recommendations) ? crash.recommendations : [])
+      .map((rec) => `<li>${esc(rec)}</li>`)
+      .join("");
+  }
+}
+
+async function downloadDiagnosticsBundle() {
+  if (PAGES_MODE) {
+    const r = await api("/api/diagnostics/bundle");
+    if (!r.ok) return showToast(r.error || "Failed to build preview diagnostic bundle.");
+    const blob = new Blob([JSON.stringify(r.bundle || r, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "vicedeck-diagnostics-preview.json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast("Exported preview diagnostics JSON (run locally for full ZIP).");
+    return;
+  }
+  try {
+    const res = await fetch("/api/diagnostics/bundle");
+    if (!res.ok) return showToast(`Diagnostic export failed (HTTP ${res.status}).`);
+    const blob = await res.blob();
+    const disp = res.headers.get("Content-Disposition") || "";
+    const m = disp.match(/filename="?([^";]+)"?/i);
+    const filename = m ? m[1] : "vicedeck-diagnostics.zip";
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast(`Exported ${filename}!`);
+  } catch (err) {
+    showToast(err?.message || "Failed to export diagnostic ZIP.");
+  }
+}
+
+function renderShaderCacheCard() {
+  const sc = STATE?.shader_cache;
+  const stats = $("shaderCacheStats");
+  const badge = $("shaderDriverChangedBadge");
+  if (stats) {
+    if (sc) {
+      stats.textContent = `Files: ${Number(sc.file_count || 0)} · Size: ${Number(sc.total_mb || 0)} MB · Stamped Driver: ${sc.stamped_driver || "--"}${sc.current_driver ? ` (Current: ${sc.current_driver})` : ""}`;
+    } else {
+      stats.textContent = "Files: -- · Size: -- MB · Stamped Driver: --";
+    }
+  }
+  if (badge) badge.classList.toggle("hidden", sc?.driver_changed !== true);
 }
 
 async function previewLaunchCommand() {
@@ -1493,16 +1740,55 @@ async function previewLaunchCommand() {
 
 function renderModsFull() {
   const grid = $("modsFullGrid"); grid.innerHTML = "";
+  const mods = STATE.config.mods || [];
+  const conflicts = Array.isArray(STATE.mod_conflicts) ? STATE.mod_conflicts : [];
+  const nameById = new Map(mods.map((x) => [x.id, x.name || x.id]));
+
+  const bar = $("modConflictsBar");
+  if (bar) {
+    if (conflicts.length > 0) {
+      bar.classList.remove("hidden");
+      const itemsHtml = conflicts.slice(0, 6).map((c) => {
+        const losers = (c.loser_mods || []).map((lid) => esc(nameById.get(lid) || lid)).join(", ");
+        return `<div>• <code>${esc(c.rel_path)}</code>: <strong>${esc(c.winner_name || c.winner_mod)}</strong> overrides ${losers || "earlier mod"}</div>`;
+      }).join("");
+      const more = conflicts.length > 6 ? `<div class="muted">+ ${Number(conflicts.length - 6)} more conflict(s)</div>` : "";
+      bar.innerHTML = `<div><strong>⚠ ${Number(conflicts.length)} Mod Overlay Conflict${conflicts.length === 1 ? "" : "s"} Detected</strong> <span class="muted">(Lower mods in load order take priority)</span></div>${itemsHtml}${more}`;
+    } else {
+      bar.classList.add("hidden");
+      bar.innerHTML = "";
+    }
+  }
+
   const catNames = { multiplayer: "MP", loaders: "LOADER", performance: "PERF", visuals: "VISUAL" };
-  STATE.config.mods.forEach((m) => {
+  mods.forEach((m, idx) => {
     const card = document.createElement("div"); card.className = "rt-card";
     const catSlug = esc(String(m.category || "").replace(/[^a-z0-9_-]/gi, ""));
     const catPill = m.category ? `<span class="cat-pill ${catSlug}" style="margin-left:6px;">${esc(catNames[m.category] || m.category.toUpperCase())}</span>` : "";
     const modIcon = esc(safeUrl(m.icon) || "assets/mod-controls.png");
+
+    const wins = conflicts.filter((c) => c.winner_mod === m.id);
+    const losses = conflicts.filter((c) => Array.isArray(c.loser_mods) && c.loser_mods.includes(m.id));
+    let conflictPills = "";
+    if (wins.length) {
+      const paths = wins.slice(0, 2).map((w) => w.rel_path).join(", ");
+      conflictPills += `<span class="mod-conflict-pill" title="${esc(wins.map((w) => w.rel_path).join(", "))}">⚠ Overrides ${esc(paths)}${wins.length > 2 ? ` (+${Number(wins.length - 2)})` : ""}</span>`;
+    }
+    if (losses.length) {
+      const winners = Array.from(new Set(losses.map((l) => l.winner_name || l.winner_mod))).join(", ");
+      conflictPills += `<span class="mod-conflict-pill loser" title="${esc(losses.map((l) => l.rel_path).join(", "))}">⚠ Conflict: overridden by ${esc(winners)}</span>`;
+    }
+
     card.innerHTML = `
-      <div class="rt-top"><div style="display:flex;gap:10px;align-items:center;"><img src="${modIcon}" style="width:40px;height:40px;border-radius:6px;" /><div><div class="rt-name">${esc(m.name)}${catPill}</div><div class="rt-meta">${esc(m.version)} · ${esc(m.author)}</div></div></div><label class="grey-switch"><input type="checkbox" ${m.enabled ? "checked" : ""} data-toggle-id="${esc(m.id)}" /><span class="slider"></span></label></div>
+      <div class="rt-top"><div style="display:flex;gap:10px;align-items:center;"><img src="${modIcon}" style="width:40px;height:40px;border-radius:6px;" /><div><div class="rt-name">${esc(m.name)}${catPill}</div><div class="rt-meta">${esc(m.version)} · ${esc(m.author)} · #${Number(idx + 1)}</div></div></div><label class="grey-switch"><input type="checkbox" ${m.enabled ? "checked" : ""} data-toggle-id="${esc(m.id)}" /><span class="slider"></span></label></div>
       <div class="rt-meta">${esc(m.description)}</div>
-      <div class="rt-btns"><button class="raised-btn raised-sm" data-config-id="${esc(m.id)}">Configure</button><button class="raised-btn raised-xs" data-delete-mod="${esc(m.id)}">Remove</button></div>`;
+      ${conflictPills ? `<div style="display:flex;flex-wrap:wrap;gap:5px;">${conflictPills}</div>` : ""}
+      <div class="rt-btns">
+        <button class="raised-btn raised-xs" data-move-mod-up="${esc(m.id)}" ${idx === 0 ? "disabled" : ""} title="Move Earlier in Load Order">↑</button>
+        <button class="raised-btn raised-xs" data-move-mod-down="${esc(m.id)}" ${idx === mods.length - 1 ? "disabled" : ""} title="Move Later (Higher Priority)">↓</button>
+        <button class="raised-btn raised-sm" data-config-id="${esc(m.id)}">Configure</button>
+        <button class="raised-btn raised-xs" data-delete-mod="${esc(m.id)}">Remove</button>
+      </div>`;
     grid.appendChild(card);
   });
   if (WAREHOUSE_DATA) renderWarehouse();
@@ -1558,8 +1844,13 @@ function renderSettings() {
   if ($("settingAutoOpenBrowser")) $("settingAutoOpenBrowser").checked = ap.auto_open_browser !== false;
   if ($("settingAutoCheckUpdates")) $("settingAutoCheckUpdates").checked = ap.auto_check_updates !== false;
   if ($("settingDevWatchLogs")) $("settingDevWatchLogs").checked = !!ap.dev_watch_logs;
+  if ($("settingLowOverheadMode")) $("settingLowOverheadMode").checked = ap.low_overhead_game_mode !== false;
+  if ($("settingPinPCores")) $("settingPinPCores").checked = ap.pin_p_cores !== false;
+  if ($("settingHighPerfPower")) $("settingHighPerfPower").checked = !!ap.high_perf_power_plan;
+  if ($("settingAutoBackupSave")) $("settingAutoBackupSave").checked = ap.auto_backup_before_restore !== false;
   if ($("settingSharedFolderMode")) $("settingSharedFolderMode").checked = !!ap.shared_folder_mode;
   if ($("settingSharedFolderPath")) $("settingSharedFolderPath").value = ap.shared_folder_path || "";
+  renderShaderCacheCard();
 
   $("effectiveEnvBox").textContent = Object.entries(STATE.effective_env).map(([k, v]) => `${k}=${v}`).join("\n");
   const chips = $("envCustomChips");
@@ -1900,6 +2191,7 @@ async function loadGitDetails() {
 
 function renderAll() {
   if (!STATE) return;
+  renderCrashTriageBanner();
   renderStatusControls(STATE.status, STATE.hw, STATE.telemetry);
   renderTopHeroAndFooter();
   renderHomeLower();
@@ -1977,7 +2269,8 @@ async function submitWatchedRepos(rawText, pin = true) {
 }
 
 async function checkLauncherUpdate(silent = false) {
-  const res = await api("/api/launcher/update-check");
+  const ch = $("updateChannelSel")?.value || STATE?.config?.app_prefs?.update_channel || "branch";
+  const res = await api(`/api/launcher/update-check?channel=${encodeURIComponent(ch)}`);
   if (!res.ok) return res;
   LAUNCHER_UPD_INFO = res;
   const btn = $("restartUpdateBtn");
@@ -1985,14 +2278,35 @@ async function checkLauncherUpdate(silent = false) {
     btn.classList.toggle("hot", !!res.update_available);
     btn.textContent = res.update_available ? "↻ Restart to Update" : "↻ Update";
   }
+  const chSel = $("updateChannelSel");
+  if (chSel && res.channel) chSel.value = res.channel;
+  const rlBadge = $("ruRateLimitBadge");
+  const rl = res.rate_limit || STATE?.rate_limit;
+  if (rlBadge) {
+    if (rl && rl.limit != null) {
+      rlBadge.textContent = `API Quota: ${Number(rl.remaining ?? 0)}/${Number(rl.limit ?? 60)}`;
+    } else {
+      rlBadge.textContent = "API Quota: --/--";
+    }
+  }
   const box = $("ruStatusBox");
   if (box) {
     if (res.needs_upstream_config) {
-      box.textContent = `${res.check_error || "Configure your published GitHub owner/repo (or full URL) above to pull updates, or install a local update ZIP."}\nMode: ${res.mode.toUpperCase()} | Local: ${res.local_sha || "--"}`;
+      box.textContent = `${res.check_error || "Configure your published GitHub owner/repo (or full URL) above to pull updates, or install a local update ZIP."}\nChannel: ${(res.channel || ch).toUpperCase()} | Mode: ${res.mode.toUpperCase()} | Local: ${res.local_sha || "--"}`;
     } else {
-      box.textContent = `Upstream: ${res.upstream} (${res.branch} · ${res.mode.toUpperCase()}) | Local: ${res.local_sha || "--"} | Remote: ${res.remote_sha || (res.check_error || "offline")}${res.remote_subject ? ` — ${res.remote_subject}` : ""}`;
+      box.textContent = `Upstream: ${res.upstream} (${res.branch} · ${(res.channel || ch).toUpperCase()} · ${res.mode.toUpperCase()}) | Local: ${res.local_sha || "--"} | Remote: ${res.remote_sha || (res.check_error || "offline")}${res.remote_subject ? ` — ${res.remote_subject}` : ""}`;
     }
   }
+  const clBox = $("ruChangelogList");
+  if (clBox) {
+    const commits = Array.isArray(res.changelog) ? res.changelog.slice(0, 8) : [];
+    clBox.innerHTML = commits.length
+      ? commits.map((c) => `<div class="commit-row"><div><span class="commit-sha">${esc(c.sha || "")}</span> ${esc(c.message || "")}</div><span class="muted" style="font-size:11px;white-space:nowrap;">${esc(c.author || "")}${c.date ? ` · ${esc(c.date)}` : ""}</span></div>`).join("")
+      : `<div class="muted" style="font-size:11.5px;">No recent changelog commits loaded yet.</div>`;
+  }
+  const rbBtn = $("rollbackUpdateBtn");
+  const hasBackups = (Array.isArray(res.backups) ? res.backups.length : Number(res.backup_count || 0)) > 0 || (STATE?.update_backups?.length || 0) > 0;
+  if (rbBtn) rbBtn.classList.toggle("hidden", !hasBackups);
   if ($("ruUpstreamInput") && document.activeElement !== $("ruUpstreamInput")) $("ruUpstreamInput").value = res.upstream || "";
   if (!silent) showToast(res.update_available ? `Update available (${res.remote_sha})!` : (res.needs_upstream_config ? "Set your published GitHub upstream repo or use a local update ZIP." : "Checked main ViceDeck repo."));
   return res;
@@ -2008,6 +2322,7 @@ function openEasyForkModal(target = "launcher", presetSlug = "") {
 }
 
 function openRestartUpdateModal() {
+  if ($("updateChannelSel")) $("updateChannelSel").value = STATE?.config?.app_prefs?.update_channel || "branch";
   $("restartUpdateModal")?.classList.remove("hidden");
   checkLauncherUpdate(true);
 }
@@ -2321,8 +2636,49 @@ function bindEvents() {
   // Messages
   $("toggleNewRoomBtn").addEventListener("click", () => $("newRoomForm").classList.toggle("hidden"));
   $("toggleNewPeerBtn").addEventListener("click", () => $("newPeerForm").classList.toggle("hidden"));
-  $("togglePeersBtn").addEventListener("click", () => $("chatPeersRail").classList.toggle("hidden"));
+  $("togglePeersRailBtn")?.addEventListener("click", () => $("chatPeersRail")?.classList.toggle("collapsed"));
   $("toggleForkBarBtn").addEventListener("click", () => $("chatForkBar").classList.toggle("hidden"));
+
+  // Crash Triage Banner
+  const dismissCrash = async () => {
+    const r = await api("/api/crash/dismiss", "POST", {});
+    if (r.ok) {
+      if (r.state) STATE = r.state;
+      else if (STATE) STATE.last_crash = null;
+      renderCrashTriageBanner();
+    } else showToast(r.error || "Failed to dismiss crash banner.");
+  };
+  $("crashDismissBtn")?.addEventListener("click", dismissCrash);
+  $("crashDismissTextBtn")?.addEventListener("click", dismissCrash);
+  $("crashSafeModeBtn")?.addEventListener("click", async () => {
+    const r = await api("/api/play", "POST", { safe_mode: true });
+    if (r.ok) { showToast("Launching Miami Simulator in Safe Mode (mods bypassed)..."); await refreshState(); }
+    else showToast(r.error || "Safe Mode launch failed.");
+  });
+  $("crashExportDiagBtn")?.addEventListener("click", downloadDiagnosticsBundle);
+  $("exportDiagZipBtn")?.addEventListener("click", downloadDiagnosticsBundle);
+  $("prewarmShaderCacheBtn")?.addEventListener("click", async () => {
+    const btn = $("prewarmShaderCacheBtn");
+    if (btn) btn.disabled = true;
+    try {
+      const r = await api("/api/shader-cache/prewarm", "POST", {});
+      if (r.ok) {
+        if (r.state) { STATE = r.state; renderAll(); }
+        else await refreshState();
+        showToast(r.message || "Pre-warmed shader cache!");
+      } else showToast(r.error || "Shader pre-warm failed.");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+  $("purgeShaderCacheBtn")?.addEventListener("click", async () => {
+    const r = await api("/api/shader-cache/purge", "POST", { archive: true });
+    if (r.ok) {
+      if (r.state) { STATE = r.state; renderAll(); }
+      else await refreshState();
+      showToast(`Purged ${r.removed_files || 0} shader cache file(s) (${r.freed_mb || 0} MB freed).`);
+    } else showToast(r.error || "Shader cache purge failed.");
+  });
   $("composerForkBtn").addEventListener("click", () => { $("chatForkBar").classList.remove("hidden"); $("chatForkNoteInput").focus(); });
 
   const saveHandle = async () => { const val = $("chatHandleInput").value.trim(); if (!val || val === CHAT?.handle) return; const r = await api("/api/chat/handle", "POST", { handle: val }); if (r.ok) { CHAT = r; renderChatAll(); showToast(`Handle saved: ${r.handle}`); } else showToast(r.error); };
@@ -2469,13 +2825,20 @@ function bindEvents() {
 
   $("closeRestartUpdateBtn")?.addEventListener("click", () => $("restartUpdateModal")?.classList.add("hidden"));
   $("cancelRestartUpdateBtn")?.addEventListener("click", () => $("restartUpdateModal")?.classList.add("hidden"));
+  $("updateChannelSel")?.addEventListener("change", async (e) => {
+    const ch = e.target.value || "branch";
+    const r = await api("/api/settings", "POST", { app_prefs: { ...(STATE?.config?.app_prefs || {}), update_channel: ch } });
+    if (r.ok && r.state) STATE = r.state;
+    await checkLauncherUpdate(true);
+  });
   $("ruCheckBtn")?.addEventListener("click", async () => {
     const up = ($("ruUpstreamInput")?.value || "").trim();
     if (up) await api("/api/paths", "POST", { launcher_upstream: up });
     await checkLauncherUpdate(false);
   });
   $("ruDryRunBtn")?.addEventListener("click", async () => {
-    const r = await api("/api/launcher/self-update", "POST", { upstream: $("ruUpstreamInput")?.value || "", dry_run: true, restart: false });
+    const ch = $("updateChannelSel")?.value || STATE?.config?.app_prefs?.update_channel || "branch";
+    const r = await api("/api/launcher/self-update", "POST", { upstream: $("ruUpstreamInput")?.value || "", channel: ch, dry_run: true, restart: false });
     if ($("ruStatusBox")) $("ruStatusBox").textContent = r.message || r.error;
     showToast(r.ok ? "Dry-run verified protected paths!" : r.error);
   });
@@ -2501,9 +2864,24 @@ function bindEvents() {
     showToast(r.message || "Restarting...");
     if (r.ok && r.restarting && !PAGES_MODE) pollReconnectAfterRestart();
   });
+  $("rollbackUpdateBtn")?.addEventListener("click", async () => {
+    if ($("ruStatusBox")) $("ruStatusBox").textContent = "Rolling back to previous update backup...";
+    const r = await api("/api/launcher/rollback", "POST", { restart: true });
+    if (r.ok) {
+      if (r.state) { STATE = r.state; renderAll(); }
+      if ($("ruStatusBox")) $("ruStatusBox").textContent = r.message || "Rolled back update.";
+      showToast(r.message || "Rolled back previous update!");
+      await checkLauncherUpdate(true);
+      if (r.restarting && !PAGES_MODE) pollReconnectAfterRestart();
+    } else {
+      if ($("ruStatusBox")) $("ruStatusBox").textContent = r.error || "Rollback failed.";
+      showToast(r.error || "Rollback failed.");
+    }
+  });
   $("applyRestartUpdateBtn")?.addEventListener("click", async () => {
+    const ch = $("updateChannelSel")?.value || STATE?.config?.app_prefs?.update_channel || "branch";
     if ($("ruStatusBox")) $("ruStatusBox").textContent = "Pulling update from main ViceDeck repo & preparing clean restart...";
-    const r = await api("/api/launcher/self-update", "POST", { upstream: $("ruUpstreamInput")?.value || "", dry_run: false, restart: true });
+    const r = await api("/api/launcher/self-update", "POST", { upstream: $("ruUpstreamInput")?.value || "", channel: ch, dry_run: false, restart: true });
     if (r.ok) {
       if ($("ruStatusBox")) $("ruStatusBox").textContent = r.message;
       showToast(r.message);
@@ -2525,6 +2903,24 @@ function bindEvents() {
     const d = e.target.dataset || {};
     if (d.copySha) { try { await navigator.clipboard.writeText(d.copySha); showToast(`Copied SHA ${d.copySha}`); } catch (_) {} return; }
     if (d.copyRemote) { try { await navigator.clipboard.writeText(d.copyRemote); showToast("Copied remote URL"); } catch (_) {} return; }
+    if (d.copyFix) { try { await navigator.clipboard.writeText(d.copyFix); showToast("Copied fix command!"); } catch (_) {} return; }
+    if (d.moveModUp || d.moveModDown) {
+      const modId = d.moveModUp || d.moveModDown;
+      const order = (STATE?.config?.mods || []).map((m) => m.id);
+      const idx = order.indexOf(modId);
+      const targetIdx = d.moveModUp ? idx - 1 : idx + 1;
+      if (idx >= 0 && targetIdx >= 0 && targetIdx < order.length) {
+        [order[idx], order[targetIdx]] = [order[targetIdx], order[idx]];
+        const r = await api("/api/mods/reorder", "POST", { order });
+        if (r.ok) {
+          if (r.state) STATE = r.state;
+          else await refreshState();
+          renderAll();
+          showToast("Updated mod load order.");
+        } else showToast(r.error || "Failed to reorder mod.");
+      }
+      return;
+    }
     if (d.configId) return openConfigModal(d.configId);
     if (d.deleteMod) {
       const r = await api("/api/mods/delete", "POST", { id: d.deleteMod });
@@ -2724,6 +3120,11 @@ function bindEvents() {
         auto_open_browser: $("settingAutoOpenBrowser")?.checked !== false,
         auto_check_updates: $("settingAutoCheckUpdates")?.checked !== false,
         dev_watch_logs: !!$("settingDevWatchLogs")?.checked,
+        low_overhead_game_mode: $("settingLowOverheadMode")?.checked !== false,
+        pin_p_cores: $("settingPinPCores")?.checked !== false,
+        high_perf_power_plan: !!$("settingHighPerfPower")?.checked,
+        auto_backup_before_restore: $("settingAutoBackupSave")?.checked !== false,
+        update_channel: $("updateChannelSel")?.value || STATE?.config?.app_prefs?.update_channel || "branch",
         shared_folder_mode: !!$("settingSharedFolderMode")?.checked,
         shared_folder_path: $("settingSharedFolderPath")?.value || "",
       },
@@ -2812,6 +3213,14 @@ function connectSSE() {
   });
   es.addEventListener("job_done", async (ev) => { const d = JSON.parse(ev.data); showToast(`Job ${d.kind} finished (exit ${d.exit_code}).`); await refreshState(); });
   es.addEventListener("updates_found", (ev) => { try { UPDATES_STATE = JSON.parse(ev.data); renderUpdatesSensor(); renderRepositories(); } catch (_) {} });
+  es.addEventListener("crash_triage", (ev) => {
+    try {
+      const d = JSON.parse(ev.data);
+      if (STATE) STATE.last_crash = d;
+      renderCrashTriageBanner();
+      showToast(d?.title ? `Game crashed: ${d.title}` : "Game crash detected — triage ready.");
+    } catch (_) {}
+  });
 }
 
 window.addEventListener("DOMContentLoaded", async () => {

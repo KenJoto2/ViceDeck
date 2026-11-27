@@ -2,6 +2,7 @@ import argparse
 import ctypes
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -13,6 +14,16 @@ from pathlib import Path
 APP_DIR = Path(__file__).resolve().parent
 ROOT = APP_DIR.parent
 ICON_PATH = ROOT / "ui" / "assets" / "tray-icon.ico"
+_WATCHDOG_PRESERVE = {
+    "config.json",
+    "workspace",
+    "logs",
+    ".vicedeck.local.json",
+    "chat_store.json",
+    "approvals.json",
+    "update_state.json",
+    "milestones.json",
+}
 
 
 def server_up(port: int) -> bool:
@@ -23,9 +34,7 @@ def server_up(port: int) -> bool:
         return False
 
 
-def ensure_server(port: int, dev: bool) -> subprocess.Popen[bytes] | None:
-    if server_up(port):
-        return None
+def _spawn_server_process(port: int, dev: bool) -> subprocess.Popen[bytes]:
     env = os.environ.copy()
     if dev:
         env["VICEDECK_DEV"] = "1"
@@ -33,12 +42,128 @@ def ensure_server(port: int, dev: bool) -> subprocess.Popen[bytes] | None:
     if dev:
         args.append("--dev")
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-    proc = subprocess.Popen(args, cwd=str(ROOT), env=env, creationflags=flags)
-    for _ in range(40):
+    return subprocess.Popen(args, cwd=str(ROOT), env=env, creationflags=flags)
+
+
+def wait_for_server(
+    port: int,
+    timeout: float = 12.0,
+    proc: subprocess.Popen[bytes] | None = None,
+) -> bool:
+    deadline = time.monotonic() + max(0.0, timeout)
+    while True:
         if server_up(port):
-            break
+            return True
+        if proc is not None and proc.poll() is not None:
+            return False
+        if time.monotonic() >= deadline:
+            return False
         time.sleep(0.2)
-    return proc
+
+
+def _terminate_proc(proc: subprocess.Popen[bytes] | None) -> None:
+    if proc is None or proc.poll() is not None:
+        return
+    try:
+        proc.terminate()
+        proc.wait(timeout=3.0)
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
+def _inline_rollback_backup(root: Path, preserve: set[str]) -> bool:
+    backup_dir = root / ".update_backup"
+    if not backup_dir.is_dir():
+        return False
+
+    source_dir = backup_dir
+    pending_file = root / ".update_pending.json"
+    if pending_file.is_file():
+        try:
+            pending_data = json.loads(pending_file.read_text(encoding="utf-8"))
+            bid = str((pending_data or {}).get("backup_id") or "").strip()
+            if bid and (backup_dir / bid).is_dir():
+                source_dir = backup_dir / bid
+        except Exception:
+            pass
+
+    if source_dir == backup_dir:
+        snapshots = sorted(
+            (p for p in backup_dir.iterdir() if p.is_dir() and (p / "manifest.json").is_file()),
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        )
+        if snapshots:
+            source_dir = snapshots[0]
+
+    restored = 0
+    for src in source_dir.rglob("*"):
+        if not src.is_file():
+            continue
+        rel = src.relative_to(source_dir)
+        if not rel.parts or rel.parts[0] in preserve:
+            continue
+        if rel.parts[0] in {".git", ".update_backup", ".update_staging", ".update_pending.json", "manifest.json"}:
+            continue
+        dest = root / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dest)
+        restored += 1
+    try:
+        pending_file.unlink(missing_ok=True)
+    except Exception:
+        pass
+    return restored > 0
+
+
+def _rollback_pending_update(root: Path, preserve: set[str]) -> bool:
+    try:
+        if str(APP_DIR) not in sys.path:
+            sys.path.insert(0, str(APP_DIR))
+        import updater  # type: ignore
+
+        rollback_fn = getattr(updater, "rollback_last_update", None)
+        if callable(rollback_fn):
+            res = rollback_fn(root, preserve)
+            if res is False or (isinstance(res, dict) and res.get("ok") is False):
+                print(
+                    f"[ViceDeck Watchdog] updater.rollback_last_update returned {res!r}; trying inline backup restore.",
+                    file=sys.stderr,
+                )
+            else:
+                return True
+    except Exception as exc:
+        print(
+            f"[ViceDeck Watchdog] updater.rollback_last_update unavailable ({exc}); using inline backup restore.",
+            file=sys.stderr,
+        )
+    return _inline_rollback_backup(root, preserve)
+
+
+def ensure_server(port: int, dev: bool) -> subprocess.Popen[bytes] | None:
+    if server_up(port):
+        return None
+    pending_update = (ROOT / ".update_pending.json").is_file()
+    owned_proc = _spawn_server_process(port, dev)
+    healthy = wait_for_server(port, timeout=12.0, proc=owned_proc)
+    premature_exit = owned_proc.poll() not in (None, 0)
+    if pending_update and (not healthy or premature_exit):
+        print(
+            f"[ViceDeck Watchdog] Pending update failed boot health check (healthy={healthy}, exit_code={owned_proc.poll()}). Rolling back last update...",
+            file=sys.stderr,
+        )
+        _terminate_proc(owned_proc)
+        ok = _rollback_pending_update(ROOT, _WATCHDOG_PRESERVE)
+        print(
+            f"[ViceDeck Watchdog] Rollback {'succeeded' if ok else 'completed with no backup files'}; respawning server.py once.",
+            file=sys.stderr,
+        )
+        owned_proc = _spawn_server_process(port, dev)
+        wait_for_server(port, timeout=12.0, proc=owned_proc)
+    return owned_proc
 
 
 def _apply_win_icon(hwnd: int) -> None:

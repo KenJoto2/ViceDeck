@@ -31,6 +31,12 @@ from typing import Any
 from urllib.parse import parse_qs, quote, urlparse
 
 APP_DIR = Path(__file__).resolve().parent
+if str(APP_DIR) not in sys.path:
+    sys.path.insert(0, str(APP_DIR))
+
+import playability  # noqa: E402
+import updater  # noqa: E402
+
 ROOT = APP_DIR.parent
 CONFIG_PATH = ROOT / "config.json"
 CONFIG_EXAMPLE_PATH = APP_DIR / "config.example.json"
@@ -42,6 +48,9 @@ LOCAL_SECRETS_PATH = ROOT / ".vicedeck.local.json"
 UI_DIR = ROOT / "ui"
 LOGS_DIR = ROOT / "logs"
 LOGS_DIR.mkdir(parents=True, exist_ok=True)
+CACHE_DIR = ROOT / "workspace" / "cache"
+CACHE_DIR.mkdir(parents=True, exist_ok=True)
+_SERVER_REFS: dict[str, Any] = {"http_server": None, "p2p_server": None}
 DEV_MODE = os.environ.get("VICEDECK_DEV") == "1" or ("--dev" in sys.argv)
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
@@ -86,88 +95,12 @@ def _no_win_flag() -> int:
     return subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 
 
-class MEMORYSTATUSEX(ctypes.Structure):
-    _fields_ = [
-        ("dwLength", ctypes.c_ulong),
-        ("dwMemoryLoad", ctypes.c_ulong),
-        ("ullTotalPhys", ctypes.c_ulonglong),
-        ("ullAvailPhys", ctypes.c_ulonglong),
-        ("ullTotalPageFile", ctypes.c_ulonglong),
-        ("ullAvailPageFile", ctypes.c_ulonglong),
-        ("ullTotalVirtual", ctypes.c_ulonglong),
-        ("ullAvailVirtual", ctypes.c_ulonglong),
-        ("sullAvailExtendedVirtual", ctypes.c_ulonglong),
-    ]
-
-
 def get_system_ram_stats() -> dict[str, Any]:
-    if os.name != "nt":
-        return {"ram_total_gb": 16.0, "ram_used_gb": 0.0, "ram_pct": 0}
-    stat = MEMORYSTATUSEX()
-    stat.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
-    if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(stat)):
-        total_gb = round(stat.ullTotalPhys / (1024**3), 1)
-        used_gb = round((stat.ullTotalPhys - stat.ullAvailPhys) / (1024**3), 1)
-        return {"ram_total_gb": total_gb, "ram_used_gb": used_gb, "ram_pct": int(stat.dwMemoryLoad)}
-    return {"ram_total_gb": 0.0, "ram_used_gb": 0.0, "ram_pct": 0}
-
-
-def _probe_wmi_gpu() -> dict[str, Any]:
-    global _FALLBACK_GPU_INFO
-    if _FALLBACK_GPU_INFO is not None:
-        return dict(_FALLBACK_GPU_INFO)
-    info = {"gpu_name": "AMD / NVIDIA GPU", "vram_used_mb": 0, "vram_total_mb": 8192, "gpu_util": 0, "gpu_temp": 0}
-    if os.name == "nt":
-        try:
-            ps = (
-                "Get-CimInstance Win32_VideoController | "
-                "Where-Object { $_.AdapterRAM -gt 0 } | "
-                "Sort-Object AdapterRAM -Descending | Select-Object -First 1 Name,AdapterRAM | ConvertTo-Json -Compress"
-            )
-            out = subprocess.check_output(
-                ["powershell", "-NoProfile", "-Command", ps],
-                stderr=subprocess.DEVNULL,
-                text=True,
-                timeout=3,
-                creationflags=_no_win_flag(),
-            ).strip()
-            if out:
-                obj = json.loads(out)
-                if obj.get("Name"):
-                    info["gpu_name"] = str(obj["Name"]).strip()
-                if obj.get("AdapterRAM"):
-                    mb = int(int(obj["AdapterRAM"]) / (1024 * 1024))
-                    if mb > 256:
-                        info["vram_total_mb"] = mb
-        except Exception:
-            pass
-    _FALLBACK_GPU_INFO = dict(info)
-    return info
+    return playability.get_system_ram_stats()
 
 
 def get_gpu_vram_stats() -> dict[str, Any]:
-    try:
-        out = subprocess.check_output(
-            [
-                "nvidia-smi",
-                "--query-gpu=name,memory.used,memory.total,utilization.gpu,temperature.gpu",
-                "--format=csv,noheader,nounits",
-            ],
-            stderr=subprocess.DEVNULL,
-            text=True,
-            timeout=2,
-            creationflags=_no_win_flag(),
-        ).strip()
-        first = out.splitlines()[0].split(",")
-        return {
-            "gpu_name": first[0].strip(),
-            "vram_used_mb": int(float(first[1].strip())),
-            "vram_total_mb": int(float(first[2].strip())),
-            "gpu_util": int(float(first[3].strip())),
-            "gpu_temp": int(float(first[4].strip())),
-        }
-    except Exception:
-        return _probe_wmi_gpu()
+    return playability.detect_gpu_once()
 
 
 def _load_local_ai_cfg() -> dict[str, Any]:
@@ -345,7 +278,7 @@ def _find_runtime_exe(rt: dict[str, Any]) -> Path:
     return explicit
 
 
-def _build_runtime_proc_env(eff_env: dict[str, str]) -> dict[str, str]:
+def _build_runtime_proc_env(eff_env: dict[str, str], env_prefix: str = "VICTORY_") -> dict[str, str]:
     proc_env = os.environ.copy()
     proc_env.update(eff_env)
     vd_to_upstream = {
@@ -382,10 +315,25 @@ def _build_runtime_proc_env(eff_env: dict[str, str]) -> dict[str, str]:
         "VD_OVERLAY_DIR": "VICTORY_OVERLAY_DIR",
         "VD_DISPLAY_MODE": "VICTORY_DISPLAY_MODE",
         "VD_PROCESS_PRIORITY": "VICTORY_PROCESS_PRIORITY",
+        "VD_SMOOTH_MOTION": "VICTORY_SMOOTH_MOTION",
+        "VD_AUTO_ENTER_GAME": "VICTORY_AUTO_ENTER_GAME",
+        "VD_LOW_LATENCY": "VICTORY_LOW_LATENCY",
     }
+    prefix = str(env_prefix or "VICTORY_")
     for src_k, dst_k in vd_to_upstream.items():
-        if src_k in eff_env:
-            proc_env[dst_k] = eff_env[src_k]
+        if src_k not in eff_env:
+            continue
+        val = eff_env[src_k]
+        proc_env[dst_k] = val
+        if prefix != "VICTORY_" and dst_k.startswith("VICTORY_"):
+            suffix = dst_k[len("VICTORY_"):]
+            proc_env[f"{prefix}{suffix}"] = val
+
+    cache_dir = str(eff_env.get("VD_CACHE_DIR") or "").strip()
+    if cache_dir:
+        proc_env["DXVK_STATE_CACHE_PATH"] = cache_dir
+        proc_env["__GL_SHADER_DISK_CACHE_PATH"] = cache_dir
+        proc_env["XCL_CACHE_DIR"] = cache_dir
     return proc_env
 
 
@@ -433,7 +381,15 @@ class LauncherState:
         self.workshop_cache: list[dict[str, Any]] = []
         self.tracker_summary: dict[str, Any] = {}
         self.sse_clients: list[queue.Queue[str]] = []
-        self.hw_stats: dict[str, Any] = {**get_gpu_vram_stats(), **get_system_ram_stats()}
+        self.last_crash: dict[str, Any] | None = None
+        mods_dir = _resolve_path((self.config.get("game") or {}).get("mods_dir", "./workspace/mods"))
+        self.mod_conflicts: list[dict[str, Any]] = playability.compute_mod_conflicts(
+            mods_dir, self.config.get("mods", [])
+        )
+        self._cached_gpu: dict[str, Any] = playability.detect_gpu_once()
+        self.hw_stats: dict[str, Any] = playability.poll_gpu_light(
+            self._cached_gpu, game_running=False, low_overhead=True
+        )
         self._hw_thread = threading.Thread(target=self._poll_hw_loop, daemon=True)
         self._hw_thread.start()
 
@@ -694,18 +650,17 @@ class LauncherState:
             headers = _github_headers()
 
             release_data: dict[str, Any] | None = None
+            etag_cache = CACHE_DIR / "github_etag_cache.json"
             latest_url = _safe_url(f"https://api.github.com/repos/{owner_repo}/releases/latest", allowed_hosts=_GITHUB_ALLOWED_HOSTS)
             try:
-                req = urllib.request.Request(latest_url, headers=headers)
-                with opener.open(req, timeout=10) as resp:
-                    release_data = json.loads(resp.read().decode("utf-8"))
+                rel_raw, _ = updater.github_get_json(latest_url, headers, etag_cache, timeout=10)
+                if isinstance(rel_raw, dict):
+                    release_data = rel_raw
             except urllib.error.HTTPError as he:
                 if he.code == 404:
                     list_url = _safe_url(f"https://api.github.com/repos/{owner_repo}/releases?per_page=5", allowed_hosts=_GITHUB_ALLOWED_HOSTS)
                     try:
-                        req2 = urllib.request.Request(list_url, headers=headers)
-                        with opener.open(req2, timeout=10) as resp2:
-                            rel_list = json.loads(resp2.read().decode("utf-8"))
+                        rel_list, _ = updater.github_get_json(list_url, headers, etag_cache, timeout=10)
                         if isinstance(rel_list, list) and rel_list:
                             release_data = rel_list[0]
                     except Exception:
@@ -890,13 +845,16 @@ class LauncherState:
                 "error": f"Failed downloading runtime release: {exc}",
             }
 
-    def shutdown_services(self) -> None:
+    def stop_background(self) -> None:
         self._stop_event.set()
         try:
             if "TRAY" in globals():
                 TRAY.remove()
         except Exception:
             pass
+
+    def shutdown_services(self) -> None:
+        self.stop_background()
         for srv_attr in ("p2p_server", "http_server"):
             srv = getattr(self, srv_attr, None)
             if srv is not None:
@@ -909,6 +867,8 @@ class LauncherState:
                 except Exception:
                     pass
                 setattr(self, srv_attr, None)
+            if srv_attr in _SERVER_REFS:
+                _SERVER_REFS[srv_attr] = None
 
     def append_log(self, line: str) -> None:
         clean = ANSI_RE.sub("", line.rstrip("\r\n"))
@@ -938,7 +898,17 @@ class LauncherState:
 
     def _poll_hw_loop(self) -> None:
         while not self._stop_event.wait(2.0):
-            stats = {**get_gpu_vram_stats(), **get_system_ram_stats()}
+            with self.lock:
+                if getattr(self, "_cached_gpu", None) is None:
+                    self._cached_gpu = playability.detect_gpu_once()
+                cached_gpu = self._cached_gpu
+                running = self.status == "RUNNING"
+                low_overhead = bool((self.config.get("app_prefs") or {}).get("low_overhead_game_mode", True))
+            stats = playability.poll_gpu_light(
+                cached_gpu,
+                game_running=running,
+                low_overhead=low_overhead,
+            )
             with self.lock:
                 self.hw_stats = stats
                 if self.started_at and self.game_proc and self.game_proc.poll() is None:
@@ -958,18 +928,19 @@ class LauncherState:
                 return rt
         return self.config["runtimes"][0]
 
-    def resolve_effective_env(self) -> tuple[dict[str, str], list[str]]:
+    def resolve_effective_env(self, safe_mode: bool = False) -> tuple[dict[str, str], list[str]]:
         cfg = self.config
         preset_id = cfg.get("active_preset", "nvidia_8gb_speed")
         preset = cfg.get("presets", {}).get(preset_id, {})
         env_map: dict[str, str] = {k: str(v) for k, v in preset.get("env", {}).items()}
         env_map["VD_CONSOLE_PROFILE"] = str(cfg.get("console", preset.get("console", "profile-s")))
-        win_sz = str(cfg.get("window_size", "800x450"))
+        win_sz = "1280x720" if safe_mode else str(cfg.get("window_size", "800x450"))
         env_map["VD_WINDOW_SIZE"] = win_sz
         env_map["VD_SHOW_AFTER"] = "1"
-        if cfg.get("fullscreen"):
+        if cfg.get("fullscreen") and not safe_mode:
             env_map["VD_FULLSCREEN"] = "1"
         else:
+            env_map.pop("VD_FULLSCREEN", None)
             env_map["VD_WINDOW_MAX"] = win_sz
 
         rt = self.get_runtime()
@@ -979,7 +950,7 @@ class LauncherState:
         env_map["VD_OVERLAY_DIR"] = str(_resolve_path(cfg["game"]["mods_dir"]) / "overlay")
         env_map["VD_CRASH_DUMP_DIR"] = str(LOGS_DIR)
         env_map["VD_TITLE_STATS"] = "1"
-        env_map["VD_DISPLAY_MODE"] = str(cfg.get("display_mode", "windowed"))
+        env_map["VD_DISPLAY_MODE"] = "windowed" if safe_mode else str(cfg.get("display_mode", "windowed"))
         env_map["VD_PROCESS_PRIORITY"] = str(cfg.get("process_priority", "high"))
         if int(cfg.get("fps_cap") or 0) > 0:
             env_map["VD_FPS_CAP"] = str(int(cfg["fps_cap"]))
@@ -993,9 +964,15 @@ class LauncherState:
             env_map["VD_TEXTURE_STREAMING_MB"] = str(int(cfg["texture_streaming_mb"]))
         env_map["VD_ASYNC_COMPUTE"] = "1" if cfg.get("async_compute", True) else "0"
         env_map["VD_LOW_LATENCY"] = "1" if cfg.get("low_latency_mode", True) else "0"
+        env_map["VD_SMOOTH_MOTION"] = "1" if cfg.get("smooth_motion", True) else "0"
+        env_map["VD_AUTO_ENTER_GAME"] = "1" if cfg.get("auto_enter_game", True) else "0"
 
+        play_mode = str(cfg.get("play_mode", "single_player") or "single_player").strip().lower()
         mp = cfg.get("multiplayer") or {}
-        if mp.get("enabled", True):
+        if play_mode == "single_player":
+            env_map["VD_MP_ENABLED"] = "0"
+            env_map["VD_ONLINE_OFFLINE_BYPASS"] = "1"
+        elif mp.get("enabled", True):
             env_map["VD_MP_ENABLED"] = "1"
             env_map["VD_MP_NICKNAME"] = str(mp.get("nickname") or "Pilot")
             env_map["VD_MP_ROLE"] = str(mp.get("role") or "auto")
@@ -1005,9 +982,12 @@ class LauncherState:
             if str(mp.get("relay_url") or "").strip():
                 env_map["VD_MP_RELAY_URL"] = str(mp["relay_url"]).strip()
             env_map["VD_ONLINE_OFFLINE_BYPASS"] = "1"
+        else:
+            env_map["VD_MP_ENABLED"] = "0"
+            env_map["VD_ONLINE_OFFLINE_BYPASS"] = "1"
 
         active_mods: list[str] = []
-        if cfg.get("master_mods_enabled", True):
+        if not safe_mode and cfg.get("master_mods_enabled", True):
             for mod in cfg.get("mods", []):
                 if not mod.get("enabled"):
                     continue
@@ -1020,6 +1000,16 @@ class LauncherState:
         for k, v in cfg.get("custom_env", {}).items():
             if str(v).strip() != "":
                 env_map[k] = str(v)
+
+        if safe_mode:
+            env_map["VD_RAYTRACING_MODE"] = "off"
+            for clamp_k in ("VD_TEXTURE_STREAMING_MB", "VD_CARD_BUFFERS_MB"):
+                if clamp_k in env_map:
+                    try:
+                        if int(float(env_map[clamp_k])) > 4096:
+                            env_map[clamp_k] = "4096"
+                    except (TypeError, ValueError):
+                        env_map[clamp_k] = "4096"
 
         return env_map, active_mods
 
@@ -1081,6 +1071,11 @@ class LauncherState:
     def _ui_watch_loop(self) -> None:
         tracked = {p.name: p.stat().st_mtime for p in UI_DIR.glob("*") if p.is_file()}
         while not self._stop_event.wait(0.4):
+            with self.lock:
+                running = self.status == "RUNNING"
+                low_overhead = bool((self.config.get("app_prefs") or {}).get("low_overhead_game_mode", True))
+            if running and low_overhead:
+                continue
             for p in UI_DIR.glob("*"):
                 if not p.is_file():
                     continue
@@ -1093,6 +1088,9 @@ class LauncherState:
         with self.lock:
             eff_env, active_mods = self.resolve_effective_env()
             ai_cur = _load_local_ai_cfg()
+            active_rt = self.get_runtime()
+            cache_dir = _resolve_path(active_rt["cache_dir"])
+            cur_driver = str((self.hw_stats or {}).get("driver_version") or "")
             return {
                 "config": self.config,
                 "status": self.status,
@@ -1106,11 +1104,16 @@ class LauncherState:
                 "milestones": load_milestones(),
                 "hw": self.hw_stats,
                 "telemetry": self.telemetry,
-                "active_runtime_info": self.enrich_runtime(self.get_runtime()),
+                "active_runtime_info": self.enrich_runtime(active_rt),
                 "runtimes_info": [self.enrich_runtime(r) for r in self.config.get("runtimes", [])],
                 "saves": self.list_saves(),
                 "effective_env": eff_env,
                 "mods_active_count": len(active_mods),
+                "mod_conflicts": self.mod_conflicts,
+                "last_crash": self.last_crash,
+                "rate_limit": updater.get_rate_limit_status(),
+                "shader_cache": playability.get_shader_cache_status(cache_dir, cur_driver),
+                "update_backups": updater.list_update_backups(ROOT),
                 "log_tail": self.log_tail[-80:],
                 "workshop_repos": self.workshop_cache,
                 "tracker": self.tracker_summary,
@@ -1269,6 +1272,9 @@ def restore_save_slot(slot_name: str) -> str:
     src = saves_dir / slot_name
     if not src.is_dir():
         raise FileNotFoundError(f"Save checkpoint not found: {src}")
+    auto_backup = bool((STATE.config.get("app_prefs") or {}).get("auto_backup_before_restore", True))
+    if auto_backup and slot_name != "pre_restore_auto" and live_dir.is_dir() and any(p.is_file() for p in live_dir.rglob("*")):
+        snapshot_live_save("pre_restore_auto")
     live_dir.mkdir(parents=True, exist_ok=True)
     if (src / "saves").is_dir():
         src = src / "saves"
@@ -1299,52 +1305,25 @@ def snapshot_live_save(slot_name: str) -> str:
     return f"Saved live checkpoint as '{clean_name}'."
 
 
-def stage_overlay_mods() -> list[str]:
-    overlay_dir = _resolve_path(STATE.config["game"]["mods_dir"]) / "overlay"
-    overlay_dir.mkdir(parents=True, exist_ok=True)
-    data_overlay = _resolve_path(STATE.config["game"]["data_dir"]) / "overlay"
-    data_overlay.mkdir(parents=True, exist_ok=True)
-
-    active_mods_meta: list[dict[str, Any]] = []
-    if STATE.config.get("master_mods_enabled", True):
-        for mod in STATE.config.get("mods", []):
-            if not mod.get("enabled"):
-                continue
-            active_mods_meta.append({
-                "id": mod.get("id"),
-                "name": mod.get("name"),
-                "version": mod.get("version", "v1.0"),
-                "category": mod.get("category", "community"),
-                "env_overrides": mod.get("env_overrides", {}),
-            })
-            mod_dir = overlay_dir / str(mod.get("id") or "custom")
-            for rel_f, body in (mod.get("overlay_files") or {}).items():
-                dst_m = mod_dir / Path(str(rel_f))
-                if not dst_m.is_file():
-                    dst_m.parent.mkdir(parents=True, exist_ok=True)
-                    dst_m.write_text(str(body), encoding="utf-8")
-
-    staged: list[str] = []
-    for p in overlay_dir.rglob("*"):
-        if not p.is_file():
-            continue
-        rel = p.relative_to(overlay_dir)
-        staged.append(str(rel))
-        dst = (data_overlay / rel).resolve()
-        if str(dst).startswith(str(data_overlay.resolve())):
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(p, dst)
-
-    (data_overlay / "vicedeck_active_mods.json").write_text(
-        json.dumps({"active_mods": active_mods_meta, "count": len(active_mods_meta)}, indent=2),
-        encoding="utf-8",
+def stage_overlay_mods(safe_mode: bool = False) -> list[str]:
+    with STATE.lock:
+        mods_dir = _resolve_path(STATE.config["game"]["mods_dir"])
+        data_dir = _resolve_path(STATE.config["game"]["data_dir"])
+        mods = list(STATE.config.get("mods", []))
+        master_enabled = False if safe_mode else bool(STATE.config.get("master_mods_enabled", True))
+        mp_cfg = dict(STATE.config.get("multiplayer") or {})
+        play_mode = str(STATE.config.get("play_mode", "single_player") or "single_player")
+    res = playability.stage_overlay_manifest(
+        mods_dir,
+        data_dir,
+        mods,
+        master_enabled=master_enabled,
+        mp_cfg=mp_cfg,
+        play_mode=play_mode,
     )
-    mp_cfg = STATE.config.get("multiplayer") or {}
-    (data_overlay / "vicedeck_mp.json").write_text(
-        json.dumps(mp_cfg, indent=2),
-        encoding="utf-8",
-    )
-    return staged
+    with STATE.lock:
+        STATE.mod_conflicts = res["conflicts"]
+    return res["staged"]
 
 
 class RECT(ctypes.Structure):
@@ -1652,8 +1631,9 @@ def _win_priority_flag(priority: str) -> int:
 
 def build_launch_spec(opts: dict[str, Any] | None = None, stage_files: bool = False) -> dict[str, Any]:
     opts = opts or {}
+    safe_mode = bool(opts.get("safe_mode"))
     with STATE.lock:
-        if opts.get("display_mode"):
+        if opts.get("display_mode") and not safe_mode:
             dm = str(opts["display_mode"])
             STATE.config["display_mode"] = dm
             STATE.config["fullscreen"] = dm == "fullscreen"
@@ -1669,21 +1649,36 @@ def build_launch_spec(opts: dict[str, Any] | None = None, stage_files: bool = Fa
         if stage_files:
             _resolve_path(rt["cache_dir"]).mkdir(parents=True, exist_ok=True)
             _resolve_path(STATE.config["game"]["data_dir"]).mkdir(parents=True, exist_ok=True)
-            overlay_files = stage_overlay_mods()
+            overlay_files = stage_overlay_mods(safe_mode=safe_mode)
 
-        eff_env, active_mods = STATE.resolve_effective_env()
-        proc_env = _build_runtime_proc_env(eff_env)
+        eff_env, active_mods = STATE.resolve_effective_env(safe_mode=safe_mode)
+        env_prefix = str(rt.get("env_prefix") or "VICTORY_")
+        proc_env = _build_runtime_proc_env(eff_env, env_prefix=env_prefix)
 
+        cprof = str(eff_env.get("VD_CONSOLE_PROFILE", "profile-s")).replace("profile-x", "series-x").replace("profile-s", "series-s")
         if runtime_exe.is_file():
-            cprof = str(eff_env.get("VD_CONSOLE_PROFILE", "profile-s")).replace("profile-x", "series-x").replace("profile-s", "series-s")
-            cmd = [str(runtime_exe), "run", "--console", cprof, "--execute", str(game_exe)]
+            tmpl = rt.get("launch_template")
+            if not isinstance(tmpl, list) or not tmpl:
+                tmpl = ["{runtime_exe}", "run", "--console", "{console_profile}", "--execute", "{game_exe}"]
+            subs = {
+                "{runtime_exe}": str(runtime_exe),
+                "{console_profile}": cprof,
+                "{game_exe}": str(game_exe),
+            }
+            cmd = []
+            for tok in tmpl:
+                s = str(tok)
+                for tk, tv in subs.items():
+                    s = s.replace(tk, tv)
+                cmd.append(s)
             launched_name = runtime_exe.name
         else:
             cmd = [str(game_exe)]
             launched_name = game_exe.name
 
-        dmode = str(STATE.config.get("display_mode", "windowed"))
-        fullscreen = bool(STATE.config.get("fullscreen", False)) or dmode == "fullscreen"
+        dmode = "windowed" if safe_mode else str(STATE.config.get("display_mode", "windowed"))
+        fullscreen = False if safe_mode else (bool(STATE.config.get("fullscreen", False)) or dmode == "fullscreen")
+        win_sz = "1280x720" if safe_mode else str(STATE.config.get("window_size", "1280x720"))
         raw_args = str(STATE.config.get("launch_args", "") or "").strip()
         extra_args: list[str] = []
         if raw_args:
@@ -1699,7 +1694,9 @@ def build_launch_spec(opts: dict[str, Any] | None = None, stage_files: bool = Fa
 
         return {
             "ok": True,
+            "safe_mode": safe_mode,
             "runtime": rt,
+            "env_prefix": env_prefix,
             "runtime_exe": str(runtime_exe),
             "runtime_exe_exists": runtime_exe.is_file(),
             "game_exe": str(game_exe),
@@ -1711,8 +1708,9 @@ def build_launch_spec(opts: dict[str, Any] | None = None, stage_files: bool = Fa
             "proc_env": proc_env,
             "active_mods": active_mods,
             "overlay_files": overlay_files,
+            "window_size": win_sz,
             "fullscreen": fullscreen,
-            "borderless": dmode in ("borderless", "fullscreen"),
+            "borderless": False if safe_mode else dmode in ("borderless", "fullscreen"),
             "process_priority": str(STATE.config.get("process_priority", "high")),
         }
 
@@ -1745,20 +1743,27 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
         exit_sentinel.unlink(missing_ok=True)
         STATE.exit_file = exit_sentinel
         eff_env["VD_EXIT_FILE"] = str(exit_sentinel)
-        proc_env = _build_runtime_proc_env(eff_env)
+        proc_env = _build_runtime_proc_env(eff_env, env_prefix=spec.get("env_prefix", "VICTORY_"))
 
         cmd = spec["cmd"]
         launched_name = spec["launched_name"]
-        target_w, target_h = _parse_window_wh(STATE.config.get("window_size", "1280x720"))
+        target_w, target_h = _parse_window_wh(spec.get("window_size") or STATE.config.get("window_size", "1280x720"))
         fullscreen = spec["fullscreen"]
         borderless = spec["borderless"]
         dev_dock = opts.get("dev_dock") if isinstance(opts.get("dev_dock"), dict) else None
 
+        ap = STATE.config.get("app_prefs") or {}
+        pin_p_cores = bool(ap.get("pin_p_cores", True))
+        use_high_perf_plan = bool(ap.get("high_perf_power_plan", False))
+
+        STATE.last_crash = None
         STATE.telemetry = {"fps": 0.0, "ms": 0.0, "draws": 0, "peak_fps": 0.0, "frames": 0, "uptime_s": 0, "window_rect": None}
-        STATE.started_at = time.time()
+        launch_start_ts = time.time()
+        STATE.started_at = launch_start_ts
         STATE.status = "RUNNING"
         STATE.job_kind = "game"
-        STATE.append_log(f"[launcher] Starting {launched_name} ({rt['name']}) | Active modules: {len(active_mods)} | Priority: {spec['process_priority']}")
+        mode_note = " [SAFE MODE]" if spec.get("safe_mode") else ""
+        STATE.append_log(f"[launcher] Starting {launched_name} ({rt['name']}){mode_note} | Active modules: {len(active_mods)} | Priority: {spec['process_priority']}")
 
         cflags = (subprocess.CREATE_NEW_PROCESS_GROUP | _win_priority_flag(spec["process_priority"])) if os.name == "nt" else 0
         log_file = LOGS_DIR / f"session_{time.strftime('%Y%m%d_%H%M%S')}.log"
@@ -1774,6 +1779,20 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
             creationflags=cflags,
         )
         STATE.game_pid = STATE.game_proc.pid
+
+        if pin_p_cores:
+            aff_res = playability.apply_p_core_affinity(STATE.game_proc.pid)
+            if aff_res.get("applied"):
+                STATE.append_log(
+                    f"[launcher] Pinned PID {STATE.game_proc.pid} to {aff_res.get('logical_p_cores')} logical P-cores (mask {aff_res.get('mask')})."
+                )
+
+        power_plan: playability.SessionPowerPlan | None = None
+        if use_high_perf_plan:
+            power_plan = playability.SessionPowerPlan()
+            pp_res = power_plan.activate(True)
+            if pp_res.get("applied"):
+                STATE.append_log(f"[launcher] Activated high-performance power plan ({pp_res.get('guid')}).")
 
     def _watch_window() -> None:
         proc = STATE.game_proc
@@ -1797,20 +1816,37 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
 
     def _pump() -> None:
         proc = STATE.game_proc
-        if not proc or not proc.stdout:
-            return
-        with log_file.open("w", encoding="utf-8", errors="replace") as lf:
-            for line in proc.stdout:
-                lf.write(line); lf.flush(); STATE.append_log(line)
-        rc = proc.wait()
-        with STATE.lock:
-            STATE.status = "READY"; STATE.job_kind = ""; STATE.started_at = None; STATE.game_pid = None; STATE.game_hwnd = None; STATE.telemetry["window_rect"] = None
-            if STATE.exit_file:
-                STATE.exit_file.unlink(missing_ok=True); STATE.exit_file = None
-        STATE.append_log(f"[launcher] Session exited with code {rc}.")
-        STATE.broadcast("status", {"status": "READY", "exit_code": rc})
-        if STATE.is_close_on_play():
-            STATE.broadcast("launcher_restore", {"reason": "exit", "exit_code": rc})
+        recent_lines: list[str] = []
+        rc = 0
+        try:
+            if not proc:
+                return
+            if proc.stdout:
+                with log_file.open("w", encoding="utf-8", errors="replace") as lf:
+                    for line in proc.stdout:
+                        lf.write(line); lf.flush(); STATE.append_log(line)
+                        clean_line = ANSI_RE.sub("", line.rstrip("\r\n"))
+                        if clean_line:
+                            recent_lines.append(clean_line)
+                            if len(recent_lines) > 40:
+                                recent_lines = recent_lines[-40:]
+            rc = proc.wait()
+            uptime_s = max(0.0, time.time() - launch_start_ts)
+            crash_info = playability.diagnose_exit_code(rc, uptime_s, recent_lines) if rc != 0 else None
+            with STATE.lock:
+                STATE.status = "READY"; STATE.job_kind = ""; STATE.started_at = None; STATE.game_pid = None; STATE.game_hwnd = None; STATE.telemetry["window_rect"] = None
+                STATE.last_crash = crash_info
+                if STATE.exit_file:
+                    STATE.exit_file.unlink(missing_ok=True); STATE.exit_file = None
+            STATE.append_log(f"[launcher] Session exited with code {rc}.")
+            STATE.broadcast("status", {"status": "READY", "exit_code": rc})
+            if crash_info:
+                STATE.broadcast("crash_triage", crash_info)
+            if STATE.is_close_on_play():
+                STATE.broadcast("launcher_restore", {"reason": "exit", "exit_code": rc})
+        finally:
+            if power_plan is not None:
+                power_plan.restore()
 
     threading.Thread(target=_watch_window, daemon=True).start()
     threading.Thread(target=_pump, daemon=True).start()
@@ -1832,10 +1868,7 @@ def stop_active_process() -> dict[str, Any]:
             proc = getattr(STATE, attr)
             if proc and proc.poll() is None:
                 try:
-                    if os.name == "nt":
-                        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                    else:
-                        proc.kill()
+                    playability.kill_process_tree(proc.pid)
                 except Exception:
                     pass
                 killed.append(attr)
@@ -2149,16 +2182,17 @@ def discover_repos(query: str = "", vendor_filter: str = "all", category_filter:
     if not clean_q:
         gh_queries.append("Victory-United OR VIctory-Belobug OR d3d12_xs OR rdna2 shader")
 
+    etag_cache = CACHE_DIR / "github_etag_cache.json"
     rate_limited = False
     for q_str in gh_queries:
         if rate_limited:
             break
         try:
             url = f"https://api.github.com/search/repositories?q={quote(q_str)}&sort=updated&per_page=15"
-            req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=6) as resp:
-                sdata = json.loads(resp.read().decode("utf-8"))
-            for it in sdata.get("items", []):
+            sdata, meta = updater.github_get_json(url, headers, etag_cache, timeout=6)
+            if meta.get("rate_limited"):
+                rate_limited = True
+            for it in (sdata or {}).get("items", []):
                 spdx = (it.get("license") or {}).get("spdx_id") or "GPL-3.0-or-later"
                 _upsert(it.get("full_name", ""), {
                     "repo": it.get("full_name", ""),
@@ -2180,10 +2214,10 @@ def discover_repos(query: str = "", vendor_filter: str = "all", category_filter:
         for base_fork in ("Marvisak/VIctory", "stellarr-studio/kelvaroq"):
             try:
                 furl = f"https://api.github.com/repos/{base_fork}/forks?sort=stargazers&per_page=12"
-                req = urllib.request.Request(furl, headers=headers)
-                with urllib.request.urlopen(req, timeout=5) as resp:
-                    flist = json.loads(resp.read().decode("utf-8"))
-                for it in flist:
+                flist, meta = updater.github_get_json(furl, headers, etag_cache, timeout=5)
+                if meta.get("rate_limited"):
+                    rate_limited = True
+                for it in (flist or []):
                     spdx = (it.get("license") or {}).get("spdx_id") or "GPL-3.0-or-later"
                     _upsert(it.get("full_name", ""), {
                         "repo": it.get("full_name", ""),
@@ -2195,6 +2229,9 @@ def discover_repos(query: str = "", vendor_filter: str = "all", category_filter:
                         "license": spdx,
                         "source": f"Fork Tree ({base_fork.split('/')[0]})",
                     })
+            except urllib.error.HTTPError as he:
+                if he.code in (403, 429):
+                    rate_limited = True
             except Exception:
                 pass
 
@@ -2270,7 +2307,11 @@ class UpdateSensor:
                 return
             while not STATE._stop_event.is_set():
                 try:
-                    self.check_now(quiet=True)
+                    with STATE.lock:
+                        running = STATE.status == "RUNNING"
+                        low_overhead = bool((STATE.config.get("app_prefs") or {}).get("low_overhead_game_mode", True))
+                    if not (running and low_overhead):
+                        self.check_now(quiet=True)
                 except Exception:
                     pass
                 interval_min = max(5, int(STATE.config.get("update_check_interval_min", 15)))
@@ -2359,9 +2400,14 @@ class UpdateSensor:
             # Check live GitHub commits API (capped per cycle so unauthenticated IP stays safe)
             if not rate_limited and gh_checked < 10:
                 try:
-                    req = urllib.request.Request(f"https://api.github.com/repos/{slug}/commits?per_page=1", headers=headers)
-                    with urllib.request.urlopen(req, timeout=4) as resp:
-                        clist = json.loads(resp.read().decode("utf-8"))
+                    clist, meta = updater.github_get_json(
+                        f"https://api.github.com/repos/{slug}/commits?per_page=1",
+                        headers,
+                        CACHE_DIR / "github_etag_cache.json",
+                        timeout=4,
+                    )
+                    if meta.get("rate_limited"):
+                        rate_limited = True
                     gh_checked += 1
                     if isinstance(clist, list) and clist:
                         c0 = clist[0]
@@ -2677,9 +2723,14 @@ def scan_workshop_repos() -> dict[str, Any]:
             row["combinable"] = False
         if not rate_limited and "/" in repo:
             try:
-                req = urllib.request.Request(f"https://api.github.com/repos/{repo}", headers=headers)
-                with urllib.request.urlopen(req, timeout=4) as resp:
-                    data = json.loads(resp.read().decode("utf-8"))
+                data, meta = updater.github_get_json(
+                    f"https://api.github.com/repos/{repo}",
+                    headers,
+                    CACHE_DIR / "github_etag_cache.json",
+                    timeout=4,
+                )
+                if meta.get("rate_limited"):
+                    rate_limited = True
                 spdx = (data.get("license") or {}).get("spdx_id") or row["license"]
                 row["license"] = spdx
                 row["stars"] = int(data.get("stargazers_count", 0))
@@ -2780,9 +2831,14 @@ def import_watched_repos(text: str = "", repos_list: list[Any] | None = None, pi
         lic = str(cand.get("license") or "")
         if not rate_limited and gh_looked < 15:
             try:
-                req = urllib.request.Request(f"https://api.github.com/repos/{slug}", headers=headers)
-                with urllib.request.urlopen(req, timeout=4) as resp:
-                    gdata = json.loads(resp.read().decode("utf-8"))
+                gdata, meta = updater.github_get_json(
+                    f"https://api.github.com/repos/{slug}",
+                    headers,
+                    CACHE_DIR / "github_etag_cache.json",
+                    timeout=4,
+                )
+                if meta.get("rate_limited"):
+                    rate_limited = True
                 gh_looked += 1
                 lic = (gdata.get("license") or {}).get("spdx_id") or lic or "GPL-3.0-or-later"
                 desc = _sanitize_tracker_text(str(gdata.get("description") or ""))[:64] or desc
@@ -2864,8 +2920,13 @@ def _resolve_launcher_upstream() -> tuple[str, str]:
     return up, br
 
 
-def check_launcher_update() -> dict[str, Any]:
+def check_launcher_update(channel_ovr: str = "") -> dict[str, Any]:
     upstream, branch = _resolve_launcher_upstream()
+    ap = STATE.config.get("app_prefs") or {}
+    channel = (channel_ovr or ap.get("update_channel") or "branch").strip().lower()
+    if channel not in ("branch", "release"):
+        channel = "branch"
+
     is_git = (ROOT / ".git").exists()
     needs_cfg = not upstream
     local_sha = ""
@@ -2877,17 +2938,22 @@ def check_launcher_update() -> dict[str, Any]:
         local_sha = str(STATE.config.get("launcher_commit_sha") or "").strip()
 
     remote_sha, remote_subj, remote_date, check_err = "", "", "", ""
+    tag_name, zip_url = "", ""
+    changelog: list[dict[str, Any]] = []
+    etag_cache = CACHE_DIR / "github_etag_cache.json"
+    gh_headers = _github_headers()
+
     if not upstream:
         check_err = "Standalone local mode (no upstream repo linked yet). Paste your ViceDeck GitHub owner/repo (or URL) above when published, or install a Local Update ZIP."
     else:
         try:
-            req = urllib.request.Request(f"https://api.github.com/repos/{upstream}/commits/{branch}", headers=_github_headers())
-            with urllib.request.urlopen(req, timeout=6) as resp:
-                cdata = json.loads(resp.read().decode("utf-8"))
-            remote_sha = str(cdata.get("sha") or "")
-            cm = cdata.get("commit") or {}
-            remote_subj = _sanitize_tracker_text((cm.get("message") or "").splitlines()[0][:100])
-            remote_date = str((cm.get("committer") or {}).get("date") or "")[:19].replace("T", " ")
+            rel_info = updater.check_release_channel(upstream, channel, branch, gh_headers, etag_cache)
+            remote_sha = str(rel_info.get("remote_sha") or "")
+            remote_subj = _sanitize_tracker_text(str(rel_info.get("subject") or ""))[:100]
+            remote_date = str(rel_info.get("date") or "")
+            tag_name = str(rel_info.get("tag_name") or "")
+            zip_url = str(rel_info.get("zip_url") or "")
+            changelog = updater.fetch_update_changelog(upstream, local_sha, branch, gh_headers, etag_cache)
         except urllib.error.HTTPError as he:
             if he.code == 404:
                 needs_cfg = True
@@ -2897,11 +2963,25 @@ def check_launcher_update() -> dict[str, Any]:
         except Exception as exc:
             check_err = str(exc)[:120]
 
-    update_avail = bool(remote_sha and local_sha and not remote_sha.lower().startswith(local_sha[:10].lower())) or bool(remote_sha and not local_sha and not is_git)
+    if channel == "release":
+        local_tag = str(STATE.config.get("launcher_release_tag") or STATE.config.get("launcher_version") or "").strip().lstrip("v")
+        remote_tag = tag_name.strip().lstrip("v")
+        if remote_sha and re.match(r"^[0-9a-fA-F]{7,40}$", remote_sha) and local_sha:
+            update_avail = not remote_sha.lower().startswith(local_sha[:10].lower())
+        elif remote_tag:
+            update_avail = (remote_tag != local_tag) if local_tag else True
+        else:
+            update_avail = bool(remote_sha and not local_sha and not is_git)
+    else:
+        update_avail = bool(remote_sha and local_sha and not remote_sha.lower().startswith(local_sha[:10].lower())) or bool(remote_sha and not local_sha and not is_git)
+
     return {
         "ok": True,
         "upstream": upstream,
         "branch": branch,
+        "channel": channel,
+        "tag_name": tag_name,
+        "zip_url": zip_url,
         "mode": "git" if is_git else "zip",
         "needs_upstream_config": needs_cfg,
         "local_sha": local_sha[:10] if local_sha else ("zip-install" if not is_git else ""),
@@ -2909,52 +2989,53 @@ def check_launcher_update() -> dict[str, Any]:
         "remote_subject": remote_subj,
         "remote_date": remote_date,
         "update_available": update_avail,
+        "changelog": changelog,
+        "backups": updater.list_update_backups(ROOT),
+        "rate_limit": updater.get_rate_limit_status(),
         "protected_paths": sorted(PROTECTED_USER_PATHS),
         "check_error": check_err,
     }
 
 
-def _apply_zip_update_stream(zip_bytes: bytes, target_root: Path) -> list[str]:
-    updated: list[str] = []
-    target_res = target_root.resolve()
-    with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as zf:
-        names = [n for n in zf.namelist() if n and not n.endswith("/")]
-        top_prefix = ""
-        if names and all("/" in n for n in names):
-            first_seg = names[0].split("/", 1)[0]
-            if all(n.startswith(first_seg + "/") for n in names):
-                top_prefix = first_seg + "/"
-        for member in zf.infolist():
-            if member.is_dir():
-                continue
-            rel_str = member.filename[len(top_prefix):] if top_prefix and member.filename.startswith(top_prefix) else member.filename
-            rel_p = Path(rel_str)
-            if not rel_str or rel_p.is_absolute() or ".." in rel_p.parts:
-                continue
-            if rel_p.parts[0] in PROTECTED_USER_PATHS:
-                continue
-            out_p = (target_root / rel_p).resolve()
-            if not str(out_p).startswith(str(target_res)):
-                continue
-            out_p.parent.mkdir(parents=True, exist_ok=True)
-            with zf.open(member, "r") as src_f, out_p.open("wb") as dst_f:
-                shutil.copyfileobj(src_f, dst_f)
-            updated.append(rel_str)
-    return updated
-
-
 def _schedule_launcher_restart() -> None:
     def _restart_soon() -> None:
         time.sleep(0.5)
-        try:
-            TRAY.remove()
-        except Exception:
-            pass
+        STATE.stop_background()
+        for srv_key in ("p2p_server", "http_server"):
+            srv = _SERVER_REFS.get(srv_key)
+            if srv is not None:
+                try:
+                    srv.shutdown()
+                except Exception:
+                    pass
+                try:
+                    srv.server_close()
+                except Exception:
+                    pass
+                _SERVER_REFS[srv_key] = None
+        STATE.p2p_server = None
+        STATE.http_server = None
+
         if os.environ.get("VICEDECK_SUPERVISED") == "1":
             os._exit(0)
+
+        filtered_argv: list[str] = []
+        raw_argv = list(sys.argv[1:])
+        idx = 0
+        while idx < len(raw_argv):
+            tok = raw_argv[idx]
+            if tok == "--wait-pid":
+                idx += 2
+                continue
+            if tok.startswith("--wait-pid="):
+                idx += 1
+                continue
+            filtered_argv.append(tok)
+            idx += 1
+
         try:
             subprocess.Popen(
-                [sys.executable, str(APP_DIR / "server.py"), *sys.argv[1:]],
+                [sys.executable, str(APP_DIR / "server.py"), *filtered_argv, "--wait-pid", str(os.getpid())],
                 cwd=str(ROOT),
                 creationflags=(subprocess.CREATE_NEW_PROCESS_GROUP | _no_win_flag()) if os.name == "nt" else 0,
             )
@@ -2970,9 +3051,12 @@ def apply_launcher_zip_upload(filename: str, content_b64: str, restart: bool = T
         return {"ok": False, "error": "Missing update ZIP payload."}
     try:
         raw_bytes = base64.b64decode(content_b64)
-        updated_files = _apply_zip_update_stream(raw_bytes, ROOT)
+        apply_res = updater.stage_and_apply_zip_update(raw_bytes, ROOT, PROTECTED_USER_PATHS)
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
     except Exception as exc:
         return {"ok": False, "error": f"Failed extracting update ZIP: {exc}"}
+    updated_files = apply_res["updated_files"]
     STATE.append_log(f"[self-update] Applied {len(updated_files)} file(s) from local ZIP '{filename}'.")
     if restart:
         _schedule_launcher_restart()
@@ -2980,12 +3064,13 @@ def apply_launcher_zip_upload(filename: str, content_b64: str, restart: bool = T
         "ok": True,
         "restarting": bool(restart),
         "mode": "zip-upload",
+        "backup_id": apply_res.get("backup_id", ""),
         "updated_files": updated_files[:30],
         "message": f"Applied {len(updated_files)} file(s) from {filename}. {'Restarting ViceDeck...' if restart else 'Ready.'}",
     }
 
 
-def apply_launcher_self_update(upstream_ovr: str = "", branch_ovr: str = "", restart: bool = True, dry_run: bool = False, restart_only: bool = False) -> dict[str, Any]:
+def apply_launcher_self_update(upstream_ovr: str = "", branch_ovr: str = "", restart: bool = True, dry_run: bool = False, restart_only: bool = False, channel_ovr: str = "") -> dict[str, Any]:
     if restart_only:
         STATE.append_log("[self-update] Restarting ViceDeck cleanly on user request.")
         if restart:
@@ -2993,17 +3078,21 @@ def apply_launcher_self_update(upstream_ovr: str = "", branch_ovr: str = "", res
         return {"ok": True, "restarting": bool(restart), "mode": "restart", "message": "Restarting ViceDeck cleanly..."}
 
     clean_ovr = _normalize_upstream_slug(upstream_ovr)
-    if clean_ovr or branch_ovr.strip():
+    clean_chan = channel_ovr.strip().lower()
+    if clean_ovr or branch_ovr.strip() or clean_chan in ("branch", "release"):
         with STATE.lock:
             if clean_ovr:
                 STATE.config["launcher_upstream"] = clean_ovr
             if branch_ovr.strip():
                 STATE.config["launcher_branch"] = branch_ovr.strip()
+            if clean_chan in ("branch", "release"):
+                STATE.config.setdefault("app_prefs", {})["update_channel"] = clean_chan
             STATE.save_config()
 
-    info = check_launcher_update()
+    info = check_launcher_update(clean_chan)
     upstream = clean_ovr or info["upstream"]
     branch = branch_ovr.strip() or info["branch"]
+    channel = info["channel"]
     mode = info["mode"]
 
     if dry_run:
@@ -3011,6 +3100,7 @@ def apply_launcher_self_update(upstream_ovr: str = "", branch_ovr: str = "", res
             "ok": True,
             "dry_run": True,
             "mode": mode,
+            "channel": channel,
             "upstream": upstream,
             "branch": branch,
             "local_sha": info["local_sha"],
@@ -3028,6 +3118,7 @@ def apply_launcher_self_update(upstream_ovr: str = "", branch_ovr: str = "", res
         }
 
     updated_files: list[str] = []
+    backup_id = ""
     if mode == "git":
         url = f"https://github.com/{upstream}.git" if "/" in upstream and not upstream.startswith(("http://", "https://")) else upstream
         rc_s, st_out = _run_git(ROOT, ["status", "--short"], timeout=5)
@@ -3035,7 +3126,8 @@ def apply_launcher_self_update(upstream_ovr: str = "", branch_ovr: str = "", res
         if rc_s == 0 and st_out.strip():
             rc_st, _ = _run_git(ROOT, ["stash", "push", "-u", "-m", "vicedeck-autoupdate"], timeout=10)
             stashed = (rc_st == 0)
-        rc_f, out_f = _run_git(ROOT, ["fetch", url, branch, "--depth=30"], timeout=45)
+        fetch_ref = f"refs/tags/{info['tag_name']}" if (channel == "release" and info.get("tag_name")) else branch
+        rc_f, out_f = _run_git(ROOT, ["fetch", url, fetch_ref, "--depth=30"], timeout=45)
         if rc_f != 0:
             if stashed:
                 _run_git(ROOT, ["stash", "pop"], timeout=10)
@@ -3046,7 +3138,7 @@ def apply_launcher_self_update(upstream_ovr: str = "", branch_ovr: str = "", res
                     "needs_upstream_config": True,
                     "error": f"Repository '{upstream}' was not found on GitHub. Check the owner/repo spelling (or set a PAT for private repos), or use 'Install Local Update ZIP'.",
                 }
-            return {"ok": False, "error": f"Failed fetching {upstream} ({branch}): {out_f[:180]}"}
+            return {"ok": False, "error": f"Failed fetching {upstream} ({fetch_ref}): {out_f[:180]}"}
         rc_m, out_m = _run_git(ROOT, ["merge", "--ff-only", "FETCH_HEAD"], timeout=15)
         if rc_m != 0:
             rc_m2, out_m2 = _run_git(ROOT, ["merge", "--no-edit", "FETCH_HEAD"], timeout=15)
@@ -3060,9 +3152,11 @@ def apply_launcher_self_update(upstream_ovr: str = "", branch_ovr: str = "", res
         _, diff_out = _run_git(ROOT, ["diff", "--name-only", "HEAD@{1}..HEAD"], timeout=5)
         updated_files = diff_out.splitlines()[:40] or ["git fast-forward complete"]
     else:
-        zip_url = f"https://github.com/{upstream}/archive/refs/heads/{branch}.zip"
+        zip_url = info.get("zip_url") or f"https://github.com/{upstream}/archive/refs/heads/{branch}.zip"
         try:
-            req = urllib.request.Request(zip_url, headers={"User-Agent": "ViceDeck-Updater/2.2"})
+            dl_headers = _github_headers()
+            dl_headers["Accept"] = "application/octet-stream, application/zip, */*"
+            req = urllib.request.Request(zip_url, headers=dl_headers)
             with urllib.request.urlopen(req, timeout=45) as resp:
                 zbytes = resp.read()
         except urllib.error.HTTPError as he:
@@ -3075,11 +3169,18 @@ def apply_launcher_self_update(upstream_ovr: str = "", branch_ovr: str = "", res
             return {"ok": False, "error": f"Failed downloading update ZIP from {zip_url}: {he}"}
         except Exception as exc:
             return {"ok": False, "error": f"Failed downloading update ZIP from {zip_url}: {exc}"}
-        updated_files = _apply_zip_update_stream(zbytes, ROOT)
-        if info.get("remote_sha"):
-            with STATE.lock:
+        try:
+            apply_res = updater.stage_and_apply_zip_update(zbytes, ROOT, PROTECTED_USER_PATHS)
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+        updated_files = apply_res["updated_files"]
+        backup_id = str(apply_res.get("backup_id") or "")
+        with STATE.lock:
+            if info.get("remote_sha"):
                 STATE.config["launcher_commit_sha"] = info["remote_sha"]
-                STATE.save_config()
+            if info.get("tag_name"):
+                STATE.config["launcher_release_tag"] = info["tag_name"]
+            STATE.save_config()
 
     STATE.append_log(f"[self-update] Updated {len(updated_files)} item(s) from {upstream}@{branch} ({mode}).")
     if restart:
@@ -3089,8 +3190,10 @@ def apply_launcher_self_update(upstream_ovr: str = "", branch_ovr: str = "", res
         "ok": True,
         "restarting": bool(restart),
         "mode": mode,
+        "channel": channel,
         "upstream": upstream,
         "branch": branch,
+        "backup_id": backup_id,
         "updated_files": updated_files[:30],
         "message": f"Updated {len(updated_files)} file(s) from {upstream}. {'Restarting ViceDeck...' if restart else 'Ready.'}",
     }
@@ -3102,17 +3205,19 @@ def fetch_source_commits(repo_slug: str, count: int = 8) -> dict[str, Any]:
         return {"ok": False, "error": f"Unknown repository: {repo_slug}"}
     if not entry.get("combinable") or "GPL-2.0" in entry.get("license", ""):
         return {"ok": False, "error": "BLOCKED BY LICENSE FIREWALL: GPL-2.0-only / standalone repos cannot be cherry-picked into GPL-3.0 branches."}
-    headers = {"User-Agent": "ViceDeck/2.0"}
-    req = urllib.request.Request(f"https://api.github.com/repos/{repo_slug}/commits?per_page={count}", headers=headers)
-    with urllib.request.urlopen(req, timeout=8) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
+    data, _ = updater.github_get_json(
+        f"https://api.github.com/repos/{repo_slug}/commits?per_page={count}",
+        _github_headers(),
+        CACHE_DIR / "github_etag_cache.json",
+        timeout=8,
+    )
     commits = [{
         "sha": c["sha"][:10],
         "full_sha": c["sha"],
         "date": c["commit"]["committer"]["date"][:19].replace("T", " "),
         "author": c["commit"]["author"]["name"],
         "message": c["commit"]["message"].splitlines()[0][:100],
-    } for c in data]
+    } for c in (data or [])]
     return {"ok": True, "repo": repo_slug, "commits": commits, "source": "api"}
 
 
@@ -3765,6 +3870,9 @@ def install_mod_archive(body: dict[str, Any]) -> dict[str, Any]:
         mods.append(new_mod)
         STATE.config["mods"] = mods
         STATE.save_config()
+        STATE.mod_conflicts = playability.compute_mod_conflicts(
+            _resolve_path(STATE.config["game"]["mods_dir"]), mods
+        )
     STATE.sync_shared_folder(("mods",))
     STATE.append_log(f"[mods] Installed '{mod_title}' ({len(installed_files)} file(s)) to {dest_dir}")
     return {"ok": True, "mod": new_mod, "files": installed_files, "state": STATE.snapshot()}
@@ -3932,6 +4040,13 @@ def run_preflight() -> dict[str, Any]:
             {"id": "cargo", "label": "Rust Cargo Toolchain (Optional Build)", "ok": has_cargo, "detail": "cargo ready for source builds" if has_cargo else "Install rustup only if compiling runtimes from source", "action_tab": "repositories"},
             {"id": "mods_overlay", "label": "Mods & Multiplayer Overlay", "ok": overlay_dir.is_dir() or len(active_mods) > 0, "detail": f"{len(active_mods)} active mod(s) · MP {'ON' if mp_enabled else 'OFF'}", "action_tab": "mods"},
         ]
+        checks.extend(
+            playability.probe_playability_diagnostics(
+                ws_dir,
+                vram_mb,
+                str(cfg.get("active_preset") or ""),
+            )
+        )
         ready_to_launch = bool(game_exe.is_file())
         return {
             "ok": True,
@@ -5021,10 +5136,40 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json(200, list_mods_warehouse())
         if path == "/api/preflight":
             return self._send_json(200, run_preflight())
+        if path == "/api/diagnostics/bundle":
+            preflight = run_preflight()
+            with STATE.lock:
+                cfg_snap = json.loads(json.dumps(STATE.config))
+                hw_snap = dict(STATE.hw_stats)
+                crash_snap = dict(STATE.last_crash) if isinstance(STATE.last_crash, dict) else STATE.last_crash
+            zbytes = playability.build_diagnostic_bundle_zip(
+                ROOT,
+                cfg_snap,
+                preflight,
+                hw_snap,
+                LOGS_DIR,
+                crash_snap,
+            )
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Disposition", 'attachment; filename="vicedeck-diagnostics.zip"')
+            self.send_header("Content-Length", str(len(zbytes)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(zbytes)
+            return
+        if path == "/api/shader-cache/status":
+            with STATE.lock:
+                rt = STATE.get_runtime()
+                cache_dir = _resolve_path(rt["cache_dir"])
+                cur_drv = str((STATE.hw_stats or {}).get("driver_version") or "")
+            status = playability.get_shader_cache_status(cache_dir, cur_drv)
+            return self._send_json(200, {"ok": True, **status})
         if path == "/api/updates/status":
             return self._send_json(200, UPDATE_SENSOR.status_payload())
         if path == "/api/launcher/update-check":
-            return self._send_json(200, check_launcher_update())
+            q_chan = (parse_qs(parsed.query).get("channel") or [""])[0]
+            return self._send_json(200, check_launcher_update(q_chan))
         if path == "/api/ai/config":
             cfg = _load_local_ai_cfg()
             return self._send_json(200, {"ok": True, "endpoint": cfg["endpoint"], "model": cfg["model"], "has_key": bool(cfg["api_key"]), "has_github_token": bool(cfg.get("github_token"))})
@@ -5194,6 +5339,7 @@ class Handler(BaseHTTPRequestHandler):
                 bool(body.get("restart", True)),
                 bool(body.get("dry_run", False)),
                 bool(body.get("restart_only", False)),
+                str(body.get("channel", "")),
             )
             return self._send_json(200 if res.get("ok") else 400, res)
         if path == "/api/launcher/self-update-zip":
@@ -5203,6 +5349,69 @@ class Handler(BaseHTTPRequestHandler):
                 bool(body.get("restart", True)),
             )
             return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/launcher/rollback":
+            backup_id = str(body.get("backup_id", "") or "")
+            restart = bool(body.get("restart", False))
+            res = updater.rollback_last_update(ROOT, PROTECTED_USER_PATHS, backup_id)
+            if not res.get("ok"):
+                return self._send_json(400, res)
+            STATE.append_log(f"[self-update] Rolled back to backup '{res.get('backup_id')}'.")
+            if restart:
+                _schedule_launcher_restart()
+            return self._send_json(200, {**res, "restarting": restart})
+        if path == "/api/crash/dismiss":
+            with STATE.lock:
+                STATE.last_crash = None
+            return self._send_json(200, {"ok": True})
+        if path == "/api/shader-cache/purge":
+            with STATE.lock:
+                rt = STATE.get_runtime()
+                cache_dir = _resolve_path(rt["cache_dir"])
+                cur_drv = str((STATE.hw_stats or {}).get("driver_version") or "")
+            res = playability.archive_and_purge_shader_cache(
+                cache_dir,
+                cur_drv,
+                archive=bool(body.get("archive", True)),
+            )
+            STATE.append_log(f"[cache] Purged {res.get('removed_files', 0)} shader cache file(s) ({res.get('freed_mb', 0)} MB).")
+            return self._send_json(200, {**res, "state": STATE.snapshot()})
+        if path == "/api/shader-cache/prewarm":
+            with STATE.lock:
+                rt = STATE.get_runtime(body.get("runtime_id"))
+                runtime_exe = _find_runtime_exe(rt)
+                game_exe = _resolve_path(STATE.config["game"]["exe"])
+                game_dir = _resolve_path(STATE.config["game"]["game_dir"])
+                cache_dir = _resolve_path(rt["cache_dir"])
+                cur_drv = str((STATE.hw_stats or {}).get("driver_version") or "")
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            stamp_path = cache_dir / playability.DRIVER_STAMP_FILENAME
+            stamp_path.write_text(
+                json.dumps(
+                    {
+                        "driver_version": cur_drv,
+                        "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                    },
+                    indent=2,
+                ),
+                encoding="utf-8",
+            )
+            started_job = False
+            if rt.get("supports_warm_cache", True) and runtime_exe.is_file() and game_exe.is_file():
+                job_res = start_background_job(
+                    f"warm:{rt['id']}",
+                    [str(runtime_exe), "warm", "--used"],
+                    game_dir if game_dir.is_dir() else ROOT,
+                )
+                started_job = bool(job_res.get("ok"))
+                msg = (
+                    f"Started shader/PSO pre-warm job for {rt.get('name', rt['id'])}."
+                    if started_job
+                    else f"Prepared shader cache directory for {rt.get('name', rt['id'])} ({job_res.get('error', 'busy')})."
+                )
+            else:
+                msg = f"Initialized and driver-stamped shader cache at {cache_dir}."
+            status = playability.get_shader_cache_status(cache_dir, cur_drv)
+            return self._send_json(200, {"ok": True, "started_job": started_job, "message": msg, "status": status})
         if path == "/api/workshop/discover":
             res = discover_repos(
                 str(body.get("query", "")),
@@ -5468,12 +5677,27 @@ class Handler(BaseHTTPRequestHandler):
                     ap = STATE.config.setdefault("app_prefs", {})
                     for ak, av in body["app_prefs"].items():
                         k_str = str(ak)
-                        if k_str in ("shared_folder_mode", "dev_watch_logs", "auto_open_browser", "close_launcher_on_play", "auto_check_updates"):
+                        if k_str in (
+                            "shared_folder_mode",
+                            "dev_watch_logs",
+                            "auto_open_browser",
+                            "close_launcher_on_play",
+                            "auto_check_updates",
+                            "low_overhead_game_mode",
+                            "pin_p_cores",
+                            "high_perf_power_plan",
+                            "auto_backup_before_restore",
+                        ):
                             ap[k_str] = bool(av)
                             if k_str == "close_launcher_on_play":
                                 STATE.config["close_launcher_on_play"] = bool(av)
-                        elif k_str in ("shared_folder_path", "window_mode", "language"):
-                            ap[k_str] = str(av if av is not None else "").strip()
+                        elif k_str in ("shared_folder_path", "window_mode", "language", "update_channel"):
+                            val = str(av if av is not None else "").strip()
+                            if k_str == "update_channel":
+                                val = val.lower()
+                                if val not in ("branch", "release"):
+                                    val = "branch"
+                            ap[k_str] = val
                         else:
                             ap[k_str] = av
                 if "custom_env" in body and isinstance(body["custom_env"], dict):
@@ -5510,7 +5734,38 @@ class Handler(BaseHTTPRequestHandler):
                             STATE.config["selected_mod_id"] = mod_id
                             break
                 STATE.save_config()
+                STATE.mod_conflicts = playability.compute_mod_conflicts(
+                    _resolve_path(STATE.config["game"]["mods_dir"]),
+                    STATE.config.get("mods", []),
+                )
             return self._send_json(200, {"ok": True, "state": STATE.snapshot()})
+
+        if path == "/api/mods/reorder":
+            order = body.get("order")
+            if not isinstance(order, list):
+                return self._send_json(400, {"ok": False, "error": "order must be a list of mod IDs."})
+            with STATE.lock:
+                cur_mods = list(STATE.config.get("mods", []))
+                by_id = {str(m.get("id") or ""): m for m in cur_mods if isinstance(m, dict) and m.get("id")}
+                reordered: list[dict[str, Any]] = []
+                seen: set[str] = set()
+                for raw_id in order:
+                    mid = str(raw_id or "")
+                    if mid in by_id and mid not in seen:
+                        reordered.append(by_id[mid])
+                        seen.add(mid)
+                for m in cur_mods:
+                    mid = str(m.get("id") or "")
+                    if mid not in seen:
+                        reordered.append(m)
+                STATE.config["mods"] = reordered
+                STATE.save_config()
+                conflicts = playability.compute_mod_conflicts(
+                    _resolve_path(STATE.config["game"]["mods_dir"]),
+                    reordered,
+                )
+                STATE.mod_conflicts = conflicts
+            return self._send_json(200, {"ok": True, "mods": reordered, "mod_conflicts": conflicts, "state": STATE.snapshot()})
 
         if path == "/api/mods/config":
             mod_id = body.get("id")
@@ -5624,10 +5879,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="ViceDeck Runtime Hub Server")
     parser.add_argument("--port", type=int, default=18420)
     parser.add_argument("--dev", action="store_true")
+    parser.add_argument("--wait-pid", type=int, default=0)
     args = parser.parse_args()
     global DEV_MODE
     if args.dev:
         DEV_MODE = True
+    if args.wait_pid and args.wait_pid > 0:
+        updater.wait_for_pid_exit(args.wait_pid, timeout=6.0)
     STATE.port = args.port
     TRAY.start()
     UPDATE_SENSOR.start()
@@ -5635,12 +5893,15 @@ def main() -> None:
     ThreadingHTTPServer.allow_reuse_address = True
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     STATE.http_server = server
+    _SERVER_REFS["http_server"] = server
+    updater.mark_boot_healthy(ROOT)
 
     p2p_port = STATE.get_p2p_port()
     STATE.p2p_port = p2p_port
     try:
         p2p_server = ThreadingHTTPServer(("0.0.0.0", p2p_port), P2PHandler)
         STATE.p2p_server = p2p_server
+        _SERVER_REFS["p2p_server"] = p2p_server
         threading.Thread(target=p2p_server.serve_forever, name="ViceDeck-P2P", daemon=True).start()
         print(f"ViceDeck P2P listener on http://0.0.0.0:{p2p_port}", flush=True)
     except Exception as exc:

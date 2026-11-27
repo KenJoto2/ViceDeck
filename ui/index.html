@@ -97,6 +97,24 @@
       <main class="stage">
         <!-- HOME -->
         <section class="tab-pane active" id="tab-home">
+          <div class="crash-triage-banner hidden" id="crashTriageBanner" role="alert">
+            <div class="crash-triage-head">
+              <div class="crash-triage-title-row">
+                <span class="crash-pill">CRASH TRIAGE</span>
+                <strong id="crashTriageTitle">Unexpected Exit</strong>
+                <code class="crash-hex" id="crashTriageHex">0x00000000</code>
+              </div>
+              <button class="win-ctl" id="crashDismissBtn" title="Dismiss crash banner">✕</button>
+            </div>
+            <div class="crash-triage-cause" id="crashTriageCause"></div>
+            <ul class="crash-triage-recs" id="crashTriageRecs"></ul>
+            <div class="crash-triage-actions">
+              <button class="raised-btn raised-play-sm" id="crashSafeModeBtn">🛡 Launch Safe Mode</button>
+              <button class="raised-btn raised-sm" id="crashExportDiagBtn">⬇ Export Diagnostic ZIP</button>
+              <button class="raised-btn raised-xs" id="crashDismissTextBtn">Dismiss</button>
+            </div>
+          </div>
+
           <div class="hero-card">
             <img src="assets/hero-simple.jpg" alt="ViceDeck Horizon" class="hero-img-pan" />
             <div class="hero-scrim"></div>
@@ -179,6 +197,7 @@
             <button class="seg-btn" data-modssub="warehouse">Mods Warehouse (Multiplayer + Community)</button>
           </div>
           <div class="mods-subpane active" id="modsSub-installed">
+            <div class="mod-conflicts-bar hidden" id="modConflictsBar"></div>
             <div class="mods-full-grid" id="modsFullGrid"></div>
           </div>
           <div class="mods-subpane" id="modsSub-warehouse">
@@ -494,7 +513,7 @@
                 </div>
                 <div class="chat-bar-actions">
                   <button class="raised-btn raised-xs" id="toggleForkBarBtn">Push Fork ↑</button>
-                  <button class="raised-btn raised-xs" id="togglePeersBtn">Peers</button>
+                  <button class="raised-btn raised-xs" id="togglePeersRailBtn">Peers</button>
                 </div>
               </div>
 
@@ -1078,6 +1097,9 @@ Launch-ViceDeck.bat --install-extras</pre>
                   <label class="check-row"><input type="checkbox" id="settingSmoothMotion" /> Enable Frame Pacing / Motion Smoothing</label>
                   <label class="check-row"><input type="checkbox" id="settingAutoEnter" /> Auto-Advance Boot Menus</label>
                   <label class="check-row"><input type="checkbox" id="settingCloseOnPlay" /> Minimize / Close Tray Host During Play</label>
+                  <label class="check-row"><input type="checkbox" id="settingLowOverheadMode" /> Low-Overhead Game Mode (Trim launcher polling during play)</label>
+                  <label class="check-row"><input type="checkbox" id="settingPinPCores" /> Pin Game Process to P-Cores (Hybrid CPU Affinity)</label>
+                  <label class="check-row"><input type="checkbox" id="settingHighPerfPower" /> Activate High-Performance Power Plan While Playing</label>
                   <pre class="env-preview" id="launchPreviewBox" style="max-height:110px;">Click "Preview Launch Command" to inspect resolved command, working directory, staged overlays, and VICTORY_* variables.</pre>
                 </div>
               </div>
@@ -1189,6 +1211,23 @@ Launch-ViceDeck.bat --install-extras</pre>
                 </div>
               </div>
             </div>
+
+            <div class="grey-card" id="shaderCacheCard">
+              <div class="card-head">
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span>SHADER CACHE &amp; DIAGNOSTICS</span>
+                  <span class="lic-pill lic-gpl2 hidden" id="shaderDriverChangedBadge">Driver Changed</span>
+                </div>
+                <div class="pane-actions">
+                  <button class="raised-btn raised-xs" id="prewarmShaderCacheBtn">🔥 Pre-Warm Cache</button>
+                  <button class="raised-btn raised-xs" id="purgeShaderCacheBtn">Archive &amp; Purge Cache</button>
+                  <button class="raised-btn raised-play-sm" id="exportDiagZipBtn">⬇ Export Diagnostic ZIP</button>
+                </div>
+              </div>
+              <div class="form-stack">
+                <div class="git-summary-line" id="shaderCacheStats">Files: -- · Size: -- MB · Stamped Driver: --</div>
+              </div>
+            </div>
           </div>
 
           <!-- Subtab 4: App, Updates & Edition -->
@@ -1215,6 +1254,7 @@ Launch-ViceDeck.bat --install-extras</pre>
                   <label class="check-row"><input type="checkbox" id="settingAutoOpenBrowser" /> Auto-open web deck on backend start</label>
                   <label class="check-row"><input type="checkbox" id="settingAutoCheckUpdates" /> Background check PortWatch &amp; upstream commits</label>
                   <label class="check-row"><input type="checkbox" id="settingDevWatchLogs" /> Stream verbose diagnostic logs in console</label>
+                  <label class="check-row"><input type="checkbox" id="settingAutoBackupSave" /> Auto-backup active save before checkpoint restore</label>
                   <label class="check-row"><input type="checkbox" id="settingSharedFolderMode" /> Shared Living Folder Mirror Mode (Sync chat/approvals to cloud drive)</label>
                   <label>Optional Shared Sync Folder <input type="text" id="settingSharedFolderPath" class="grey-input rect-sm" placeholder="e.g. D:\SharedSync\ViceDeck" /></label>
                 </div>
@@ -1397,11 +1437,26 @@ Launch-ViceDeck.bat --install-extras</pre>
 
   <!-- Restart to Update From Main Repo Modal -->
   <div class="modal hidden" id="restartUpdateModal">
-    <div class="modal-card grey-card" style="width:520px;max-width:92vw;">
-      <div class="card-head"><span>↻ RESTART TO UPDATE VICEDECK</span><button class="win-ctl" id="closeRestartUpdateBtn">✕</button></div>
+    <div class="modal-card grey-card" style="width:560px;max-width:92vw;">
+      <div class="card-head">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span>↻ RESTART TO UPDATE VICEDECK</span>
+          <span class="news-tag" id="ruRateLimitBadge">API Quota: --/--</span>
+        </div>
+        <button class="win-ctl" id="closeRestartUpdateBtn">✕</button>
+      </div>
       <div class="modal-body form-stack">
-        <label>Main ViceDeck Upstream Repository (owner/repo or GitHub URL) <input type="text" id="ruUpstreamInput" class="grey-input" placeholder="your-org/vicedeck or https://github.com/your-org/vicedeck" /></label>
+        <div class="two-col">
+          <label>Main ViceDeck Upstream Repository (owner/repo or GitHub URL) <input type="text" id="ruUpstreamInput" class="grey-input" placeholder="your-org/vicedeck or https://github.com/your-org/vicedeck" /></label>
+          <label>Update Channel
+            <select id="updateChannelSel" class="grey-input">
+              <option value="branch">Main Branch</option>
+              <option value="release">Stable Releases</option>
+            </select>
+          </label>
+        </div>
         <div class="git-summary-line" id="ruStatusBox">Checking latest commits from main ViceDeck repo...</div>
+        <div class="commits-list" id="ruChangelogList" style="padding:0;max-height:175px;"></div>
         <div class="muted" style="font-size:11.5px;">Safe Update Guarantee: <code>config.json</code>, <code>./workspace/</code> (game files, mods, saves, clones), <code>.vicedeck.local.json</code>, and your chat/approvals history are preserved across updates.</div>
         <div class="pane-actions">
           <button class="raised-btn raised-xs" id="ruCheckBtn">↻ Check Upstream Now</button>
@@ -1409,6 +1464,7 @@ Launch-ViceDeck.bat --install-extras</pre>
           <button class="raised-btn raised-xs" id="ruUploadZipBtn">Install Local Update ZIP</button>
           <input type="file" id="ruUploadZipInput" accept=".zip" class="hidden" />
           <button class="raised-btn raised-xs" id="ruRestartOnlyBtn">↻ Restart Only</button>
+          <button class="raised-btn raised-stop-sm hidden" id="rollbackUpdateBtn">↺ Rollback Previous Update</button>
         </div>
       </div>
       <div class="modal-foot">
