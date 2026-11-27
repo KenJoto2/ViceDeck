@@ -1,6 +1,7 @@
 {
-  "launcher_version": "2.2.0",
+  "launcher_version": "2.3.0",
   "edition_name": "ViceDeck",
+  "setup_completed": false,
   "launcher_upstream": "vicedeck-community/vicedeck",
   "launcher_branch": "main",
   "launcher_commit_sha": "",
@@ -41,27 +42,65 @@
   "smooth_motion": true,
   "auto_enter_game": true,
   "console": "profile-s",
-  "window_size": "800x450",
+  "window_size": "1280x720",
   "display_mode": "windowed",
   "fullscreen": false,
   "play_mode": "single_player",
+  "fps_cap": 0,
+  "shader_backend": "d3d12_native",
+  "dlss_fsr_mode": "balanced",
+  "raytracing_mode": "hybrid",
+  "texture_streaming_mb": 2048,
+  "async_compute": true,
+  "low_latency_mode": true,
+  "process_priority": "high",
+  "launch_args": "",
+  "close_launcher_on_play": false,
+  "multiplayer": {
+    "enabled": true,
+    "nickname": "Pilot",
+    "role": "auto",
+    "bind_port": 18435,
+    "relay_url": "",
+    "lobby_region": "auto",
+    "nat_upnp": true,
+    "udp_discovery": true,
+    "tickrate": 60
+  },
+  "app_prefs": {
+    "window_mode": "auto",
+    "auto_open_browser": true,
+    "dev_watch_logs": false,
+    "auto_check_updates": true,
+    "shared_folder_mode": false,
+    "shared_folder_path": "",
+    "language": "en"
+  },
   "custom_env": {},
   "featured_slides": [
     {
       "id": "nvidia_amd_hub",
       "eyebrow": "UNIFIED RUNTIME HUB",
       "title": "AMD + NVIDIA Presets & Miami Simulator",
-      "description": "One-click 8 GB VRAM guard, RDNA Wave64 compute tuning, living overlay folders, and clean 800x450 windowed launch.",
+      "description": "One-click 8 GB VRAM guard, RDNA Wave64 compute tuning, ASI & multiplayer overlay staging, and preflight-verified launch.",
       "cta": "Configure Mods",
       "action_tab": "mods"
     },
     {
+      "id": "mp_warehouse_hub",
+      "eyebrow": "MULTIPLAYER & MODS WAREHOUSE",
+      "title": "Co-Op Bridges, ASI Loader & Overlays",
+      "description": "Install multiplayer LAN/VPN bridges, Ultimate ASI Loader, and PortWatch community tools directly into active overlay storage.",
+      "cta": "Open Warehouse",
+      "action_tab": "mods"
+    },
+    {
       "id": "approvals_combiner",
-      "eyebrow": "COMMIT APPROVALS & FIREWALL",
-      "title": "Review Shared Repos Safely",
-      "description": "Add community AMD or NVIDIA forks, enforce GPL-2.0 isolation automatically, and approve clean cherry-picks onto your active runtime.",
-      "cta": "Open Repositories",
-      "action_tab": "repositories"
+      "eyebrow": "PORTWATCH & MEGAFORK STUDIO",
+      "title": "Sync Live Forks & Build Safely",
+      "description": "Track 28+ curated PortWatch efforts, drag-and-drop custom forks, enforce GPL-2.0 isolation, and combine patches into MegaFork builds.",
+      "cta": "Open Discovery",
+      "action_tab": "discover"
     },
     {
       "id": "p2p_mesh",
@@ -70,14 +109,6 @@
       "description": "Discover nearby peers via UDP 18429, connect remote friends by URL, and share branch diffs and approvals without third-party servers.",
       "cta": "Open Messages",
       "action_tab": "messages"
-    },
-    {
-      "id": "ai_workbench",
-      "eyebrow": "ZERO-KEY + LOCAL AI",
-      "title": "AI Log Triage & Approval Review",
-      "description": "Copy structured Markdown prompt bundles or wire a local Ollama / LM Studio endpoint stored strictly in gitignored local config.",
-      "cta": "Open AI Workbench",
-      "action_tab": "dev"
     }
   ],
   "runtimes": [
@@ -110,6 +141,21 @@
       "build_profile": "diag",
       "build_args": ["--locked", "--profile", "diag"],
       "notes": "RDNA2/RDNA3 Wave64 compute tuning, descriptor sync optimization, and high-throughput shader cache."
+    },
+    {
+      "id": "hydra_megafork",
+      "name": "VIctory-Hydra (Unified MegaFork)",
+      "vendor": "cross",
+      "repo_path": "./workspace/runtimes/victory-hydra",
+      "branch": "main",
+      "upstream": "ToLIManl/VIctory-Hydra",
+      "license": "GPL-3.0-or-later",
+      "standalone_only": false,
+      "exe_path": "./workspace/runtimes/victory-hydra/target/release/victory.exe",
+      "cache_dir": "./workspace/cache/hydra-release",
+      "build_profile": "release",
+      "build_args": ["--locked", "--release"],
+      "notes": "Multi-fork unified runtime combining low-VRAM reclamation, async DXIL lowering, and cross-vendor GPU tuning."
     },
     {
       "id": "nvidia_megafork_release",
@@ -440,7 +486,231 @@
       ]
     }
   ],
+  "mods_warehouse": [
+    {
+      "id": "mp_p2p_coop_bridge",
+      "name": "MiamiNet P2P Co-Op Bridge",
+      "category": "multiplayer",
+      "version": "v1.4",
+      "rating": 4.9,
+      "author": "MiamiNet Collective",
+      "icon": "assets/mod-controls.png",
+      "description": "Stages LAN/VPN P2P session discovery, relay socket configuration, and online-stub bypass so two players can co-op test cleanly.",
+      "env_overrides": {
+        "VD_MP_ENABLED": "1",
+        "VD_MP_MODE": "p2p_coop",
+        "VD_MP_PORT": "18435",
+        "VD_ONLINE_OFFLINE_BYPASS": "1"
+      },
+      "overlay_files": {
+        "miami_p2p_coop.ini": "[MiamiNetCoop]\nMode=P2P\nDefaultPort=18435\nLanBroadcast=1\nTickrateHz=60\nNatPunch=1\n"
+      }
+    },
+    {
+      "id": "mp_dedicated_lobby",
+      "name": "ViceRP Dedicated Lobby Helper",
+      "category": "multiplayer",
+      "version": "v1.2",
+      "rating": 4.8,
+      "author": "ViceRP DevGroup",
+      "icon": "assets/mod-fps.png",
+      "description": "Adds headless lobby host flags, 60 Hz tickrate tuning, and relay endpoint config for multi-friend testing servers.",
+      "env_overrides": {
+        "VD_MP_ENABLED": "1",
+        "VD_MP_MODE": "dedicated_lobby",
+        "VD_MP_TICKRATE": "60",
+        "VD_ONLINE_OFFLINE_BYPASS": "1"
+      },
+      "overlay_files": {
+        "vicerp_lobby.ini": "[ViceRP]\nMaxSlots=32\nTickrate=60\nRelayTimeoutMs=4500\nSyncVehicles=1\nSyncWeather=1\n"
+      }
+    },
+    {
+      "id": "mp_proximity_voice",
+      "name": "Vicinity Voice Chat Config",
+      "category": "multiplayer",
+      "version": "v1.1",
+      "rating": 4.7,
+      "author": "OpenVoice Sim",
+      "icon": "assets/mod-controls.png",
+      "description": "Pre-wires spatial 3D audio falloff ranges and Push-to-Talk overlay defaults for P2P and dedicated co-op sessions.",
+      "env_overrides": {
+        "VD_MP_VOICE": "1",
+        "VD_MP_VOICE_RANGE_M": "45"
+      },
+      "overlay_files": {
+        "vicinity_voice.ini": "[SpatialVoice]\nEnabled=1\nMaxDistanceMeters=45\nRolloffFactor=1.35\nPushToTalkKey=V\n"
+      }
+    },
+    {
+      "id": "mp_splitscreen_pad",
+      "name": "Dual-Pad & Co-Op Input Enabler",
+      "category": "multiplayer",
+      "version": "v1.0",
+      "rating": 4.6,
+      "author": "ViceDeck Input",
+      "icon": "assets/mod-controls.png",
+      "description": "Enables dual XInput controller polling alongside KBM foreground mouse capture for local/Parsec co-op playtests.",
+      "env_overrides": {
+        "VD_DUAL_XINPUT": "1",
+        "VD_MOUSE_CAMERA": "1"
+      },
+      "overlay_files": {
+        "dual_pad.ini": "[Input]\nDualXInput=1\nAllowBackgroundPad2=1\nMouseCameraForeground=1\n"
+      }
+    },
+    {
+      "id": "loader_ultimate_asi",
+      "name": "Ultimate ASI Loader Bridge",
+      "category": "loaders",
+      "version": "v4.92",
+      "rating": 4.9,
+      "author": "ThirteenAG + Community",
+      "repo": "ThirteenAG/Ultimate-ASI-Loader",
+      "icon": "assets/mod-nvidia.png",
+      "description": "Prepares standard scripts/ and plugins/ ASI loading directories in workspace overlay for community ASI trainers and fixes.",
+      "env_overrides": {
+        "VD_ASI_LOADER": "1",
+        "VD_ASI_DIR": "./workspace/mods/overlay/loader_ultimate_asi/scripts"
+      },
+      "overlay_files": {
+        "scripts/README_ASI.txt": "Drop compatible *.asi modules into this scripts folder or clone ThirteenAG/Ultimate-ASI-Loader directly from Mods Warehouse.\n",
+        "asi_loader.ini": "[GlobalSets]\nLoadFromScriptsOnly=0\nOverWriteLocal=0\nSearchSubfolders=1\n"
+      }
+    },
+    {
+      "id": "tool_rpf9_explorer",
+      "name": "RPF9 Archive Explorer Bridge",
+      "category": "loaders",
+      "version": "v1.3",
+      "rating": 4.8,
+      "author": "breadbbbb (PortWatch Tools)",
+      "repo": "breadbbbb/rpf9-explorer",
+      "icon": "assets/mod-visuals.png",
+      "description": "Stages unpack workspace manifest and asset-override paths compatible with community RPF9 archive inspectors.",
+      "env_overrides": {
+        "VD_RPF_OVERRIDE": "1"
+      },
+      "overlay_files": {
+        "rpf9_bridge.json": "{\"tool\":\"breadbbbb/rpf9-explorer\",\"override_dir\":\"./workspace/data/overlay\",\"auto_stage\":true}\n"
+      }
+    },
+    {
+      "id": "tool_rageforge_bridge",
+      "name": "RageForge Asset Prep Bridge",
+      "category": "loaders",
+      "version": "v1.1",
+      "rating": 4.7,
+      "author": "nullbrik (PortWatch Tools)",
+      "repo": "nullbrik/RageForge",
+      "icon": "assets/mod-visuals.png",
+      "description": "Configures texture/mesh staging hooks and custom asset lookup directories for RageForge and ttpf-studio toolchains.",
+      "env_overrides": {
+        "VD_CUSTOM_ASSET_DIR": "./workspace/data/overlay/assets"
+      },
+      "overlay_files": {
+        "rageforge_manifest.ini": "[RageForge]\nAssetOverride=./workspace/data/overlay/assets\nTextureBcpackFast=1\n"
+      }
+    },
+    {
+      "id": "perf_8gb_card_clamp",
+      "name": "8GB–10GB VRAM Card-Buffer Clamp",
+      "category": "performance",
+      "version": "v2.1",
+      "rating": 4.9,
+      "author": "ViceDeck Memory Team",
+      "icon": "assets/mod-nvidia.png",
+      "description": "Clamps resident staging card buffers to 1024 MB and triggers early unused tile reclamation to prevent 8 GB VRAM stalls.",
+      "env_overrides": {
+        "VD_CARD_BUFFERS_MB": "1024",
+        "VD_LEVELS_MAX_DIM": "1024",
+        "VD_LEVELS_RECLAIM": "1",
+        "VD_RESIDENCY_GUARD": "1"
+      },
+      "overlay_files": {
+        "vram_guard_8gb.ini": "[Memory]\nCardBufferMB=1024\nMaxMipDim=1024\nReclaimTiles=1\n"
+      }
+    },
+    {
+      "id": "perf_shader_warmup",
+      "name": "Shader Pipeline Warmup Boost",
+      "category": "performance",
+      "version": "v1.6",
+      "rating": 4.8,
+      "author": "ViceDeck Performance",
+      "icon": "assets/mod-fps.png",
+      "description": "Bounds synchronous PSO stall wait to 150ms, enables 6 async pipeline workers, and activates disk shader bake cache.",
+      "env_overrides": {
+        "VD_PIPELINE_WAIT_MS": "150",
+        "VD_PIPELINE_WORKERS": "6",
+        "VD_BAKE_CACHE_MB": "512"
+      },
+      "overlay_files": {
+        "pso_warmup.ini": "[Shaders]\nWaitCapMs=150\nWorkerThreads=6\nBakeCacheMB=512\n"
+      }
+    },
+    {
+      "id": "perf_raw_input_latency",
+      "name": "Raw Mouse & Low-Latency Pacing",
+      "category": "performance",
+      "version": "v1.3",
+      "rating": 4.8,
+      "author": "ViceDeck Input",
+      "icon": "assets/mod-fps.png",
+      "description": "Reduces frame queue depth to 1, skips CPU write-combined stall readbacks, and locks foreground raw mouse sampling.",
+      "env_overrides": {
+        "VD_SKIP_WC_READBACK": "1",
+        "VD_LOW_LATENCY": "1",
+        "VD_MOUSE_CAMERA": "1"
+      },
+      "overlay_files": {
+        "low_latency_input.ini": "[Latency]\nSkipWcReadback=1\nMaxQueuedFrames=1\nRawMouse=1\n"
+      }
+    },
+    {
+      "id": "vis_4k_sharp_bloom",
+      "name": "4K Crisp Sharpness & Bloom Balance",
+      "category": "visuals",
+      "version": "v1.5",
+      "rating": 4.8,
+      "author": "ViceDeck Visuals",
+      "icon": "assets/mod-visuals.png",
+      "description": "Eliminates harsh NaN bloom spikes, balances neon interior exposure floors, and enables temporal upscaler RCAS sharpening.",
+      "env_overrides": {
+        "VD_NAN_SCRUB": "1",
+        "VD_AMBIENT_FLOOR": "1.35",
+        "VD_OWN_UPSCALER": "1"
+      },
+      "overlay_files": {
+        "visual_balance.ini": "[PostProcess]\nScrubNaN=1\nAmbientFloor=1.35\nUpscalerSharpness=0.65\n"
+      }
+    },
+    {
+      "id": "vis_freecam_hud_hotkeys",
+      "name": "Free-Cam & HUD Toggle Hotkeys",
+      "category": "visuals",
+      "version": "v1.0",
+      "rating": 4.7,
+      "author": "MiamiPhoto Club",
+      "icon": "assets/mod-controls.png",
+      "description": "Adds F7 HUD visibility toggle and F8 smooth free-camera speed bindings inside overlay config for screenshot capture.",
+      "env_overrides": {
+        "VD_PHOTOMODE_OVERLAY": "1"
+      },
+      "overlay_files": {
+        "photomode_keys.ini": "[Hotkeys]\nToggleHud=F7\nToggleFreeCam=F8\nCamSpeedStep=0.25\n"
+      }
+    }
+  ],
   "tracked_repos": [
+    {
+      "repo": "ItsNotRexed/Leonida",
+      "tag": "#1 PortWatch Tracker (32k+)",
+      "category": "main",
+      "vendor": "cross",
+      "license": "GPL-3.0-or-later",
+      "combinable": true
+    },
     {
       "repo": "Marvisak/VIctory",
       "tag": "Upstream Core Mainline",
@@ -450,18 +720,42 @@
       "combinable": true
     },
     {
+      "repo": "Belobug/VIctory-Belobug-AMD",
+      "tag": "AMD Mainline (#1 RDNA)",
+      "category": "main",
+      "vendor": "amd",
+      "license": "GPL-3.0-or-later",
+      "combinable": true
+    },
+    {
+      "repo": "R0Y00/Xbox2Windows",
+      "tag": "Multi-Vendor Xbox2Windows Main",
+      "category": "main",
+      "vendor": "cross",
+      "license": "GPL-3.0-or-later",
+      "combinable": true
+    },
+    {
       "repo": "stellarr-studio/kelvaroq",
-      "tag": "Mainline Playable Runtime",
+      "tag": "Kelvaroq Playable Mainline",
       "category": "main",
       "vendor": "nvidia",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
     {
-      "repo": "Belobug/VIctory-Belobug-AMD",
-      "tag": "AMD Mainline (#1 PortWatch)",
+      "repo": "ZigZagBoi1/ScarlettPort",
+      "tag": "Native PC Layer Mainline",
       "category": "main",
-      "vendor": "amd",
+      "vendor": "cross",
+      "license": "GPL-3.0-or-later",
+      "combinable": true
+    },
+    {
+      "repo": "fxceless/victory-fork",
+      "tag": "DXIL & WC-Skip Mainline",
+      "category": "main",
+      "vendor": "cross",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
@@ -474,9 +768,9 @@
       "combinable": true
     },
     {
-      "repo": "fxceless/victory-fork",
-      "tag": "DXIL & WC-Skip Mainline",
-      "category": "main",
+      "repo": "ToLIManl/VIctory-Hydra",
+      "tag": "Hydra Unified Multi-Fork MegaFork",
+      "category": "megafork",
       "vendor": "cross",
       "license": "GPL-3.0-or-later",
       "combinable": true
@@ -554,6 +848,22 @@
       "combinable": true
     },
     {
+      "repo": "TaynanGT/Vice-Tay",
+      "tag": "High-End RTX Perf Fork",
+      "category": "fork",
+      "vendor": "nvidia",
+      "license": "GPL-3.0-or-later",
+      "combinable": true
+    },
+    {
+      "repo": "omonkeyz/xbox-emulator",
+      "tag": "Core Translation Runtime",
+      "category": "fork",
+      "vendor": "cross",
+      "license": "GPL-3.0-or-later",
+      "combinable": true
+    },
+    {
       "repo": "DoubleGhosty/cool_fox",
       "tag": "Formats & Porting Fork",
       "category": "fork",
@@ -578,12 +888,36 @@
       "combinable": true
     },
     {
-      "repo": "JMAN730/project-flamingo",
-      "tag": "Project Flamingo Fork",
+      "repo": "LooperSalty/AnyXboxX",
+      "tag": "Universal Title Support Fork",
       "category": "fork",
       "vendor": "cross",
       "license": "GPL-3.0-or-later",
       "combinable": true
+    },
+    {
+      "repo": "brcly/TuxBox",
+      "tag": "Linux / Vulkan Translation Fork",
+      "category": "fork",
+      "vendor": "cross",
+      "license": "GPL-3.0-or-later",
+      "combinable": true
+    },
+    {
+      "repo": "LakshanSivakumar/Native-Victory-macOS",
+      "tag": "Metal / macOS Port Fork",
+      "category": "fork",
+      "vendor": "cross",
+      "license": "GPL-3.0-or-later",
+      "combinable": true
+    },
+    {
+      "repo": "ThirteenAG/Ultimate-ASI-Loader",
+      "tag": "Universal ASI Plugin Proxy",
+      "category": "standalone",
+      "vendor": "cross",
+      "license": "MIT",
+      "combinable": false
     },
     {
       "repo": "xcl-dev/xcl",
@@ -596,22 +930,22 @@
   ],
   "news": [
     {
-      "title": "ViceDeck 2.0 Standalone Distribution Ready",
-      "body": "Portable Miami Simulator launcher uniting AMD + NVIDIA presets, Living Folders, Commit Approvals, P2P Chat, and AI Workbench.",
+      "title": "ViceDeck 2.3 Zero-Warning ZIP & Setup Wizard",
+      "body": "Clean single-click Launch-ViceDeck.bat at root, 4-step Setup Wizard, launch preflight checks, and 5-tab Settings.",
       "date": "Today",
       "tag": "RELEASE"
     },
     {
-      "title": "GPL-2.0 Isolation & Commit Approvals Queue Active",
-      "body": "Submit fork commits for peer review in Repositories, share approval cards to #fork-approvals, and cherry-pick safely.",
+      "title": "Multiplayer & Community Mods Warehouse Live",
+      "body": "Install P2P Co-Op bridges, ViceRP Lobby helpers, Ultimate ASI Loader, and VRAM presets directly into active overlays.",
       "date": "Today",
-      "tag": "APPROVALS"
+      "tag": "MODS"
     },
     {
-      "title": "Zero-Key AI Prompt Bundles & Local LLM Support",
-      "body": "Copy full telemetry & log bundles in one click or connect local Ollama / LM Studio inside Developer Dashboard -> AI Workbench.",
+      "title": "PortWatch 45+ Efforts & 22 Tools Synced",
+      "body": "Live tracker refresh pulls latest efforts, Hydra MegaForks, and community archive tools with one-click tracking.",
       "date": "Today",
-      "tag": "AI"
+      "tag": "PORTWATCH"
     }
   ]
 }

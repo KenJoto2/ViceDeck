@@ -21,6 +21,10 @@ let DISCOVER_RESULTS = [];
 let UPDATES_STATE = null;
 let MEGAFORK_LAST = null;
 let LAST_FORK_BROWSER_URL = "https://github.com/Marvisak/VIctory/fork";
+let WAREHOUSE_CAT = "all";
+let WAREHOUSE_DATA = null;
+let PREFLIGHT_DATA = null;
+let WIZ_STEP = 1;
 
 const $ = (id) => document.getElementById(id);
 
@@ -50,27 +54,40 @@ function showToast(msg) {
 }
 
 // Built-in GitHub Pages / Static Preview Backend Simulator
-const PAGES_STORE_KEY = "vicedeck_pages_preview_v4";
+const PAGES_STORE_KEY = "vicedeck_pages_preview_v5";
 let PAGES_DB = null;
 let LAUNCHER_UPD_INFO = null;
 
 function defaultStaticConfig() {
   return {
     edition_name: "ViceDeck",
+    setup_completed: true,
     launcher_upstream: "vicedeck-community/vicedeck",
     launcher_branch: "main",
     workspace_dir: "./workspace",
-    tracker_url: "",
-    game: { title: "Miami Simulator", exe: "./workspace/miami-simulator/MiamiSimulator.exe", mods_dir: "./workspace/mods" },
+    tracker_url: "https://portwatch-vi.xyz/data/tracker.json",
+    game: { title: "Miami Simulator", exe: "./workspace/miami-simulator/MiamiSimulator.exe", mods_dir: "./workspace/mods", saves_dir: "./workspace/saves" },
     active_game: "miami_sim",
     games: [{ id: "miami_sim", name: "Miami Simulator" }, { id: "miami_sim_perf", name: "Miami Simulator (Low-VRAM)" }],
     active_runtime: "nvidia_combined_diag",
     active_preset: "nvidia_8gb_speed",
     master_mods_enabled: true,
     console: "profile-s",
-    window_size: "800x450",
+    window_size: "1280x720",
     display_mode: "windowed",
     play_mode: "single_player",
+    fps_cap: 0,
+    shader_backend: "d3d12_native",
+    dlss_fsr_mode: "balanced",
+    raytracing_mode: "hybrid",
+    texture_streaming_mb: 2048,
+    async_compute: true,
+    low_latency_mode: true,
+    process_priority: "high",
+    launch_args: "",
+    close_launcher_on_play: false,
+    multiplayer: { enabled: true, nickname: "PreviewPilot", role: "auto", bind_port: 18435, relay_url: "", nat_upnp: true, udp_discovery: true, tickrate: 60 },
+    app_prefs: { window_mode: "auto", auto_open_browser: true, dev_watch_logs: false, auto_check_updates: true, shared_folder_mode: false, shared_folder_path: "" },
     custom_env: {},
     runtimes: [
       { id: "nvidia_combined_diag", name: "NVIDIA 8GB Stack (Diag)", vendor: "nvidia", upstream: "vicedeck-community/nvidia-vram-stack", branch: "main", license: "GPL-3.0-or-later", notes: "8 GB VRAM reclamation & async pipeline stack." },
@@ -113,7 +130,7 @@ function defaultStaticConfig() {
       { repo: "xcl-dev/xcl", tag: "Standalone Only (GPL-2.0 Firewall)", category: "standalone", vendor: "standalone", license: "GPL-2.0-only", combinable: false },
     ],
     news: [
-      { title: "ViceDeck GitHub Pages Interactive Preview", body: "Full client-side preview running cleanly in your browser. Clone & run python dev.py for live local hardware & Git orchestration.", tag: "PAGES" },
+      { title: "ViceDeck GitHub Pages Interactive Preview", body: "Full client-side preview running cleanly in your browser. Extract ZIP & run Launch-ViceDeck.bat for live local hardware & Git orchestration.", tag: "PAGES" },
       { title: "AMD + NVIDIA Presets & Stack Aggregator", body: "Switch hardware profiles, inspect GPL-2.0 firewall boundaries, install Mod ZIPs, and test Agentic AI plans directly.", tag: "FEATURES" },
     ],
   };
@@ -191,7 +208,7 @@ function buildPagesSnapshot() {
     runtimes_info: (c.runtimes || []).map((r) => ({ ...r, repo_exists: true, exe_exists: true, cache_size_mb: 42.0 })),
     saves: [{ name: "checkpoint_preview_01", files: 4, size_kb: 128 }],
     effective_env: eff,
-    log_tail: ["[pages-preview] GitHub Pages static preview mode active.", "[pages-preview] Run `python dev.py` locally for live game window launch & Git operations."],
+    log_tail: ["[pages-preview] GitHub Pages static preview mode active.", "[pages-preview] Run `Launch-ViceDeck.bat` locally for live game window launch & Git operations."],
     git_info: { branch: "main", head: "pages-preview", dirty: 0 },
     milestones: { milestones: [{ id: "m1", title: "M1: Portable Living Workspace", status: "ready", description: "Interactive GitHub Pages + Desktop wrapper.", checks: ["Runs cleanly offline", "AMD + NVIDIA presets"] }] },
     workspace_folders: [
@@ -235,10 +252,79 @@ async function mockPagesApi(path, method, body) {
       ok: true,
       tools: [
         { tool: "init_workspace" }, { tool: "select_preset" }, { tool: "toggle_mod" },
-        { tool: "discover_repos" }, { tool: "check_updates" }, { tool: "integrate_update" },
-        { tool: "build_megafork" }, { tool: "aggregate_forks" }, { tool: "approve_commit" },
+        { tool: "set_env" }, { tool: "scan_repos" }, { tool: "discover_repos" },
+        { tool: "check_updates" }, { tool: "integrate_update" }, { tool: "build_megafork" },
+        { tool: "import_repos" }, { tool: "install_runtime" }, { tool: "aggregate_forks" },
+        { tool: "submit_approval" }, { tool: "approve_commit" },
+        { tool: "install_warehouse_mod" }, { tool: "run_preflight" },
       ],
     };
+  }
+  if (path === "/api/mods/warehouse") {
+    const installed = new Set((db.config.mods || []).map((m) => m.id));
+    const wh = (db.config.mods_warehouse || []).map((w) => ({ ...w, installed: installed.has(w.id) }));
+    return { ok: true, warehouse: wh, categories: ["all", "multiplayer", "loaders", "performance", "visuals"], tools: [{ repo: "breadbbbb/rpf9-explorer", name: "rpf9-explorer", category: "archive", stars: 180, summary: "RPF9 archive extractor & browser" }, { repo: "nullbrik/RageForge", name: "RageForge", category: "assets", stars: 120, summary: "Texture & asset toolchain" }] };
+  }
+  if (path === "/api/mods/warehouse/install") {
+    const entry = (db.config.mods_warehouse || []).find((w) => w.id === body?.id);
+    if (!entry) return { ok: false, error: "Warehouse item not found." };
+    db.config.mods = (db.config.mods || []).filter((m) => m.id !== entry.id);
+    db.config.mods.push({ id: entry.id, name: entry.name, version: entry.version || "v1.0", author: entry.author || "Warehouse", category: entry.category || "community", enabled: true, icon: entry.icon || "assets/mod-controls.png", description: entry.description || "", env_overrides: entry.env_overrides || {}, config_fields: [] });
+    savePagesDB();
+    return { ok: true, mod: entry, staged_files: Object.keys(entry.overlay_files || { "config.ini": "" }), warehouse: (await mockPagesApi("/api/mods/warehouse", "GET", null)).warehouse, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/mods/delete") {
+    db.config.mods = (db.config.mods || []).filter((m) => m.id !== body?.id);
+    savePagesDB();
+    return { ok: true, removed_id: body?.id, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/preflight") {
+    return {
+      ok: true,
+      ready_to_launch: true,
+      recommended_preset: db.config.active_preset || "nvidia_8gb_speed",
+      gpu: { gpu_name: "Preview GPU (8GB)", vram_total_mb: 8192 },
+      checks: [
+        { id: "python", label: "Python 3.10+ Engine", ok: true, detail: "Static Browser Preview (run Launch-ViceDeck.bat locally)" },
+        { id: "workspace", label: "Portable Workspace Initialized", ok: !!db.ws_init, detail: db.ws_init ? "./workspace ready" : "Click Auto-Init Workspace", action_tab: "settings" },
+        { id: "game_exe", label: "Miami Simulator Executable", ok: true, detail: db.config.game?.exe || "./workspace/miami-simulator/MiamiSimulator.exe", action_tab: "settings" },
+        { id: "mods_overlay", label: "Mods & Multiplayer Overlay", ok: true, detail: `${(db.config.mods || []).filter((m) => m.enabled).length} active module(s) · MP ${db.config.multiplayer?.enabled !== false ? "ON" : "OFF"}`, action_tab: "mods" },
+      ],
+    };
+  }
+  if (path === "/api/launch/preview") {
+    const snap = buildPagesSnapshot();
+    const args = db.config.launch_args ? ` ${db.config.launch_args}` : "";
+    const dm = db.config.display_mode === "fullscreen" ? "--fullscreen" : "--windowed";
+    return { ok: true, cmd: ["victory.exe", "run", "--console", db.config.console || "profile-s", "--execute", db.config.game?.exe || "MiamiSimulator.exe", dm], cmd_str: `victory.exe run --console ${db.config.console || "profile-s"} --execute ${db.config.game?.exe || "MiamiSimulator.exe"} ${dm}${args}`, cwd: "./workspace/miami-simulator", staged_overlay: ["vicedeck_active_mods.json", "vicedeck_mp.json"], env: snap.effective_env, env_count: Object.keys(snap.effective_env).length };
+  }
+  if (path === "/api/settings") {
+    Object.entries(body || {}).forEach(([k, v]) => {
+      if (k === "multiplayer" && v && typeof v === "object") db.config.multiplayer = { ...(db.config.multiplayer || {}), ...v };
+      else if (k === "app_prefs" && v && typeof v === "object") db.config.app_prefs = { ...(db.config.app_prefs || {}), ...v };
+      else if (k === "custom_env" && v && typeof v === "object") db.config.custom_env = { ...v };
+      else if (k === "delete_env_key") delete (db.config.custom_env || {})[v];
+      else db.config[k] = v;
+    });
+    savePagesDB();
+    return { ok: true, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/settings/reset") {
+    const prevGame = db.config.game;
+    db.config = defaultStaticConfig();
+    if (body?.keep_paths && prevGame) db.config.game = prevGame;
+    savePagesDB();
+    return { ok: true, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/paths") {
+    db.config.game = { ...(db.config.game || {}), ...(body?.game_exe ? { exe: body.game_exe } : {}), ...(body?.mods_dir ? { mods_dir: body.mods_dir } : {}), ...(body?.saves_dir ? { saves_dir: body.saves_dir } : {}) };
+    if (body?.workspace_dir) db.config.workspace_dir = body.workspace_dir;
+    if (body?.tracker_url !== undefined) db.config.tracker_url = body.tracker_url;
+    if (body?.edition_name) db.config.edition_name = body.edition_name;
+    if (body?.launcher_upstream) db.config.launcher_upstream = body.launcher_upstream;
+    if (body?.setup_completed !== undefined) db.config.setup_completed = !!body.setup_completed;
+    savePagesDB();
+    return { ok: true, state: buildPagesSnapshot() };
   }
   if (path === "/api/workshop/curated") {
     return { ok: true, curated: db.config.tracked_repos };
@@ -334,7 +420,11 @@ async function mockPagesApi(path, method, body) {
     return { ok: true, upstream: db.config.launcher_upstream || "vicedeck-community/vicedeck", branch: "main", mode: "zip", local_sha: "pages-preview", remote_sha: "latest", remote_subject: "Preview Ready", update_available: false, protected_paths: ["config.json", "workspace", ".vicedeck.local.json"] };
   }
   if (path === "/api/launcher/self-update") {
-    return { ok: true, dry_run: !!body?.dry_run, mode: "zip", upstream: body?.upstream || db.config.launcher_upstream || "vicedeck-community/vicedeck", branch: "main", restarting: false, protected_paths: ["config.json", "workspace", ".vicedeck.local.json"], message: "Preview simulation: Run locally (`python dev.py`) to pull updates from upstream and restart." };
+    if (body?.restart_only) return { ok: true, mode: "restart", restarting: false, message: "Preview simulation: Run locally (`Launch-ViceDeck.bat`) to restart ViceDeck." };
+    return { ok: true, dry_run: !!body?.dry_run, mode: "zip", upstream: body?.upstream || db.config.launcher_upstream || "vicedeck-community/vicedeck", branch: "main", restarting: false, protected_paths: ["config.json", "workspace", ".vicedeck.local.json"], message: "Preview simulation: Run locally (`Launch-ViceDeck.bat`) to pull updates from upstream and restart." };
+  }
+  if (path === "/api/launcher/self-update-zip") {
+    return { ok: true, mode: "zip-upload", restarting: false, updated_files: ["ui/index.html", "app/server.py"], message: `Preview simulation: '${body?.filename || "update.zip"}' verified cleanly.` };
   }
   if (path === "/api/workspace/init") { db.ws_init = true; savePagesDB(); return { ok: true, state: buildPagesSnapshot() }; }
   if (path === "/api/play") {
@@ -424,6 +514,8 @@ async function mockPagesApi(path, method, body) {
       if (s.tool === "discover_repos") await mockPagesApi("/api/workshop/discover", "POST", s.args || {});
       if (s.tool === "check_updates") await mockPagesApi("/api/updates/check", "POST", {});
       if (s.tool === "build_megafork") await mockPagesApi("/api/megafork/build", "POST", s.args || {});
+      if (s.tool === "install_warehouse_mod") await mockPagesApi("/api/mods/warehouse/install", "POST", s.args || {});
+      if (s.tool === "run_preflight") await mockPagesApi("/api/preflight", "GET", null);
     }
     savePagesDB(); return { ok: true, results: (body.steps || []).map((s) => ({ tool: s.tool, ok: true })), state: buildPagesSnapshot() };
   }
@@ -436,7 +528,7 @@ async function mockPagesApi(path, method, body) {
     savePagesDB(); return { ok: true, state: buildPagesSnapshot() };
   }
   if (path === "/api/dialog/pick-file" || path === "/api/dialog/pick-folder") {
-    return { ok: false, error: "Native OS file dialogs require running `python dev.py` locally; type a path directly or upload a file in browser preview." };
+    return { ok: false, error: "Native OS file dialogs require running `Launch-ViceDeck.bat` locally; type a path directly or upload a file in browser preview." };
   }
   return { ok: true, message: "Preview mode action simulated." };
 }
@@ -773,16 +865,17 @@ function renderApprovals() {
   const box = $("approvalsList"), badge = $("approvalsBadge");
   const pendingCount = APPROVALS.filter((a) => a.status === "pending").length;
   if (badge) { badge.textContent = String(pendingCount); badge.classList.toggle("hidden", pendingCount <= 0); }
+  if ($("updApprovalPill")) $("updApprovalPill").textContent = `${pendingCount} Pending Approval${pendingCount === 1 ? "" : "s"}`;
   if (!box) return;
   box.innerHTML = "";
-  if (!APPROVALS.length) { box.innerHTML = `<div class="muted">No commit approval requests yet. Submit from a fork or Aggregate Selected below.</div>`; return; }
+  if (!APPROVALS.length) { box.innerHTML = `<div class="muted">No commits waiting for review. Load commits on the left or click Aggregate Selected in Watchlist &amp; Drop.</div>`; return; }
   APPROVALS.forEach((a) => {
-    const d = document.createElement("div"); d.className = "commit-row";
+    const d = document.createElement("div"); d.className = "upd-item-row";
     const stCls = a.status === "approved" ? "lic-gpl3" : a.status === "rejected" ? "lic-gpl2" : "";
     const actions = a.status === "pending"
       ? `<button class="raised-btn raised-xs" data-approve-id="${a.id}" ${a.firewall_ok ? "" : "disabled"}>Approve &amp; Apply</button><button class="raised-btn raised-xs" data-reject-id="${a.id}">Reject</button>`
       : `<span class="lic-pill ${stCls}">${a.status.toUpperCase()}</span>`;
-    d.innerHTML = `<div style="min-width:0;"><div><span class="commit-sha">${a.sha}</span> <strong>${a.source_repo}</strong> → <code>${a.runtime_id}</code></div><div class="muted" style="font-size:11px;">${a.subject} · <span style="color:${a.firewall_ok ? "#6ef097" : "#ff8e8e"}">${a.firewall_ok ? "Firewall PASS" : "Firewall BLOCK"}</span></div></div><div class="pane-actions">${actions}</div>`;
+    d.innerHTML = `<div class="upd-item-main"><div class="upd-item-title"><span class="commit-sha">${a.sha}</span> <strong>${a.source_repo}</strong> <span class="muted">→ <code>${a.runtime_id}</code></span></div><div class="upd-item-desc">${a.subject} · <span style="color:${a.firewall_ok ? "#6ef097" : "#ff8e8e"}">${a.firewall_ok ? "Firewall PASS" : "Firewall BLOCK"}</span></div></div><div class="upd-item-actions">${actions}</div>`;
     box.appendChild(d);
   });
 }
@@ -856,16 +949,125 @@ function renderDevRuntimesAndMilestones() {
   }
 }
 
-function renderModsFull() {
-  const grid = $("modsFullGrid"); grid.innerHTML = "";
-  STATE.config.mods.forEach((m) => {
-    const card = document.createElement("div"); card.className = "rt-card";
+function switchModsSubTab(sub) {
+  document.querySelectorAll("#modsSubTabs .seg-btn[data-modssub]").forEach((b) => b.classList.toggle("active", b.dataset.modssub === sub));
+  document.querySelectorAll(".mods-subpane").forEach((p) => p.classList.toggle("active", p.id === `modsSub-${sub}`));
+  if (sub === "warehouse") loadWarehouse();
+}
+
+function switchSettingsSubTab(sub) {
+  document.querySelectorAll("#settingsSubTabs .seg-btn[data-setsub]").forEach((b) => b.classList.toggle("active", b.dataset.setsub === sub));
+  document.querySelectorAll(".settings-subpane").forEach((p) => p.classList.toggle("active", p.id === `settingsSub-${sub}`));
+  if (sub === "workspace") loadPreflight();
+}
+
+async function loadWarehouse() {
+  const r = await api("/api/mods/warehouse");
+  if (r.ok) {
+    WAREHOUSE_DATA = r;
+    renderWarehouse();
+  }
+}
+
+function renderWarehouse() {
+  const grid = $("modsWarehouseGrid");
+  if (!grid || !WAREHOUSE_DATA) return;
+  const q = ($("whSearchInput")?.value || "").trim().toLowerCase();
+  const list = (WAREHOUSE_DATA.warehouse || []).filter((w) => {
+    if (WAREHOUSE_CAT !== "all" && w.category !== WAREHOUSE_CAT) return false;
+    if (q && !`${w.name} ${w.description} ${w.author} ${w.category}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  grid.innerHTML = "";
+  const catNames = { multiplayer: "MULTIPLAYER / CO-OP", loaders: "LOADER / TOOL", performance: "PERFORMANCE", visuals: "VISUALS" };
+  list.forEach((w) => {
+    const card = document.createElement("div");
+    card.className = "rt-card";
     card.innerHTML = `
-      <div class="rt-top"><div style="display:flex;gap:10px;align-items:center;"><img src="${m.icon}" style="width:40px;height:40px;border-radius:6px;" /><div><div class="rt-name">${m.name}</div><div class="rt-meta">${m.version} · ${m.author}</div></div></div><label class="grey-switch"><input type="checkbox" ${m.enabled ? "checked" : ""} data-toggle-id="${m.id}" /><span class="slider"></span></label></div>
-      <div class="rt-meta">${m.description}</div>
-      <div class="rt-btns"><button class="raised-btn raised-sm" data-config-id="${m.id}">Configure</button></div>`;
+      <div class="rt-top">
+        <div style="display:flex;gap:10px;align-items:center;">
+          <img src="${w.icon || "assets/mod-controls.png"}" style="width:40px;height:40px;border-radius:6px;" />
+          <div>
+            <div class="rt-name">${w.name}</div>
+            <div class="rt-meta">${w.version || "v1.0"} · ${w.author || "Community"}</div>
+          </div>
+        </div>
+        <span class="cat-pill ${w.category || "fork"}">${catNames[w.category] || (w.category || "MOD").toUpperCase()}</span>
+      </div>
+      <div class="rt-meta">${w.description || ""}</div>
+      <div class="rt-btns">
+        <button class="raised-btn ${w.installed ? "raised-xs" : "raised-play-sm"}" data-wh-install="${w.id}">${w.installed ? "✓ Re-Stage Overlay" : "+ Install Mod"}</button>
+        ${w.repo ? `<span class="muted" style="font-size:11px;">Repo: ${w.repo}</span>` : ""}
+      </div>`;
     grid.appendChild(card);
   });
+
+  const toolsList = $("whPortWatchToolsList");
+  if (toolsList) {
+    const tools = WAREHOUSE_DATA.tools || [];
+    toolsList.innerHTML = tools.length
+      ? ""
+      : `<div class="save-row"><span class="muted">Click "Sync PortWatch" to pull live archive &amp; asset tools.</span></div>`;
+    tools.slice(0, 12).forEach((t) => {
+      const r = document.createElement("div");
+      r.className = "save-row";
+      r.innerHTML = `<span><strong>${t.repo}</strong> <span class="muted">· ${t.category || "tool"} · ★${t.stars || 0}</span><br/><span class="muted">${t.summary || ""}</span></span><button class="raised-btn raised-xs" data-track-cand="${t.repo}" data-cand-tag="PortWatch Tool">Watch</button>`;
+      toolsList.appendChild(r);
+    });
+  }
+}
+
+async function loadPreflight() {
+  const r = await api("/api/preflight");
+  if (r.ok) {
+    PREFLIGHT_DATA = r;
+    renderPreflightChecklist("preflightChecklistBox");
+  }
+}
+
+function renderPreflightChecklist(targetId) {
+  const box = $(targetId);
+  if (!box || !PREFLIGHT_DATA) return;
+  box.innerHTML = "";
+  (PREFLIGHT_DATA.checks || []).forEach((c) => {
+    const row = document.createElement("div");
+    row.className = "preflight-row";
+    row.innerHTML = `
+      <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+        <span class="preflight-dot ${c.ok ? "ok" : "warn"}"></span>
+        <div style="min-width:0;">
+          <div style="font-weight:700;color:#eef2fa;">${c.label}</div>
+          <div class="muted" style="font-size:11px;word-break:break-all;">${c.detail || ""}</div>
+        </div>
+      </div>
+      <span class="status-badge" style="${c.ok ? "" : "background:rgba(245,158,11,0.16);color:#fcd34d;border-color:rgba(245,158,11,0.35);"}">${c.ok ? "READY" : "CHECK"}</span>`;
+    box.appendChild(row);
+  });
+}
+
+async function previewLaunchCommand() {
+  const r = await api("/api/launch/preview", "POST", {});
+  const box = $("launchPreviewBox");
+  if (box && r.ok) {
+    box.textContent = `CMD: ${r.cmd_str}\nCWD: ${r.cwd}\nPRIORITY: ${r.process_priority || "high"} | ENV VARS: ${r.env_count}\nOVERLAY FILES: ${(r.staged_overlay || []).join(", ") || "(staged at play)"}`;
+  } else if (box) {
+    box.textContent = r.error || "Unable to build preview.";
+  }
+}
+
+function renderModsFull() {
+  const grid = $("modsFullGrid"); grid.innerHTML = "";
+  const catNames = { multiplayer: "MP", loaders: "LOADER", performance: "PERF", visuals: "VISUAL" };
+  STATE.config.mods.forEach((m) => {
+    const card = document.createElement("div"); card.className = "rt-card";
+    const catPill = m.category ? `<span class="cat-pill ${m.category}" style="margin-left:6px;">${catNames[m.category] || m.category.toUpperCase()}</span>` : "";
+    card.innerHTML = `
+      <div class="rt-top"><div style="display:flex;gap:10px;align-items:center;"><img src="${m.icon}" style="width:40px;height:40px;border-radius:6px;" /><div><div class="rt-name">${m.name}${catPill}</div><div class="rt-meta">${m.version} · ${m.author}</div></div></div><label class="grey-switch"><input type="checkbox" ${m.enabled ? "checked" : ""} data-toggle-id="${m.id}" /><span class="slider"></span></label></div>
+      <div class="rt-meta">${m.description}</div>
+      <div class="rt-btns"><button class="raised-btn raised-sm" data-config-id="${m.id}">Configure</button><button class="raised-btn raised-xs" data-delete-mod="${m.id}">Remove</button></div>`;
+    grid.appendChild(card);
+  });
+  if (WAREHOUSE_DATA) renderWarehouse();
 }
 
 function renderSettings() {
@@ -876,17 +1078,60 @@ function renderSettings() {
   cfg.runtimes.forEach((rt) => { const o = document.createElement("option"); o.value = rt.id; o.textContent = rt.name; if (rt.id === cfg.active_runtime) o.selected = true; rSel.appendChild(o); });
 
   $("settingConsole").value = cfg.console || "profile-s";
-  $("settingWindowSize").value = cfg.window_size || "800x450";
+  $("settingWindowSize").value = cfg.window_size || "1280x720";
   $("settingDisplayMode").value = cfg.display_mode || (cfg.fullscreen ? "fullscreen" : "windowed");
+  if ($("settingShaderBackend")) $("settingShaderBackend").value = cfg.shader_backend || "d3d12_native";
+  if ($("settingDlssFsr")) $("settingDlssFsr").value = cfg.dlss_fsr_mode || "balanced";
+  if ($("settingRaytracing")) $("settingRaytracing").value = cfg.raytracing_mode || "hybrid";
+  if ($("settingFpsCap")) $("settingFpsCap").value = String(cfg.fps_cap ?? 0);
+  if ($("settingTexPoolMb")) $("settingTexPoolMb").value = String(cfg.texture_streaming_mb ?? 2048);
+  if ($("settingProcessPriority")) $("settingProcessPriority").value = cfg.process_priority || "high";
+  if ($("settingLaunchArgs")) $("settingLaunchArgs").value = cfg.launch_args || "";
+  if ($("settingAsyncCompute")) $("settingAsyncCompute").checked = cfg.async_compute !== false;
+  if ($("settingLowLatency")) $("settingLowLatency").checked = cfg.low_latency_mode !== false;
   $("settingSmoothMotion").checked = !!cfg.smooth_motion;
   $("settingAutoEnter").checked = cfg.auto_enter_game !== false;
+  if ($("settingCloseOnPlay")) $("settingCloseOnPlay").checked = !!cfg.close_launcher_on_play;
+
+  const mp = cfg.multiplayer || {};
+  if ($("settingMpEnabled")) $("settingMpEnabled").checked = mp.enabled !== false;
+  if ($("settingMpNickname")) $("settingMpNickname").value = mp.nickname || "Pilot";
+  if ($("settingMpRole")) $("settingMpRole").value = mp.role || "auto";
+  if ($("settingMpPort")) $("settingMpPort").value = mp.bind_port || 18435;
+  if ($("settingMpTickrate")) $("settingMpTickrate").value = String(mp.tickrate || 60);
+  if ($("settingMpRelay")) $("settingMpRelay").value = mp.relay_url || "";
+  if ($("settingMpUpnp")) $("settingMpUpnp").checked = mp.nat_upnp !== false;
+  if ($("settingMpUdp")) $("settingMpUdp").checked = mp.udp_discovery !== false;
+
   $("settingGameExe").value = cfg.game?.exe || "./workspace/miami-simulator/MiamiSimulator.exe";
   $("settingWorkspaceDir").value = cfg.workspace_dir || "./workspace";
   $("settingModsDir").value = cfg.game?.mods_dir || "./workspace/mods";
+  if ($("settingSavesDir")) $("settingSavesDir").value = cfg.game?.saves_dir || "./workspace/saves";
+  if ($("settingCacheDir")) $("settingCacheDir").value = STATE.active_runtime_info?.cache_dir || "./workspace/cache";
+
+  const ap = cfg.app_prefs || {};
   $("settingTrackerUrl").value = cfg.tracker_url || "";
   if ($("settingEditionName")) $("settingEditionName").value = cfg.edition_name || "ViceDeck";
   if ($("settingLauncherUpstream")) $("settingLauncherUpstream").value = cfg.launcher_upstream || "vicedeck-community/vicedeck";
+  if ($("settingLauncherBranch")) $("settingLauncherBranch").value = cfg.launcher_branch || "main";
+  if ($("settingWindowMode")) $("settingWindowMode").value = ap.window_mode || "auto";
+  if ($("settingAutoOpenBrowser")) $("settingAutoOpenBrowser").checked = ap.auto_open_browser !== false;
+  if ($("settingAutoCheckUpdates")) $("settingAutoCheckUpdates").checked = ap.auto_check_updates !== false;
+  if ($("settingDevWatchLogs")) $("settingDevWatchLogs").checked = !!ap.dev_watch_logs;
+  if ($("settingSharedFolderMode")) $("settingSharedFolderMode").checked = !!ap.shared_folder_mode;
+  if ($("settingSharedFolderPath")) $("settingSharedFolderPath").value = ap.shared_folder_path || "";
+
   $("effectiveEnvBox").textContent = Object.entries(STATE.effective_env).map(([k, v]) => `${k}=${v}`).join("\n");
+  const chips = $("envCustomChips");
+  if (chips) {
+    chips.innerHTML = "";
+    Object.entries(cfg.custom_env || {}).forEach(([k, v]) => {
+      const chip = document.createElement("span");
+      chip.className = "env-chip";
+      chip.innerHTML = `${k}=${v} <button data-del-env="${k}" title="Remove override">×</button>`;
+      chips.appendChild(chip);
+    });
+  }
 
   const wfList = $("workspaceFoldersList");
   if (wfList && Array.isArray(STATE.workspace_folders)) {
@@ -895,6 +1140,48 @@ function renderSettings() {
       const r = document.createElement("div"); r.className = "save-row";
       r.innerHTML = `<span><strong>${f.label}</strong> <span class="muted">· ${f.exists ? `${f.file_count} files` : "not initialized"}</span></span><button class="raised-btn raised-xs" data-open-ws="${f.key}">Open</button>`;
       wfList.appendChild(r);
+    });
+  }
+}
+
+async function openSetupWizard() {
+  if (!STATE) return;
+  const cfg = STATE.config;
+  $("wizGameExe").value = cfg.game?.exe || "./workspace/miami-simulator/MiamiSimulator.exe";
+  $("wizWorkspaceDir").value = cfg.workspace_dir || "./workspace";
+  const pSel = $("wizPresetSel"); pSel.innerHTML = "";
+  Object.entries(cfg.presets || {}).forEach(([pid, p]) => { const o = document.createElement("option"); o.value = pid; o.textContent = p.label; if (pid === cfg.active_preset) o.selected = true; pSel.appendChild(o); });
+  const rSel = $("wizRuntimeSel"); rSel.innerHTML = "";
+  (cfg.runtimes || []).forEach((rt) => { const o = document.createElement("option"); o.value = rt.id; o.textContent = rt.name; if (rt.id === cfg.active_runtime) o.selected = true; rSel.appendChild(o); });
+  $("wizWindowModeSel").value = cfg.app_prefs?.window_mode || "auto";
+  $("wizDisplayModeSel").value = cfg.display_mode || "windowed";
+  const pf = await api("/api/preflight");
+  if (pf.ok) {
+    PREFLIGHT_DATA = pf;
+    const gpu = pf.gpu || {};
+    $("wizGpuDetectedBox").textContent = `Detected GPU: ${gpu.gpu_name || "AMD / NVIDIA GPU"} (${gpu.vram_total_mb || 8192} MB VRAM) · Recommended: ${pf.recommended_preset}`;
+    if (pf.recommended_preset && cfg.presets?.[pf.recommended_preset]) $("wizPresetSel").value = pf.recommended_preset;
+  }
+  WIZ_STEP = 1;
+  renderWizardStep();
+  $("setupWizardModal").classList.remove("hidden");
+}
+
+function renderWizardStep() {
+  [1, 2, 3, 4].forEach((n) => {
+    $(`wizPane${n}`)?.classList.toggle("hidden", n !== WIZ_STEP);
+    const pill = document.querySelector(`#wizardStepsBar .wizard-step-pill[data-wstep="${n}"]`);
+    if (pill) {
+      pill.classList.toggle("active", n === WIZ_STEP);
+      pill.classList.toggle("done", n < WIZ_STEP);
+    }
+  });
+  $("wizBackBtn")?.classList.toggle("hidden", WIZ_STEP === 1);
+  $("wizNextBtn")?.classList.toggle("hidden", WIZ_STEP === 4);
+  $("wizFinishBtn")?.classList.toggle("hidden", WIZ_STEP !== 4);
+  if (WIZ_STEP === 4) {
+    api("/api/preflight").then((r) => {
+      if (r.ok) { PREFLIGHT_DATA = r; renderPreflightChecklist("wizPreflightBox"); }
     });
   }
 }
@@ -1001,35 +1288,59 @@ async function runDiscoverAlgo() {
   } else showToast(res.error || "Discovery failed.");
 }
 
+function switchUpdInnerTab(sub) {
+  document.querySelectorAll("#updInnerTabs .seg-btn[data-updtab]").forEach((b) => b.classList.toggle("active", b.dataset.updtab === sub));
+  document.querySelectorAll(".upd-pane").forEach((p) => p.classList.toggle("active", p.id === `updPane-${sub}`));
+}
+
 function renderUpdatesSensor() {
   renderUpdatesPill();
   if (!UPDATES_STATE) return;
+  const allItems = UPDATES_STATE.updates || [];
+  const newCount = allItems.filter((u) => u.status === "new").length;
+  if ($("updCountPill")) $("updCountPill").textContent = `${newCount} New Update${newCount === 1 ? "" : "s"}`;
+  const pendingApp = (APPROVALS || []).filter((a) => a.status === "pending").length;
+  if ($("updApprovalPill")) $("updApprovalPill").textContent = `${pendingApp} Pending Approval${pendingApp === 1 ? "" : "s"}`;
+
   const meta = $("updatesMetaLabel");
-  if (meta) meta.textContent = `Last: ${UPDATES_STATE.last_checked || "Ready"} · PortWatch: ${(UPDATES_STATE.tracker_updated || "Live").slice(0, 10)}`;
+  if (meta) meta.textContent = `Checked ${UPDATES_STATE.last_checked || "now"} · Snapshot ${(UPDATES_STATE.tracker_updated || "Live").slice(0, 10)}`;
   const pwLbl = $("pwUpdatedLabel");
   if (pwLbl) pwLbl.textContent = UPDATES_STATE.tracker_updated ? `Snapshot ${(UPDATES_STATE.tracker_updated || "").slice(0, 10)}` : "Live Tracker";
 
+  const showAll = $("updShowAllChk")?.checked !== false;
   const listEl = $("updatesSensorList");
   if (listEl) {
     listEl.innerHTML = "";
-    const items = UPDATES_STATE.updates || [];
+    const items = showAll ? allItems : allItems.filter((u) => u.status === "new");
     if (!items.length) {
-      listEl.innerHTML = `<div class="muted">No pending upstream changes detected yet. Click <strong>Check Now</strong> to baseline &amp; poll PortWatch + repos.</div>`;
+      listEl.innerHTML = `<div class="muted">No upstream updates matching this filter. Click <strong>↻ Check Updates</strong> to poll PortWatch &amp; tracked GitHub commits.</div>`;
     } else {
       items.forEach((u) => {
-        const row = document.createElement("div"); row.className = "commit-row";
+        const row = document.createElement("div"); row.className = "upd-item-row";
         const isDone = u.status !== "new";
-        const actions = isDone
-          ? `<span class="lic-pill ${u.status === "integrated" ? "lic-gpl3" : ""}">${(u.status || "").toUpperCase()}</span>`
-          : `<button class="raised-btn raised-xs" data-upd-act="queue_approval" data-upd-id="${u.id}" data-upd-repo="${u.repo}" data-upd-sha="${u.sha || "HEAD"}" ${u.firewall_ok === false ? "disabled" : ""}>Queue Approval</button>
-             <button class="raised-btn raised-xs" data-upd-act="pull_runtime" data-upd-id="${u.id}" data-upd-repo="${u.repo}" data-upd-sha="${u.sha || "HEAD"}">Pull</button>
-             <button class="raised-btn raised-xs" data-upd-dismiss="${u.id}">×</button>`;
+        let actions = "";
+        if (isDone) {
+          actions = `<span class="lic-pill ${u.status === "integrated" ? "lic-gpl3" : ""}">${(u.status || "").toUpperCase()}</span>`;
+        } else if (u.firewall_ok === false) {
+          actions = `<span class="lic-pill lic-gpl2">GPL-2.0 Isolated</span>
+                     <button class="raised-btn raised-xs" data-upd-act="pull_runtime" data-upd-id="${u.id}" data-upd-repo="${u.repo}" data-upd-sha="${u.sha || "HEAD"}">Pull Standalone</button>
+                     <button class="raised-btn raised-xs" data-upd-dismiss="${u.id}" title="Dismiss">×</button>`;
+        } else {
+          actions = `<button class="raised-btn raised-xs" data-upd-act="queue_approval" data-upd-id="${u.id}" data-upd-repo="${u.repo}" data-upd-sha="${u.sha || "HEAD"}">Queue Approval</button>
+                     <button class="raised-btn raised-xs" data-upd-act="pull_runtime" data-upd-id="${u.id}" data-upd-repo="${u.repo}" data-upd-sha="${u.sha || "HEAD"}">Pull</button>
+                     <button class="raised-btn raised-xs" data-upd-dismiss="${u.id}" title="Dismiss">×</button>`;
+        }
         row.innerHTML = `
-          <div style="min-width:0;">
-            <div><span class="cat-pill ${u.category || "fork"}" style="margin-right:4px;">${u.source || "Update"}</span> <strong>${u.repo}</strong> <code>${u.sha || "HEAD"}</code></div>
-            <div class="muted" style="font-size:11px;margin-top:2px;">${u.subject || ""}${u.commits7d ? ` · ${u.commits7d} commits/7d` : ""}</div>
+          <div class="upd-item-main">
+            <div class="upd-item-title">
+              <span class="cat-pill ${u.category || "fork"}">${u.source || "Update"}</span>
+              <strong>${u.repo}</strong>
+              <code>${u.sha || "HEAD"}</code>
+              ${u.commits7d ? `<span class="muted" style="font-size:11px;">· ${u.commits7d} commits/7d</span>` : ""}
+            </div>
+            <div class="upd-item-desc" title="${(u.subject || "").replace(/"/g, "&quot;")}">${u.subject || "Upstream push detected"}</div>
           </div>
-          <div class="pane-actions">${actions}</div>`;
+          <div class="upd-item-actions">${actions}</div>`;
         listEl.appendChild(row);
       });
     }
@@ -1040,19 +1351,32 @@ function renderUpdatesSensor() {
     pwBox.innerHTML = "";
     const ch = UPDATES_STATE.portwatch_changes || [];
     const cands = UPDATES_STATE.portwatch_candidates || [];
+    const trackedSet = new Set(((STATE?.config?.tracked_repos) || []).map((r) => String(r.repo || "").toLowerCase()));
     if (!ch.length && !cands.length) {
-      pwBox.innerHTML = `<div class="muted">Click <strong>Check Now</strong> to fetch PortWatch Scout changes &amp; candidates.</div>`;
+      pwBox.innerHTML = `<div class="muted">Click <strong>↻ Check Updates</strong> to fetch PortWatch Scout changes &amp; candidates.</div>`;
     } else {
-      cands.slice(0, 6).forEach((c) => {
-        const d = document.createElement("div"); d.className = "commit-row";
-        d.innerHTML = `<div style="min-width:0;"><div><span class="cat-pill megafork" style="margin-right:4px;">SCOUT CANDIDATE</span> <strong>${c.repo}</strong> <span class="muted">(${c.stars || 0}★)</span></div><div class="muted" style="font-size:11px;">${c.description || ""}</div></div><button class="raised-btn raised-xs" data-track-cand="${c.repo}" data-cand-tag="${(c.name || c.repo).replace(/"/g, "")}">+ Track</button>`;
-        pwBox.appendChild(d);
-      });
-      ch.slice(0, 8).forEach((x) => {
-        const d = document.createElement("div"); d.className = "commit-row";
-        d.innerHTML = `<div style="min-width:0;"><span class="news-tag" style="margin-right:5px;">${(x.kind || "CHANGE").toUpperCase()}</span><span style="font-size:11.5px;">${x.text || ""}</span> <span class="muted">(${x.date || ""})</span></div>`;
-        pwBox.appendChild(d);
-      });
+      if (cands.length) {
+        const hdr = document.createElement("div"); hdr.className = "upd-section-lbl"; hdr.textContent = "RISING SCOUT CANDIDATES";
+        pwBox.appendChild(hdr);
+        cands.slice(0, 8).forEach((c) => {
+          const isWatched = trackedSet.has(String(c.repo || "").toLowerCase());
+          const d = document.createElement("div"); d.className = "upd-item-row";
+          const btnHtml = isWatched
+            ? `<span class="status-badge">✓ Watching</span>`
+            : `<button class="raised-btn raised-xs" data-track-cand="${c.repo}" data-cand-tag="${(c.name || c.repo).replace(/"/g, "")}">+ Track</button>`;
+          d.innerHTML = `<div class="upd-item-main"><div class="upd-item-title"><span class="cat-pill megafork">CANDIDATE</span> <strong>${c.repo}</strong> <span class="muted">(${c.stars || 0}★)</span></div><div class="upd-item-desc" title="${(c.description || "").replace(/"/g, "&quot;")}">${c.description || "Community PortWatch candidate"}</div></div><div class="upd-item-actions">${btnHtml}</div>`;
+          pwBox.appendChild(d);
+        });
+      }
+      if (ch.length) {
+        const hdr2 = document.createElement("div"); hdr2.className = "upd-section-lbl"; hdr2.style.marginTop = "10px"; hdr2.textContent = "TRACKER CHANGELOG";
+        pwBox.appendChild(hdr2);
+        ch.slice(0, 8).forEach((x) => {
+          const d = document.createElement("div"); d.className = "upd-item-row";
+          d.innerHTML = `<div class="upd-item-main"><div class="upd-item-title"><span class="news-tag">${(x.kind || "CHANGE").toUpperCase()}</span> <span>${x.text || ""}</span> <span class="muted">(${x.date || ""})</span></div></div>`;
+          pwBox.appendChild(d);
+        });
+      }
     }
   }
 }
@@ -1219,10 +1543,14 @@ async function checkLauncherUpdate(silent = false) {
   }
   const box = $("ruStatusBox");
   if (box) {
-    box.textContent = `Upstream: ${res.upstream} (${res.branch} · ${res.mode.toUpperCase()}) | Local: ${res.local_sha || "--"} | Remote: ${res.remote_sha || (res.check_error || "offline")}${res.remote_subject ? ` — ${res.remote_subject}` : ""}`;
+    if (res.needs_upstream_config) {
+      box.textContent = `${res.check_error || "Configure your published GitHub owner/repo (or full URL) above to pull updates, or install a local update ZIP."}\nMode: ${res.mode.toUpperCase()} | Local: ${res.local_sha || "--"}`;
+    } else {
+      box.textContent = `Upstream: ${res.upstream} (${res.branch} · ${res.mode.toUpperCase()}) | Local: ${res.local_sha || "--"} | Remote: ${res.remote_sha || (res.check_error || "offline")}${res.remote_subject ? ` — ${res.remote_subject}` : ""}`;
+    }
   }
   if ($("ruUpstreamInput") && document.activeElement !== $("ruUpstreamInput")) $("ruUpstreamInput").value = res.upstream || "";
-  if (!silent) showToast(res.update_available ? `Update available (${res.remote_sha})!` : "Checked main ViceDeck repo.");
+  if (!silent) showToast(res.update_available ? `Update available (${res.remote_sha})!` : (res.needs_upstream_config ? "Set your published GitHub upstream repo or use a local update ZIP." : "Checked main ViceDeck repo."));
   return res;
 }
 
@@ -1275,9 +1603,30 @@ function bindEvents() {
   $("winMaxBtn").addEventListener("click", () => ipc("win:maximize"));
   $("winCloseBtn").addEventListener("click", () => ipc("win:close"));
 
-  document.querySelectorAll(".nav-item[data-tab]").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+  document.querySelectorAll(".nav-item[data-tab]").forEach((b) => b.addEventListener("click", () => {
+    switchTab(b.dataset.tab);
+    if (b.dataset.tab === "mods" && !WAREHOUSE_DATA) loadWarehouse();
+    if (b.dataset.tab === "settings" && !PREFLIGHT_DATA) loadPreflight();
+  }));
   document.querySelectorAll("#devSubTabs .seg-btn[data-devsub]").forEach((b) => b.addEventListener("click", () => switchDevSubTab(b.dataset.devsub)));
   document.querySelectorAll("#repoSubTabs .seg-btn[data-reposub]").forEach((b) => b.addEventListener("click", () => switchRepoSubTab(b.dataset.reposub)));
+  document.querySelectorAll("#updInnerTabs .seg-btn[data-updtab]").forEach((b) => b.addEventListener("click", () => switchUpdInnerTab(b.dataset.updtab)));
+  $("updShowAllChk")?.addEventListener("change", renderUpdatesSensor);
+  document.querySelectorAll("#modsSubTabs .seg-btn[data-modssub]").forEach((b) => b.addEventListener("click", () => switchModsSubTab(b.dataset.modssub)));
+  document.querySelectorAll("#settingsSubTabs .seg-btn[data-setsub]").forEach((b) => b.addEventListener("click", () => switchSettingsSubTab(b.dataset.setsub)));
+  document.querySelectorAll("#whCategoryPills .seg-btn[data-whcat]").forEach((b) => {
+    b.addEventListener("click", () => {
+      WAREHOUSE_CAT = b.dataset.whcat || "all";
+      document.querySelectorAll("#whCategoryPills .seg-btn[data-whcat]").forEach((x) => x.classList.toggle("active", x === b));
+      renderWarehouse();
+    });
+  });
+  $("whSearchInput")?.addEventListener("input", renderWarehouse);
+  $("refreshWarehouseBtn")?.addEventListener("click", async () => {
+    await api("/api/updates/check", "POST", {});
+    await loadWarehouse();
+    showToast("Synced PortWatch warehouse tools!");
+  });
   $("updatesPillBtn")?.addEventListener("click", () => { switchTab("repositories"); switchRepoSubTab("updates"); });
   document.querySelectorAll("#repoVendorFilter .seg-btn[data-vendor]").forEach((b) => {
     b.addEventListener("click", () => {
@@ -1315,6 +1664,8 @@ function bindEvents() {
   $("devLaunchInsideBtn")?.addEventListener("click", () => doPlay(true));
   $("heroDevBtn")?.addEventListener("click", () => doPlay(true));
   $("heroSetupFilesBtn")?.addEventListener("click", () => switchTab("settings"));
+  $("heroSetupWizardBtn")?.addEventListener("click", openSetupWizard);
+  $("openWizardFromSettingsBtn")?.addEventListener("click", openSetupWizard);
   $("heroEasyForkBtn")?.addEventListener("click", () => openEasyForkModal("launcher"));
   $("openEasyForkBtn")?.addEventListener("click", () => openEasyForkModal("launcher"));
   $("restartUpdateBtn")?.addEventListener("click", openRestartUpdateModal);
@@ -1354,6 +1705,54 @@ function bindEvents() {
   $("browseModsDirBtn").addEventListener("click", async () => {
     const r = await api("/api/dialog/pick-folder", "POST", { title: "Select Mods Directory" });
     if (r.ok && r.path) $("settingModsDir").value = r.path; else if (r.error && !r.cancelled) showToast(r.error);
+  });
+  $("browseSavesDirBtn")?.addEventListener("click", async () => {
+    const r = await api("/api/dialog/pick-folder", "POST", { title: "Select Saves Checkpoints Directory" });
+    if (r.ok && r.path) $("settingSavesDir").value = r.path; else if (r.error && !r.cancelled) showToast(r.error);
+  });
+  $("browseCacheDirBtn")?.addEventListener("click", async () => {
+    const r = await api("/api/dialog/pick-folder", "POST", { title: "Select Shader / PSO Cache Directory" });
+    if (r.ok && r.path) $("settingCacheDir").value = r.path; else if (r.error && !r.cancelled) showToast(r.error);
+  });
+  $("wizBrowseExeBtn")?.addEventListener("click", async () => {
+    const r = await api("/api/dialog/pick-file", "POST", { title: "Select Miami Simulator Executable", filetypes: "exe" });
+    if (r.ok && r.path) $("wizGameExe").value = r.path; else if (r.error && !r.cancelled) showToast(r.error);
+  });
+  $("wizBrowseWsBtn")?.addEventListener("click", async () => {
+    const r = await api("/api/dialog/pick-folder", "POST", { title: "Select Portable Workspace Folder" });
+    if (r.ok && r.path) $("wizWorkspaceDir").value = r.path; else if (r.error && !r.cancelled) showToast(r.error);
+  });
+  $("wizInitWsBtn")?.addEventListener("click", initWs);
+  $("closeSetupWizardBtn")?.addEventListener("click", () => $("setupWizardModal").classList.add("hidden"));
+  $("wizSkipBtn")?.addEventListener("click", async () => {
+    $("setupWizardModal").classList.add("hidden");
+    const r = await api("/api/settings", "POST", { setup_completed: true });
+    if (r.ok) { STATE = r.state; }
+  });
+  $("wizBackBtn")?.addEventListener("click", () => { if (WIZ_STEP > 1) { WIZ_STEP--; renderWizardStep(); } });
+  $("wizNextBtn")?.addEventListener("click", async () => {
+    if (WIZ_STEP === 1) {
+      await api("/api/paths", "POST", { game_exe: $("wizGameExe").value, workspace_dir: $("wizWorkspaceDir").value });
+    } else if (WIZ_STEP === 2) {
+      const dm = $("wizDisplayModeSel").value;
+      await api("/api/settings", "POST", {
+        active_preset: $("wizPresetSel").value,
+        display_mode: dm,
+        fullscreen: dm === "fullscreen",
+        app_prefs: { ...(STATE?.config?.app_prefs || {}), window_mode: $("wizWindowModeSel").value },
+      });
+    } else if (WIZ_STEP === 3) {
+      await api("/api/settings", "POST", { active_runtime: $("wizRuntimeSel").value });
+      if ($("wizInstallCoopChk")?.checked) await api("/api/mods/warehouse/install", "POST", { id: "mp_p2p_coop_bridge" });
+      if ($("wizInstallAsiChk")?.checked) await api("/api/mods/warehouse/install", "POST", { id: "loader_ultimate_asi" });
+      if ($("wizCloneRuntimeChk")?.checked) await api("/api/runtime/install", "POST", { runtime_id: $("wizRuntimeSel").value });
+    }
+    if (WIZ_STEP < 4) { WIZ_STEP++; renderWizardStep(); }
+  });
+  $("wizFinishBtn")?.addEventListener("click", async () => {
+    const r = await api("/api/settings", "POST", { setup_completed: true });
+    $("setupWizardModal").classList.add("hidden");
+    if (r.ok) { STATE = r.state; renderAll(); showToast("ViceDeck Setup Complete — ready to launch!"); }
   });
   $("installModZipBtn").addEventListener("click", () => $("installModFileInput").click());
   $("installModFileInput").addEventListener("change", async (e) => {
@@ -1404,7 +1803,7 @@ function bindEvents() {
   $("checkUpdatesBtn")?.addEventListener("click", async () => {
     $("checkUpdatesBtn").textContent = "Checking...";
     const r = await api("/api/updates/check", "POST", {});
-    $("checkUpdatesBtn").textContent = "⟳ Check Now";
+    $("checkUpdatesBtn").textContent = "↻ Check Updates";
     if (r.ok) { UPDATES_STATE = r; renderUpdatesSensor(); renderRepositories(); await loadFeed24h(); showToast(`Checked updates (${r.new_count || 0} active).`); }
   });
   $("buildMegaforkBtn")?.addEventListener("click", async () => {
@@ -1634,6 +2033,28 @@ function bindEvents() {
     if ($("ruStatusBox")) $("ruStatusBox").textContent = r.message || r.error;
     showToast(r.ok ? "Dry-run verified protected paths!" : r.error);
   });
+  $("ruUploadZipBtn")?.addEventListener("click", () => $("ruUploadZipInput")?.click());
+  $("ruUploadZipInput")?.addEventListener("change", async (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    if ($("ruStatusBox")) $("ruStatusBox").textContent = `Applying local update package '${f.name}'...`;
+    const buf = await f.arrayBuffer();
+    let bin = "";
+    const bytes = new Uint8Array(buf);
+    for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    const r = await api("/api/launcher/self-update-zip", "POST", { filename: f.name, content_b64: btoa(bin), restart: true });
+    e.target.value = "";
+    if ($("ruStatusBox")) $("ruStatusBox").textContent = r.message || r.error;
+    showToast(r.ok ? r.message : (r.error || "ZIP update failed."));
+    if (r.ok && r.restarting && !PAGES_MODE) pollReconnectAfterRestart();
+  });
+  $("ruRestartOnlyBtn")?.addEventListener("click", async () => {
+    if ($("ruStatusBox")) $("ruStatusBox").textContent = "Restarting ViceDeck cleanly...";
+    const r = await api("/api/launcher/self-update", "POST", { restart_only: true, restart: true });
+    if ($("ruStatusBox")) $("ruStatusBox").textContent = r.message || r.error;
+    showToast(r.message || "Restarting...");
+    if (r.ok && r.restarting && !PAGES_MODE) pollReconnectAfterRestart();
+  });
   $("applyRestartUpdateBtn")?.addEventListener("click", async () => {
     if ($("ruStatusBox")) $("ruStatusBox").textContent = "Pulling update from main ViceDeck repo & preparing clean restart...";
     const r = await api("/api/launcher/self-update", "POST", { upstream: $("ruUpstreamInput")?.value || "", dry_run: false, restart: true });
@@ -1659,6 +2080,27 @@ function bindEvents() {
     if (d.copySha) { try { await navigator.clipboard.writeText(d.copySha); showToast(`Copied SHA ${d.copySha}`); } catch (_) {} return; }
     if (d.copyRemote) { try { await navigator.clipboard.writeText(d.copyRemote); showToast("Copied remote URL"); } catch (_) {} return; }
     if (d.configId) return openConfigModal(d.configId);
+    if (d.deleteMod) {
+      const r = await api("/api/mods/delete", "POST", { id: d.deleteMod });
+      if (r.ok) { STATE = r.state; renderAll(); await loadWarehouse(); showToast("Removed module cleanly."); } else showToast(r.error);
+      return;
+    }
+    if (d.whInstall) {
+      const cloneRepo = !!$("whCloneRepoChk")?.checked;
+      const r = await api("/api/mods/warehouse/install", "POST", { id: d.whInstall, clone_repo: cloneRepo });
+      if (r.ok) {
+        STATE = r.state;
+        WAREHOUSE_DATA = { ...(WAREHOUSE_DATA || {}), warehouse: r.warehouse || WAREHOUSE_DATA?.warehouse || [] };
+        renderAll();
+        showToast(`Installed '${r.mod?.name}' (${(r.staged_files || []).length} overlay file(s))!`);
+      } else showToast(r.error || "Install failed.");
+      return;
+    }
+    if (d.delEnv) {
+      const r = await api("/api/settings", "POST", { delete_env_key: d.delEnv });
+      if (r.ok) { STATE = r.state; renderSettings(); showToast(`Removed override ${d.delEnv}`); }
+      return;
+    }
     if (d.openWs) { const r = await api("/api/workspace/open", "POST", { key: d.openWs }); if (!r.ok) showToast(r.error); return; }
     if (d.installRepo) { switchTab("dev"); switchDevSubTab("viewport"); const r = await api("/api/workshop/install-repo", "POST", { repo: d.installRepo }); showToast(r.ok ? `Cloning/pulling ${d.installRepo}...` : r.error); return; }
     if (d.installRt) { switchTab("dev"); switchDevSubTab("viewport"); const r = await api("/api/runtime/install", "POST", { runtime_id: d.installRt }); showToast(r.ok ? `Cloning/pulling ${d.installRt}...` : r.error); return; }
@@ -1744,26 +2186,91 @@ function bindEvents() {
     });
   });
 
-  $("saveSettingsBtn").addEventListener("click", async () => {
+  const collectAndSaveAllSettings = async () => {
     const dm = $("settingDisplayMode").value;
     const res = await api("/api/settings", "POST", {
-      active_preset: $("settingPreset").value, active_runtime: $("settingRuntime").value, console: $("settingConsole").value,
-      window_size: $("settingWindowSize").value, display_mode: dm, fullscreen: dm === "fullscreen",
-      smooth_motion: $("settingSmoothMotion").checked, auto_enter_game: $("settingAutoEnter").checked,
+      active_preset: $("settingPreset").value,
+      active_runtime: $("settingRuntime").value,
+      console: $("settingConsole").value,
+      window_size: $("settingWindowSize").value,
+      display_mode: dm,
+      fullscreen: dm === "fullscreen",
+      shader_backend: $("settingShaderBackend")?.value || "d3d12_native",
+      dlss_fsr_mode: $("settingDlssFsr")?.value || "balanced",
+      raytracing_mode: $("settingRaytracing")?.value || "hybrid",
+      fps_cap: Number($("settingFpsCap")?.value || 0),
+      texture_streaming_mb: Number($("settingTexPoolMb")?.value || 2048),
+      process_priority: $("settingProcessPriority")?.value || "high",
+      launch_args: $("settingLaunchArgs")?.value || "",
+      async_compute: $("settingAsyncCompute")?.checked !== false,
+      low_latency_mode: $("settingLowLatency")?.checked !== false,
+      smooth_motion: $("settingSmoothMotion").checked,
+      auto_enter_game: $("settingAutoEnter").checked,
+      close_launcher_on_play: !!$("settingCloseOnPlay")?.checked,
+      edition_name: $("settingEditionName")?.value || "ViceDeck",
+      launcher_upstream: $("settingLauncherUpstream")?.value || "vicedeck-community/vicedeck",
+      launcher_branch: $("settingLauncherBranch")?.value || "main",
+      tracker_url: $("settingTrackerUrl")?.value || "",
+      multiplayer: {
+        enabled: $("settingMpEnabled")?.checked !== false,
+        nickname: $("settingMpNickname")?.value || "Pilot",
+        role: $("settingMpRole")?.value || "auto",
+        bind_port: Number($("settingMpPort")?.value || 18435),
+        tickrate: Number($("settingMpTickrate")?.value || 60),
+        relay_url: $("settingMpRelay")?.value || "",
+        nat_upnp: $("settingMpUpnp")?.checked !== false,
+        udp_discovery: $("settingMpUdp")?.checked !== false,
+      },
+      app_prefs: {
+        window_mode: $("settingWindowMode")?.value || "auto",
+        auto_open_browser: $("settingAutoOpenBrowser")?.checked !== false,
+        auto_check_updates: $("settingAutoCheckUpdates")?.checked !== false,
+        dev_watch_logs: !!$("settingDevWatchLogs")?.checked,
+        shared_folder_mode: !!$("settingSharedFolderMode")?.checked,
+        shared_folder_path: $("settingSharedFolderPath")?.value || "",
+      },
     });
-    if (res.ok) { STATE = res.state; renderAll(); showToast("Settings saved!"); }
-  });
+    if (res.ok) { STATE = res.state; renderAll(); showToast("All settings saved & applied!"); }
+  };
+  $("saveSettingsBtn").addEventListener("click", collectAndSaveAllSettings);
 
   $("savePathsBtn").addEventListener("click", async () => {
     const r = await api("/api/paths", "POST", {
       game_exe: $("settingGameExe").value,
       workspace_dir: $("settingWorkspaceDir").value,
       mods_dir: $("settingModsDir").value,
+      saves_dir: $("settingSavesDir")?.value || "./workspace/saves",
+      cache_dir: $("settingCacheDir")?.value || "./workspace/cache",
       tracker_url: $("settingTrackerUrl").value,
       edition_name: $("settingEditionName")?.value || "ViceDeck",
       launcher_upstream: $("settingLauncherUpstream")?.value || "vicedeck-community/vicedeck",
     });
-    if (r.ok) { STATE = r.state; renderAll(); showToast("Paths & edition settings saved!"); }
+    if (r.ok) { STATE = r.state; renderAll(); loadPreflight(); showToast("Paths & edition settings saved!"); }
+  });
+  $("runPreflightBtn")?.addEventListener("click", async () => { await loadPreflight(); showToast("Preflight verification updated!"); });
+  $("previewLaunchBtn")?.addEventListener("click", previewLaunchCommand);
+  $("envPreviewCmdBtn")?.addEventListener("click", async () => { switchSettingsSubTab("graphics"); await previewLaunchCommand(); });
+  $("applyPresetEnvBtn")?.addEventListener("click", async () => {
+    const r = await api("/api/settings", "POST", { custom_env: {} });
+    if (r.ok) { STATE = r.state; renderSettings(); showToast("Cleared custom env overrides — active preset defaults restored."); }
+  });
+  $("settingsGoMessagesBtn")?.addEventListener("click", () => switchTab("messages"));
+  $("settingsGoMpWarehouseBtn")?.addEventListener("click", () => {
+    switchTab("mods");
+    switchModsSubTab("warehouse");
+    WAREHOUSE_CAT = "multiplayer";
+    document.querySelectorAll("#whCategoryPills .seg-btn[data-whcat]").forEach((x) => x.classList.toggle("active", x.dataset.whcat === "multiplayer"));
+    renderWarehouse();
+  });
+  $("settingsOpenUpdateModalBtn")?.addEventListener("click", openRestartUpdateModal);
+  $("settingsOpenForkModalBtn")?.addEventListener("click", () => openEasyForkModal("launcher"));
+  $("resetSettingsKeepPathsBtn")?.addEventListener("click", async () => {
+    const r = await api("/api/settings/reset", "POST", { keep_paths: true });
+    if (r.ok) { STATE = r.state; renderAll(); showToast("Presets & launch flags reset (paths kept)."); }
+  });
+  $("resetSettingsFullBtn")?.addEventListener("click", async () => {
+    const r = await api("/api/settings/reset", "POST", { keep_paths: false });
+    if (r.ok) { STATE = r.state; renderAll(); showToast("Full factory reset complete."); openSetupWizard(); }
   });
 
   $("exportBundleBtn").addEventListener("click", async () => {
@@ -1821,4 +2328,5 @@ window.addEventListener("DOMContentLoaded", async () => {
   renderHomeLower();
   connectSSE();
   if (PAGES_MODE) showToast("GitHub Pages Interactive Preview active");
+  else if (STATE?.config && STATE.config.setup_completed === false) openSetupWizard();
 });

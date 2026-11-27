@@ -107,7 +107,8 @@
                 <p class="hero-sub" id="heroStackSubtitle">NVIDIA 8GB Stack · NVIDIA 8GB Speed</p>
               </div>
               <div class="hero-action-strip">
-                <button class="raised-btn raised-outline" id="heroSetupFilesBtn">Setup Files</button>
+                <button class="raised-btn raised-outline" id="heroSetupWizardBtn">⚙ Setup Wizard</button>
+                <button class="raised-btn raised-outline" id="heroSetupFilesBtn">Paths &amp; Files</button>
                 <button class="raised-btn raised-outline" id="heroEasyForkBtn">⑂ Fork Edition</button>
               </div>
             </div>
@@ -157,12 +158,12 @@
           </div>
         </section>
 
-        <!-- MODS -->
+        <!-- MODS & MODS WAREHOUSE -->
         <section class="tab-pane" id="tab-mods">
           <div class="pane-head">
             <div>
-              <h2>Installed Mods &amp; Environment Modules</h2>
-              <p class="sub">Toggle NVIDIA 8 GB &amp; AMD RDNA optimizations, install mod ZIP packs cleanly into ./workspace/mods/overlay, or create custom switches.</p>
+              <h2>Mods &amp; Multiplayer Warehouse</h2>
+              <p class="sub">Install Multiplayer Co-Op bridges, Ultimate ASI Loader, PortWatch tools, and GPU modules cleanly into active overlay storage.</p>
             </div>
             <div class="pane-actions">
               <button class="raised-btn raised-sm" id="openOverlayBtn">Open Overlay Folder</button>
@@ -171,7 +172,33 @@
               <button class="raised-btn raised-play-sm" id="openNewModBtn">+ Custom Mod</button>
             </div>
           </div>
-          <div class="mods-full-grid" id="modsFullGrid"></div>
+          <div class="seg-group subtab-bar" id="modsSubTabs">
+            <button class="seg-btn active" data-modssub="installed">Installed Modules</button>
+            <button class="seg-btn" data-modssub="warehouse">Mods Warehouse (Multiplayer + Community)</button>
+          </div>
+          <div class="mods-subpane active" id="modsSub-installed">
+            <div class="mods-full-grid" id="modsFullGrid"></div>
+          </div>
+          <div class="mods-subpane" id="modsSub-warehouse">
+            <div class="wh-toolbar">
+              <div class="seg-group" id="whCategoryPills">
+                <button class="seg-btn active" data-whcat="all">All</button>
+                <button class="seg-btn" data-whcat="multiplayer">Multiplayer / Co-Op</button>
+                <button class="seg-btn" data-whcat="loaders">Loaders &amp; Tools</button>
+                <button class="seg-btn" data-whcat="performance">Performance</button>
+                <button class="seg-btn" data-whcat="visuals">Visuals</button>
+              </div>
+              <div class="pane-actions">
+                <label class="check-row" style="font-size:11.5px;display:inline-flex;align-items:center;gap:5px;"><input type="checkbox" id="whCloneRepoChk" /> Clone linked GitHub tool repo</label>
+                <input type="text" id="whSearchInput" class="grey-input rect-sm" style="width:190px;" placeholder="Filter warehouse mods..." />
+              </div>
+            </div>
+            <div class="mods-full-grid" id="modsWarehouseGrid"></div>
+            <div class="grey-card" style="margin-top:12px;">
+              <div class="card-head"><span>PORTWATCH COMMUNITY TOOLS (ARCHIVE / ASSET TOOLCHAINS)</span><button class="raised-btn raised-xs" id="refreshWarehouseBtn">↻ Sync PortWatch</button></div>
+              <div class="saves-list" id="whPortWatchToolsList" style="max-height:175px;"></div>
+            </div>
+          </div>
         </section>
 
         <!-- REPOSITORIES, WATCHLIST DROP, DISCOVERY ALGO, UPDATES & MEGAFORK -->
@@ -307,59 +334,88 @@
 
           <!-- Sub-pane 3: Updates, Combiner & Commit Approvals -->
           <div class="repo-subpane" id="reposub-updates">
-            <div class="two-col" style="margin-bottom:12px;">
-              <div class="grey-card">
-                <div class="card-head">
-                  <span>SENSED UPSTREAM &amp; PORTWATCH UPDATES</span>
-                  <div class="pane-actions">
-                    <span class="muted" id="updatesMetaLabel" style="font-size:11px;">Not checked yet</span>
-                    <button class="raised-btn raised-play-sm" id="checkUpdatesBtn">⟳ Check Now</button>
-                  </div>
-                </div>
-                <div class="commits-list" id="updatesSensorList" style="max-height:220px;">
-                  <div class="muted">Click <strong>Check Now</strong> to poll PortWatch &amp; tracked GitHub commits for newly pushed updates.</div>
-                </div>
+            <div class="upd-header-bar">
+              <div class="upd-meta-pills">
+                <span class="status-badge" id="updCountPill">0 New Updates</span>
+                <span class="tray-pill" id="updApprovalPill">0 Pending Approvals</span>
+                <span class="muted" id="updatesMetaLabel" style="font-size:11.5px;">Ready</span>
               </div>
+              <div class="seg-group" id="updInnerTabs">
+                <button class="seg-btn active" data-updtab="incoming">Incoming Updates</button>
+                <button class="seg-btn" data-updtab="combiner">Combiner &amp; Approvals</button>
+                <button class="seg-btn" data-updtab="scout">PortWatch Scout</button>
+              </div>
+              <button class="raised-btn raised-play-sm" id="checkUpdatesBtn">↻ Check Updates</button>
+            </div>
 
+            <!-- Inner View 1: Incoming Updates -->
+            <div class="upd-pane active" id="updPane-incoming">
               <div class="grey-card">
                 <div class="card-head">
-                  <span>PORTWATCH SCOUT CHANGES &amp; NEW CANDIDATES</span>
-                  <span class="muted" id="pwUpdatedLabel" style="font-size:11px;">Live Tracker</span>
+                  <div>
+                    <span>UPSTREAM &amp; PORTWATCH UPDATES</span>
+                    <span class="muted" style="font-size:11px;font-weight:500;text-transform:none;margin-left:8px;">Queue GPL-3.0 commits for team review or pull updates directly.</span>
+                  </div>
+                  <label class="check-row" style="font-size:11.5px;color:var(--text-muted);display:inline-flex;align-items:center;gap:5px;text-transform:none;font-weight:600;">
+                    <input type="checkbox" id="updShowAllChk" checked /> Show Dismissed / Integrated
+                  </label>
                 </div>
-                <div class="commits-list" id="portwatchChangesBox" style="max-height:220px;">
-                  <div class="muted">PortWatch scout updates &amp; newly spotted efforts appear here after scanning.</div>
+                <div class="commits-list" id="updatesSensorList" style="max-height:410px;padding:12px;gap:8px;">
+                  <div class="muted">Click <strong>↻ Check Updates</strong> to poll PortWatch &amp; tracked GitHub commits for newly pushed updates.</div>
                 </div>
               </div>
             </div>
 
-            <div class="two-col">
-              <div class="grey-card">
-                <div class="card-head"><span>ROLLING COMBINER (CHERRY-PICK OR SUBMIT FOR APPROVAL)</span></div>
-                <div class="combiner-bar">
-                  <select id="combinerTarget" class="grey-input"></select>
-                  <select id="combinerSource" class="grey-input"></select>
-                  <button class="raised-btn raised-sm" id="fetchCommitsBtn">Load Commits</button>
+            <!-- Inner View 2: Step-by-Step Combiner & Approvals -->
+            <div class="upd-pane" id="updPane-combiner">
+              <div class="two-col">
+                <div class="grey-card">
+                  <div class="card-head">
+                    <span>STEP 1 · PICK FORK &amp; LOAD COMMITS</span>
+                    <button class="raised-btn raised-sm" id="fetchCommitsBtn">Load Commits</button>
+                  </div>
+                  <div class="form-stack" style="padding-bottom:8px;">
+                    <label>Target Runtime Branch
+                      <select id="combinerTarget" class="grey-input"></select>
+                    </label>
+                    <label>Source GPL-3.0 Fork
+                      <select id="combinerSource" class="grey-input"></select>
+                    </label>
+                  </div>
+                  <div class="commits-list" id="combinerCommitsList" style="max-height:290px;padding:10px 12px;"><div class="muted">Pick a Target Runtime &amp; Source Fork above, then click <strong>Load Commits</strong> to cherry-pick or queue commits.</div></div>
                 </div>
-                <div class="commits-list" id="combinerCommitsList" style="max-height:175px;"><div class="muted">Select a shared fork and click Load Commits.</div></div>
-              </div>
 
+                <div class="grey-card">
+                  <div class="card-head">
+                    <span>STEP 2 · COMMIT APPROVALS QUEUE</span>
+                    <div class="pane-actions">
+                      <label class="check-row" style="font-size:11px;color:var(--text-muted);display:flex;align-items:center;gap:5px;text-transform:none;">
+                        <input type="checkbox" id="approvalShareChatChk" checked /> Post to #fork-approvals
+                      </label>
+                      <button class="raised-btn raised-xs" id="toggleManualApprovalBtn">+ Manual Commit</button>
+                    </div>
+                  </div>
+                  <div class="combiner-bar hidden" id="manualApprovalForm">
+                    <input type="text" id="appRepoInput" class="grey-input rect-sm" style="flex:1;" placeholder="owner/repo" />
+                    <input type="text" id="appShaInput" class="grey-input rect-sm" style="width:95px;" placeholder="SHA" />
+                    <input type="text" id="appSubjInput" class="grey-input rect-sm" style="flex:1.2;" placeholder="Commit summary..." />
+                    <button class="raised-btn raised-play-sm" id="submitManualApprovalBtn">Submit</button>
+                  </div>
+                  <div class="commits-list" id="approvalsList" style="max-height:290px;padding:10px 12px;"><div class="muted">No commits waiting for review. Load commits on the left or click Aggregate Selected in Watchlist &amp; Drop.</div></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Inner View 3: PortWatch Scout Candidates & Tracker Log -->
+            <div class="upd-pane" id="updPane-scout">
               <div class="grey-card">
                 <div class="card-head">
-                  <span>COMMIT APPROVALS QUEUE</span>
-                  <div class="pane-actions">
-                    <label class="check-row" style="font-size:11px;color:var(--text-muted);display:flex;align-items:center;gap:5px;">
-                      <input type="checkbox" id="approvalShareChatChk" checked /> Share to #fork-approvals
-                    </label>
-                    <button class="raised-btn raised-xs" id="toggleManualApprovalBtn">+ Submit Commit</button>
-                  </div>
+                  <span>PORTWATCH SCOUT · RISING CANDIDATES &amp; TRACKER FEED</span>
+                  <span class="muted" id="pwUpdatedLabel" style="font-size:11px;">Live Tracker</span>
                 </div>
-                <div class="combiner-bar hidden" id="manualApprovalForm">
-                  <input type="text" id="appRepoInput" class="grey-input rect-sm" style="flex:1;" placeholder="owner/repo" />
-                  <input type="text" id="appShaInput" class="grey-input rect-sm" style="width:95px;" placeholder="SHA" />
-                  <input type="text" id="appSubjInput" class="grey-input rect-sm" style="flex:1.2;" placeholder="Commit summary..." />
-                  <button class="raised-btn raised-play-sm" id="submitManualApprovalBtn">Submit</button>
+                <div class="commits-list" id="portwatchChangesBox" style="max-height:410px;padding:12px;gap:8px;">
+                  <div class="muted">PortWatch scout updates &amp; newly spotted efforts appear here after scanning.</div>
                 </div>
-                <div class="commits-list" id="approvalsList" style="max-height:175px;"><div class="muted">No pending commit approvals yet.</div></div>
               </div>
             </div>
           </div>
@@ -832,12 +888,12 @@
               <div class="grey-card guide-card" id="g-dev">
                 <div class="card-head"><span>6. NON-EDGE NATIVE WINDOW &amp; GITHUB PAGES PREVIEW</span></div>
                 <div class="guide-content">
-                  <p>ViceDeck launches without Edge using <code>vicedeck_window.py</code> (optional <code>pywebview</code> frameless desktop window or zero-pip <code>tkinter</code> native host + system browser) and also runs interactively as a static preview on <strong>GitHub Pages</strong>.</p>
-                  <pre class="env-preview" style="background:var(--bg-input);border-radius:6px;margin-top:6px;"># Run non-Edge native window + live hot-reload server
-python dev.py --port 18420
+                  <p>ViceDeck launches without Edge using <code>app/vicedeck_window.py</code> (optional <code>pywebview</code> frameless desktop window or zero-pip <code>tkinter</code> native host + system browser) and also runs interactively as a static preview on <strong>GitHub Pages</strong>.</p>
+                  <pre class="env-preview" style="background:var(--bg-input);border-radius:6px;margin-top:6px;"># Run non-Edge native window (double-click root Launch-ViceDeck.bat)
+Launch-ViceDeck.bat --port 18420
 
 # Optional: enable embedded frameless window + live PrintWindow capture
-pip install -r requirements.txt</pre>
+Launch-ViceDeck.bat --install-extras</pre>
                 </div>
               </div>
 
@@ -856,101 +912,307 @@ pip install -r requirements.txt</pre>
           </div>
         </section>
 
-        <!-- SETTINGS -->
+        <!-- SETTINGS (REPLETE 5 SUB-TABS) -->
         <section class="tab-pane" id="tab-settings">
           <div class="pane-head">
             <div>
-              <h2>Display, Living Workspace &amp; Bundle Settings</h2>
-              <p class="sub">Browse local game files, configure AMD &amp; NVIDIA presets, manage living folders, and export/merge team bundles.</p>
+              <h2>ViceDeck Settings &amp; Runtime Control Center</h2>
+              <p class="sub">Full control over graphics, CLI launch args, multiplayer networking, workspace paths, preflight verification, updates, and environment switches.</p>
             </div>
             <div class="pane-actions">
+              <button class="raised-btn raised-sm" id="openWizardFromSettingsBtn">⚙ Setup Wizard</button>
               <button class="raised-btn raised-play-sm" id="saveSettingsBtn">Save &amp; Apply</button>
             </div>
           </div>
 
-          <div class="two-col" style="margin-bottom:12px;">
-            <div class="grey-card">
-              <div class="card-head"><span>HARDWARE PRESET &amp; WINDOWED LAUNCH</span></div>
-              <div class="form-stack">
-                <label>Hardware Preset (NVIDIA &amp; AMD) <select id="settingPreset" class="grey-input"></select></label>
-                <label>Active Runtime <select id="settingRuntime" class="grey-input"></select></label>
-                <label>Console Target Profile
-                  <select id="settingConsole" class="grey-input">
-                    <option value="profile-s">Series S Profile (Fastest on 8 GB VRAM)</option>
-                    <option value="profile-x">Series X Profile (High Asset Profile)</option>
-                  </select>
-                </label>
-                <label>Window Resolution
-                  <select id="settingWindowSize" class="grey-input">
-                    <option value="640x360">640 × 360 (Compact Mini)</option>
-                    <option value="800x450">800 × 450 (Small Visible Default)</option>
-                    <option value="960x540">960 × 540 (Medium Window)</option>
-                    <option value="1280x720">1280 × 720 (720p Window)</option>
-                    <option value="1920x1080">1920 × 1080 (1080p Window)</option>
-                  </select>
-                </label>
-                <label>Display Mode
-                  <select id="settingDisplayMode" class="grey-input">
-                    <option value="windowed">Windowed</option>
-                    <option value="borderless">Borderless Window</option>
-                    <option value="fullscreen">Fullscreen</option>
-                    <option value="dev_docked">Inside Dev Window</option>
-                  </select>
-                </label>
-                <label class="check-row"><input type="checkbox" id="settingSmoothMotion" /> Enable Frame Pacing / Motion Smoothing</label>
-                <label class="check-row"><input type="checkbox" id="settingAutoEnter" /> Auto-Advance Boot Menus</label>
-              </div>
-            </div>
+          <div class="seg-group subtab-bar" id="settingsSubTabs">
+            <button class="seg-btn active" data-setsub="graphics">Graphics &amp; Launch</button>
+            <button class="seg-btn" data-setsub="multiplayer">Multiplayer &amp; P2P</button>
+            <button class="seg-btn" data-setsub="workspace">Workspace &amp; Preflight</button>
+            <button class="seg-btn" data-setsub="app">App, Updates &amp; Edition</button>
+            <button class="seg-btn" data-setsub="env">Environment &amp; CLI</button>
+          </div>
 
-            <div class="grey-card">
-              <div class="card-head">
-                <span>LIVING FOLDERS &amp; SHAREABLE BUNDLES</span>
-                <div class="pane-actions">
-                  <button class="raised-btn raised-xs" id="initWorkspaceBtn">Auto-Init Workspace</button>
-                  <button class="raised-btn raised-xs" id="exportBundleBtn">Export</button>
-                  <button class="raised-btn raised-xs" id="importBundleBtn">Import</button>
-                  <label class="check-row" style="font-size:11px;display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" id="importMergeChk" checked /> Merge</label>
-                  <input type="file" id="importBundleFile" accept=".json" class="hidden" />
+          <!-- Subtab 1: Graphics & Launch -->
+          <div class="settings-subpane active" id="settingsSub-graphics">
+            <div class="two-col" style="margin-bottom:12px;">
+              <div class="grey-card">
+                <div class="card-head"><span>GPU PRESET &amp; ENGINE RENDERING</span></div>
+                <div class="form-stack">
+                  <label>Hardware Preset (NVIDIA &amp; AMD) <select id="settingPreset" class="grey-input"></select></label>
+                  <label>Active Runtime / MegaFork <select id="settingRuntime" class="grey-input"></select></label>
+                  <div class="two-col">
+                    <label>Console Target Profile
+                      <select id="settingConsole" class="grey-input">
+                        <option value="profile-s">Series S Profile (Fastest 8 GB)</option>
+                        <option value="profile-x">Series X Profile (High Assets)</option>
+                      </select>
+                    </label>
+                    <label>Shader Backend
+                      <select id="settingShaderBackend" class="grey-input">
+                        <option value="d3d12_native">D3D12 Native DXIL</option>
+                        <option value="dxil_async">DXIL Async Lowered</option>
+                        <option value="vulkan_bridge">Vulkan Translation Bridge</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div class="two-col">
+                    <label>Upscaler (DLSS / FSR)
+                      <select id="settingDlssFsr" class="grey-input">
+                        <option value="performance">Performance (540p -> 1080p)</option>
+                        <option value="balanced">Balanced (720p -> 1080p)</option>
+                        <option value="quality">Quality (75–85% Scale)</option>
+                        <option value="native">Native (100% Scale)</option>
+                      </select>
+                    </label>
+                    <label>Raytracing Mode
+                      <select id="settingRaytracing" class="grey-input">
+                        <option value="off">Off (Max FPS)</option>
+                        <option value="hybrid">Hybrid Reflections</option>
+                        <option value="full">Full RT GI</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div class="two-col">
+                    <label>FPS Cap (0 = Unlimited)
+                      <select id="settingFpsCap" class="grey-input">
+                        <option value="0">Unlimited (0)</option>
+                        <option value="30">30 FPS</option>
+                        <option value="60">60 FPS</option>
+                        <option value="90">90 FPS</option>
+                        <option value="120">120 FPS</option>
+                        <option value="144">144 FPS</option>
+                      </select>
+                    </label>
+                    <label>Texture Streaming Pool (MB)
+                      <select id="settingTexPoolMb" class="grey-input">
+                        <option value="1024">1024 MB (8 GB Card Guard)</option>
+                        <option value="2048">2048 MB (Standard)</option>
+                        <option value="4096">4096 MB (12 GB+ High)</option>
+                        <option value="6144">6144 MB (Ultra)</option>
+                      </select>
+                    </label>
+                  </div>
                 </div>
               </div>
-              <div class="form-stack">
-                <label>Game Executable Path
-                  <div class="path-browse-row">
-                    <input type="text" id="settingGameExe" class="grey-input rect-sm" style="flex:1;" />
-                    <button class="raised-btn raised-xs" id="browseGameExeBtn">Browse...</button>
-                  </div>
-                </label>
-                <label>Living Workspace Root
-                  <div class="path-browse-row">
-                    <input type="text" id="settingWorkspaceDir" class="grey-input rect-sm" style="flex:1;" />
-                    <button class="raised-btn raised-xs" id="browseWorkspaceBtn">Browse...</button>
-                  </div>
-                </label>
-                <label>Mods Directory
-                  <div class="path-browse-row">
-                    <input type="text" id="settingModsDir" class="grey-input rect-sm" style="flex:1;" />
-                    <button class="raised-btn raised-xs" id="browseModsDirBtn">Browse...</button>
-                  </div>
-                </label>
-                <label>Optional Remote Tracker JSON URL <input type="text" id="settingTrackerUrl" class="grey-input rect-sm" placeholder="https://example.org/tracker.json" /></label>
-                <div class="two-col">
-                  <label>Edition Name <input type="text" id="settingEditionName" class="grey-input rect-sm" placeholder="ViceDeck" /></label>
-                  <label>Main ViceDeck Upstream Repo <input type="text" id="settingLauncherUpstream" class="grey-input rect-sm" placeholder="vicedeck-community/vicedeck" /></label>
+
+              <div class="grey-card">
+                <div class="card-head">
+                  <span>WINDOW, PRIORITY &amp; LAUNCH PIPELINE</span>
+                  <button class="raised-btn raised-xs" id="previewLaunchBtn">Preview Launch Command</button>
                 </div>
-                <button class="raised-btn raised-sm" id="savePathsBtn">Save Paths, Edition &amp; Tracker</button>
-                <div class="saves-list" id="workspaceFoldersList" style="padding:0;max-height:145px;"></div>
+                <div class="form-stack">
+                  <div class="two-col">
+                    <label>Window Resolution
+                      <select id="settingWindowSize" class="grey-input">
+                        <option value="640x360">640 × 360 (Compact Mini)</option>
+                        <option value="800x450">800 × 450 (Small Default)</option>
+                        <option value="960x540">960 × 540 (Medium)</option>
+                        <option value="1280x720">1280 × 720 (720p)</option>
+                        <option value="1920x1080">1920 × 1080 (1080p)</option>
+                      </select>
+                    </label>
+                    <label>Display Mode
+                      <select id="settingDisplayMode" class="grey-input">
+                        <option value="windowed">Windowed</option>
+                        <option value="borderless">Borderless Window</option>
+                        <option value="fullscreen">Fullscreen</option>
+                        <option value="dev_docked">Inside Dev Window</option>
+                      </select>
+                    </label>
+                  </div>
+                  <label>Windows Process Priority
+                    <select id="settingProcessPriority" class="grey-input">
+                      <option value="high">High Priority (Recommended for Frame Pacing)</option>
+                      <option value="above_normal">Above Normal</option>
+                      <option value="normal">Normal</option>
+                    </select>
+                  </label>
+                  <label>Additional CLI Launch Arguments <input type="text" id="settingLaunchArgs" class="grey-input rect-sm" placeholder="e.g. --novid --adapter 0" /></label>
+                  <label class="check-row"><input type="checkbox" id="settingAsyncCompute" /> Enable Async Compute &amp; Wave64 Scheduling</label>
+                  <label class="check-row"><input type="checkbox" id="settingLowLatency" /> Low-Latency Frame Queue (Skip WC Readback)</label>
+                  <label class="check-row"><input type="checkbox" id="settingSmoothMotion" /> Enable Frame Pacing / Motion Smoothing</label>
+                  <label class="check-row"><input type="checkbox" id="settingAutoEnter" /> Auto-Advance Boot Menus</label>
+                  <label class="check-row"><input type="checkbox" id="settingCloseOnPlay" /> Minimize / Close Tray Host During Play</label>
+                  <pre class="env-preview" id="launchPreviewBox" style="max-height:110px;">Click "Preview Launch Command" to inspect resolved command, working directory, staged overlays, and VICTORY_* variables.</pre>
+                </div>
               </div>
             </div>
           </div>
 
-          <div class="grey-card">
-            <div class="card-head"><span>EFFECTIVE RUNTIME ENVIRONMENT</span></div>
-            <div class="custom-env-row">
-              <input type="text" id="customEnvKey" class="grey-input" placeholder="VD_SWITCH_KEY" />
-              <input type="text" id="customEnvVal" class="grey-input" placeholder="VALUE" />
-              <button class="raised-btn raised-sm" id="addCustomEnvBtn">Set</button>
+          <!-- Subtab 2: Multiplayer & P2P -->
+          <div class="settings-subpane" id="settingsSub-multiplayer">
+            <div class="two-col" style="margin-bottom:12px;">
+              <div class="grey-card">
+                <div class="card-head"><span>MULTIPLAYER CO-OP &amp; LOBBY RUNTIME</span></div>
+                <div class="form-stack">
+                  <label class="check-row"><input type="checkbox" id="settingMpEnabled" /> Enable Multiplayer Bridge &amp; Co-Op Overlay Config (`vicedeck_mp.json`)</label>
+                  <div class="two-col">
+                    <label>Multiplayer Nickname / Handle <input type="text" id="settingMpNickname" class="grey-input rect-sm" placeholder="Pilot" /></label>
+                    <label>Co-Op Role
+                      <select id="settingMpRole" class="grey-input">
+                        <option value="auto">Auto (Host or Join)</option>
+                        <option value="host">Dedicated / Co-Op Host</option>
+                        <option value="client">Client Peer</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div class="two-col">
+                    <label>Co-Op Bind Port <input type="number" id="settingMpPort" class="grey-input rect-sm" min="1024" max="65535" value="18435" /></label>
+                    <label>Lobby Tickrate (Hz)
+                      <select id="settingMpTickrate" class="grey-input">
+                        <option value="30">30 Hz (Low Bandwidth)</option>
+                        <option value="60">60 Hz (Standard Co-Op)</option>
+                        <option value="120">120 Hz (LAN Low-Latency)</option>
+                      </select>
+                    </label>
+                  </div>
+                  <label>Optional Custom Relay Server URL <input type="text" id="settingMpRelay" class="grey-input rect-sm" placeholder="udp://relay.example.org:18435" /></label>
+                  <label class="check-row"><input type="checkbox" id="settingMpUpnp" /> Attempt Automatic UPnP NAT Port Mapping</label>
+                </div>
+              </div>
+              <div class="grey-card">
+                <div class="card-head"><span>OFF-DISCORD P2P CHAT MESH &amp; LAN DISCOVERY</span></div>
+                <div class="form-stack">
+                  <label class="check-row"><input type="checkbox" id="settingMpUdp" /> Broadcast &amp; Listen on UDP 18429 for LAN/VPN Peers</label>
+                  <p class="sub" style="margin:0;">Disable UDP 18429 if you play on strict campus/public Wi-Fi networks and connect friends manually by URL in Messages.</p>
+                  <div class="pane-actions">
+                    <button class="raised-btn raised-sm" id="settingsGoMessagesBtn">Open P2P Messages &amp; Peers →</button>
+                    <button class="raised-btn raised-sm" id="settingsGoMpWarehouseBtn">Browse Multiplayer Warehouse →</button>
+                  </div>
+                </div>
+              </div>
             </div>
-            <pre class="env-preview" id="effectiveEnvBox" style="max-height:180px;"></pre>
+          </div>
+
+          <!-- Subtab 3: Workspace & Preflight -->
+          <div class="settings-subpane" id="settingsSub-workspace">
+            <div class="two-col" style="margin-bottom:12px;">
+              <div class="grey-card">
+                <div class="card-head">
+                  <span>GAME FILES &amp; LIVING FOLDERS</span>
+                  <div class="pane-actions">
+                    <button class="raised-btn raised-xs" id="initWorkspaceBtn">Auto-Init Workspace</button>
+                    <button class="raised-btn raised-xs" id="savePathsBtn">Save Paths</button>
+                  </div>
+                </div>
+                <div class="form-stack">
+                  <label>Game Executable Path
+                    <div class="path-browse-row">
+                      <input type="text" id="settingGameExe" class="grey-input rect-sm" style="flex:1;" />
+                      <button class="raised-btn raised-xs" id="browseGameExeBtn">Browse...</button>
+                    </div>
+                  </label>
+                  <label>Living Workspace Root
+                    <div class="path-browse-row">
+                      <input type="text" id="settingWorkspaceDir" class="grey-input rect-sm" style="flex:1;" />
+                      <button class="raised-btn raised-xs" id="browseWorkspaceBtn">Browse...</button>
+                    </div>
+                  </label>
+                  <label>Mods Overlay Directory
+                    <div class="path-browse-row">
+                      <input type="text" id="settingModsDir" class="grey-input rect-sm" style="flex:1;" />
+                      <button class="raised-btn raised-xs" id="browseModsDirBtn">Browse...</button>
+                    </div>
+                  </label>
+                  <label>Saves Checkpoints Directory
+                    <div class="path-browse-row">
+                      <input type="text" id="settingSavesDir" class="grey-input rect-sm" style="flex:1;" />
+                      <button class="raised-btn raised-xs" id="browseSavesDirBtn">Browse...</button>
+                    </div>
+                  </label>
+                  <label>Shader / PSO Cache Directory
+                    <div class="path-browse-row">
+                      <input type="text" id="settingCacheDir" class="grey-input rect-sm" style="flex:1;" />
+                      <button class="raised-btn raised-xs" id="browseCacheDirBtn">Browse...</button>
+                    </div>
+                  </label>
+                  <div class="saves-list" id="workspaceFoldersList" style="padding:0;max-height:130px;"></div>
+                </div>
+              </div>
+
+              <div class="grey-card">
+                <div class="card-head">
+                  <span>LAUNCH PREFLIGHT CHECKLIST</span>
+                  <button class="raised-btn raised-xs" id="runPreflightBtn">↻ Re-Check Readiness</button>
+                </div>
+                <div class="form-stack">
+                  <div class="preflight-list" id="preflightChecklistBox"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Subtab 4: App, Updates & Edition -->
+          <div class="settings-subpane" id="settingsSub-app">
+            <div class="two-col" style="margin-bottom:12px;">
+              <div class="grey-card">
+                <div class="card-head"><span>WINDOW HOST, EDITION &amp; UPSTREAM UPDATES</span></div>
+                <div class="form-stack">
+                  <div class="two-col">
+                    <label>Edition Name <input type="text" id="settingEditionName" class="grey-input rect-sm" placeholder="ViceDeck" /></label>
+                    <label>Window Host Mode
+                      <select id="settingWindowMode" class="grey-input">
+                        <option value="auto">Auto (pywebview if installed, else Tk + Browser)</option>
+                        <option value="browser">Always Open System Browser</option>
+                        <option value="tray">Compact Controller + Tray Only</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div class="two-col">
+                    <label>Main ViceDeck Upstream Repo <input type="text" id="settingLauncherUpstream" class="grey-input rect-sm" placeholder="vicedeck-community/vicedeck" /></label>
+                    <label>Upstream Branch <input type="text" id="settingLauncherBranch" class="grey-input rect-sm" placeholder="main" /></label>
+                  </div>
+                  <label>PortWatch / Community Tracker JSON URL <input type="text" id="settingTrackerUrl" class="grey-input rect-sm" placeholder="https://portwatch-vi.xyz/data/tracker.json" /></label>
+                  <label class="check-row"><input type="checkbox" id="settingAutoOpenBrowser" /> Auto-open web deck on backend start</label>
+                  <label class="check-row"><input type="checkbox" id="settingAutoCheckUpdates" /> Background check PortWatch &amp; upstream commits</label>
+                  <label class="check-row"><input type="checkbox" id="settingDevWatchLogs" /> Stream verbose diagnostic logs in console</label>
+                  <label class="check-row"><input type="checkbox" id="settingSharedFolderMode" /> Shared Living Folder Mirror Mode (Sync chat/approvals to cloud drive)</label>
+                  <label>Optional Shared Sync Folder <input type="text" id="settingSharedFolderPath" class="grey-input rect-sm" placeholder="e.g. D:\SharedSync\ViceDeck" /></label>
+                </div>
+              </div>
+
+              <div class="grey-card">
+                <div class="card-head"><span>PORTABLE BUNDLES &amp; FACTORY RESET</span></div>
+                <div class="form-stack">
+                  <p class="sub" style="margin:0;">Share your presets, mods, and curated watchlist as a single JSON bundle, or reset settings cleanly.</p>
+                  <div class="pane-actions">
+                    <button class="raised-btn raised-sm" id="exportBundleBtn">Export Edition Bundle</button>
+                    <button class="raised-btn raised-sm" id="importBundleBtn">Import Bundle JSON</button>
+                    <label class="check-row" style="font-size:11px;display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" id="importMergeChk" checked /> Merge into existing</label>
+                    <input type="file" id="importBundleFile" accept=".json" class="hidden" />
+                  </div>
+                  <div class="pane-actions" style="margin-top:6px;">
+                    <button class="raised-btn raised-sm" id="settingsOpenUpdateModalBtn">↻ Check &amp; Restart to Update</button>
+                    <button class="raised-btn raised-sm" id="settingsOpenForkModalBtn">⑂ Fork My Edition</button>
+                  </div>
+                  <div style="border-top:1px solid var(--border-subtle);padding-top:10px;margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;">
+                    <button class="raised-btn raised-xs" id="resetSettingsKeepPathsBtn">Reset Presets/Flags (Keep Paths)</button>
+                    <button class="raised-btn raised-stop" style="height:28px;padding:0 10px;font-size:11px;" id="resetSettingsFullBtn">Full Factory Reset + Setup Wizard</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Subtab 5: Environment & CLI -->
+          <div class="settings-subpane" id="settingsSub-env">
+            <div class="grey-card">
+              <div class="card-head">
+                <span>EFFECTIVE RUNTIME ENVIRONMENT (`VD_*` &amp; `VICTORY_*`)</span>
+                <div class="pane-actions">
+                  <button class="raised-btn raised-xs" id="applyPresetEnvBtn">Apply Preset Defaults</button>
+                  <button class="raised-btn raised-xs" id="envPreviewCmdBtn">Preview Launch Env</button>
+                </div>
+              </div>
+              <div class="custom-env-row">
+                <input type="text" id="customEnvKey" class="grey-input" placeholder="VD_SWITCH_KEY (e.g. VD_FPS_CAP)" />
+                <input type="text" id="customEnvVal" class="grey-input" placeholder="VALUE" />
+                <button class="raised-btn raised-sm" id="addCustomEnvBtn">Set Override</button>
+              </div>
+              <div class="env-chips" id="envCustomChips"></div>
+              <pre class="env-preview" id="effectiveEnvBox" style="max-height:240px;"></pre>
+            </div>
           </div>
         </section>
       </main>
@@ -1090,17 +1352,90 @@ pip install -r requirements.txt</pre>
     <div class="modal-card grey-card" style="width:520px;max-width:92vw;">
       <div class="card-head"><span>↻ RESTART TO UPDATE VICEDECK</span><button class="win-ctl" id="closeRestartUpdateBtn">✕</button></div>
       <div class="modal-body form-stack">
-        <label>Main ViceDeck Upstream Repository <input type="text" id="ruUpstreamInput" class="grey-input" placeholder="vicedeck-community/vicedeck" /></label>
+        <label>Main ViceDeck Upstream Repository (owner/repo or GitHub URL) <input type="text" id="ruUpstreamInput" class="grey-input" placeholder="your-org/vicedeck or https://github.com/your-org/vicedeck" /></label>
         <div class="git-summary-line" id="ruStatusBox">Checking latest commits from main ViceDeck repo...</div>
         <div class="muted" style="font-size:11.5px;">Safe Update Guarantee: <code>config.json</code>, <code>./workspace/</code> (game files, mods, saves, clones), <code>.vicedeck.local.json</code>, and your chat/approvals history are preserved across updates.</div>
         <div class="pane-actions">
           <button class="raised-btn raised-xs" id="ruCheckBtn">↻ Check Upstream Now</button>
           <button class="raised-btn raised-xs" id="ruDryRunBtn">Dry-Run Audit</button>
+          <button class="raised-btn raised-xs" id="ruUploadZipBtn">Install Local Update ZIP</button>
+          <input type="file" id="ruUploadZipInput" accept=".zip" class="hidden" />
+          <button class="raised-btn raised-xs" id="ruRestartOnlyBtn">↻ Restart Only</button>
         </div>
       </div>
       <div class="modal-foot">
         <button class="raised-btn raised-sm" id="cancelRestartUpdateBtn">Close</button>
         <button class="raised-btn raised-play-sm" id="applyRestartUpdateBtn">Pull Update &amp; Restart</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4-Step First-Run Setup Wizard Modal -->
+  <div class="modal hidden" id="setupWizardModal">
+    <div class="modal-card grey-card" style="width:640px;max-width:94vw;">
+      <div class="card-head"><span>⚙ VICEDECK FIRST-RUN SETUP WIZARD</span><button class="win-ctl" id="closeSetupWizardBtn">✕</button></div>
+      <div class="modal-body form-stack">
+        <div class="wizard-steps-bar" id="wizardStepsBar">
+          <div class="wizard-step-pill active" data-wstep="1">1. Game &amp; Folders</div>
+          <div class="wizard-step-pill" data-wstep="2">2. GPU &amp; Display</div>
+          <div class="wizard-step-pill" data-wstep="3">3. Runtimes &amp; MP</div>
+          <div class="wizard-step-pill" data-wstep="4">4. Preflight &amp; Play</div>
+        </div>
+
+        <div id="wizPane1" class="form-stack" style="padding:0;">
+          <p class="sub" style="margin:0;">Select your Miami Simulator executable and portable workspace folder (nothing leaves your machine).</p>
+          <label>Miami Simulator Executable Path
+            <div class="path-browse-row">
+              <input type="text" id="wizGameExe" class="grey-input rect-sm" style="flex:1;" />
+              <button class="raised-btn raised-xs" id="wizBrowseExeBtn">Browse...</button>
+            </div>
+          </label>
+          <label>Portable Workspace Folder
+            <div class="path-browse-row">
+              <input type="text" id="wizWorkspaceDir" class="grey-input rect-sm" style="flex:1;" />
+              <button class="raised-btn raised-xs" id="wizBrowseWsBtn">Browse...</button>
+              <button class="raised-btn raised-xs" id="wizInitWsBtn">Initialize Now</button>
+            </div>
+          </label>
+        </div>
+
+        <div id="wizPane2" class="form-stack hidden" style="padding:0;">
+          <div class="git-summary-line" id="wizGpuDetectedBox">Detected GPU: probing...</div>
+          <label>Recommended Hardware Preset <select id="wizPresetSel" class="grey-input"></select></label>
+          <div class="two-col">
+            <label>Window Mode
+              <select id="wizWindowModeSel" class="grey-input">
+                <option value="auto">Auto Desktop Window</option>
+                <option value="browser">System Browser + Mini Controller</option>
+                <option value="tray">Controller Tray Only</option>
+              </select>
+            </label>
+            <label>Game Display Mode
+              <select id="wizDisplayModeSel" class="grey-input">
+                <option value="windowed">Windowed (1280×720)</option>
+                <option value="borderless">Borderless Window</option>
+                <option value="fullscreen">Fullscreen</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div id="wizPane3" class="form-stack hidden" style="padding:0;">
+          <label>Starter Runtime / MegaFork to Target <select id="wizRuntimeSel" class="grey-input"></select></label>
+          <label class="check-row"><input type="checkbox" id="wizInstallCoopChk" checked /> Stage <strong>MiamiNet P2P Co-Op Bridge</strong> into active overlay</label>
+          <label class="check-row"><input type="checkbox" id="wizInstallAsiChk" checked /> Stage <strong>Ultimate ASI Loader Bridge</strong> (`scripts/` overlay ready)</label>
+          <label class="check-row"><input type="checkbox" id="wizCloneRuntimeChk" /> Clone selected runtime GitHub repo into `./workspace/runtimes` in background</label>
+        </div>
+
+        <div id="wizPane4" class="form-stack hidden" style="padding:0;">
+          <div class="preflight-list" id="wizPreflightBox"></div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="raised-btn raised-sm" id="wizSkipBtn">Skip for Now</button>
+        <button class="raised-btn raised-sm hidden" id="wizBackBtn">← Back</button>
+        <button class="raised-btn raised-play-sm" id="wizNextBtn">Next →</button>
+        <button class="raised-btn raised-play-sm hidden" id="wizFinishBtn">✓ Complete Setup</button>
       </div>
     </div>
   </div>

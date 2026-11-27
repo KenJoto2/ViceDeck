@@ -34,7 +34,7 @@ fn locate_launcher_dir() -> PathBuf {
         let mut cur = exe.parent();
         for _ in 0..4 {
             if let Some(dir) = cur {
-                if dir.join("server.py").exists() {
+                if dir.join("app").join("server.py").exists() {
                     return dir.to_path_buf();
                 }
                 if dir.join("ViceDeck").join("server.py").exists() {
@@ -52,7 +52,7 @@ fn spawn_backend_if_needed() -> Option<Child> {
         return None;
     }
     let dir = locate_launcher_dir();
-    let server_py = dir.join("server.py");
+    let server_py = dir.join("app").join("server.py");
 
     let child = Command::new("python")
         .arg(server_py)

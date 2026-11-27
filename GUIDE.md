@@ -1,0 +1,97 @@
+# ViceDeck Complete Operator Guide
+
+Welcome to **ViceDeck**, a zero-install, Edge-free, MIT-licensed desktop manager and runtime bridge for **Miami Simulator** across **AMD**, **NVIDIA**, and **Intel** GPUs.
+
+---
+
+## 1. Zero-Warning ZIP Quick Start
+
+1. Download the repository ZIP from GitHub and extract it anywhere (no installer, no admin prompt, no bundled `.exe`/`.dll`/`.ps1` files).
+2. Inside the extracted folder, keep these top-level files together alongside `app/` and `ui/`:
+   - **`Launch-ViceDeck.bat`** — Double-click to launch ViceDeck (supports `--browser`, `--dev`, `--port <N>`, `--install-extras`, `--help`).
+   - **`README.md`** — Overview, screenshots, architecture, and live GitHub Pages preview link.
+   - **`GUIDE.md`** — This complete handbook.
+3. On first launch, `config.json` is automatically initialized from `app/config.example.json` (so clean ZIP extractions and upstream pulls never conflict with your local paths or presets).
+
+### Requirements
+- **Windows 10 / 11 (x64)** with **Python 3.10+** (`Add Python to PATH` checked).
+- **Git** installed on `PATH` for cloning/building community runtime repositories and applying Restart-to-Update pulls.
+- Optional: `Launch-ViceDeck.bat --install-extras` installs `pywebview` if you want a frameless native OS webview window instead of the standard tkinter host + system browser.
+
+---
+
+## 2. First-Run Setup Wizard
+
+When you open ViceDeck locally for the first time, the **4-Step Setup Wizard** launches automatically (or anytime via **Hero -> Setup Wizard** or **Settings -> Workspace & Preflight -> Re-run Setup Wizard**):
+
+1. **Step 1 — Game & Workspace Folders**: Browse to your Miami Simulator executable and game root folder, or pick custom **Workspace**, **Saves**, **Shader Cache**, and **Mods** directories.
+2. **Step 2 — GPU & Runtime Profile**: Inspect auto-detected GPU vendor/VRAM, pick an **AMD**, **NVIDIA**, or **Low-VRAM / Laptop** preset, and choose your preferred window & display mode.
+3. **Step 3 — Runtime & Multiplayer Starter**: Optionally clone a starter runtime repository (`Marvisak/VIctory`, `Belobug/VIctory-Belobug-AMD`, `trustno1-coder/VIctory-NVIDIA`, `ToLIManl/VIctory-Hydra`, or `R0Y00/Xbox2Windows`) and install starter **Multiplayer / Co-Op** + **ASI Loader** warehouse packages.
+4. **Step 4 — Preflight & Ready to Play**: Review live preflight checks (Python, Git, workspace, executable path, runtime binary, staged mods) and click **Complete Setup & Close**.
+
+---
+
+## 3. Proper Game Launch Pipeline
+
+When you click the pink-to-purple gradient **▶ PLAY** footer button (or **Preview Launch Command** in Settings):
+
+1. **Runtime Environment Resolution (`VD_*` -> `VICTORY_*`)**:
+   - Builds vendor-tuned environment variables (`VICTORY_ADAPTER_PREF`, `VICTORY_SHADER_BACKEND`, `VICTORY_ASYNC_COMPUTE`, `VICTORY_PRESENT_MODE`, `VICTORY_DLSS_FSR_MODE`, `VICTORY_RESOLUTION_SCALE`, `VICTORY_FPS_CAP`, `VICTORY_TEXTURE_STREAMING_MB`, `VICTORY_RAYTRACING_MODE`, `VICTORY_FAST_CORES`, `VICTORY_ONLINE_OFFLINE_BYPASS`, `VICTORY_TITLE_STATS`, `VICTORY_CRASH_DUMP_DIR`, `VICTORY_MEMORY_LIMIT_MB`, etc.).
+2. **Active Mod Overlay Staging**:
+   - Copies all enabled mod overlay files into `./workspace/data/overlay/` and writes `vicedeck_active_mods.json` + `vicedeck_mp.json` (`VICTORY_OVERLAY_DIR`) so installed mods and multiplayer settings load cleanly.
+3. **Command & Priority Execution**:
+   - Resolves `<runtime_exe> <game_exe> <cli_args>` (using safe `shlex` tokenization, appending `--fullscreen` or `--windowed` as selected) inside the target working directory, with configurable Windows process priority (`Normal`, `Above Normal`, or `High`).
+
+---
+
+## 4. Mods Warehouse (Multiplayer + Community)
+
+Open **Mods -> Mods Warehouse (MP + Community)** to browse ready-to-stage packages filtered by category:
+
+- **Multiplayer / Co-Op**:
+  - `MiamiNet P2P Co-Op Bridge` — LAN/VPN UDP co-op discovery + session relay config (`vicedeck_mp.json`).
+  - `ViceRP Dedicated Lobby Helper` — Custom host relay & tickrate (`30`/`60` Hz) starter config.
+  - `FiveM-Style Vicinity Voice Config` — Spatial proximity voice range & push-to-talk overlay `.ini`.
+  - `Split-Screen & Dual-Pad Enabler` — Dual XInput controller binding override.
+- **Loaders & Tools**:
+  - `Ultimate ASI Loader Bridge` — Stage `dinput8.dll` / `.asi` plugin folder layout (`ThirteenAG/Ultimate-ASI-Loader`).
+  - `RPF9 Archive Explorer Bridge` — Workspace manifest & unpack paths (`breadbbbb/rpf9-explorer`).
+  - `RageForge Asset & Texture Prep` — Asset workspace staging (`nullbrik/RageForge`).
+- **Performance & Visuals**:
+  - `8GB–10GB VRAM Card-Buffer Clamp`, `Shader Pipeline Warmup Boost`, `Low-Latency Input & Raw Mouse`, `4K Crisp Sharpness & Bloom Balance`, and `Free-Cam & HUD Toggle Hotkeys`.
+
+All warehouse installs create real active overlay files inside `./workspace/mods/overlay/<mod-id>/` and optionally clone linked GitHub tool repositories into `./workspace/tools/<mod-id>/`.
+
+---
+
+## 5. PortWatch Live Discovery, MegaFork & Easy Forking
+
+- **Discovery Tab (`PortWatch Tracker + GitHub Search`)**:
+  - Fetches live efforts, tools, and candidate forks from the configurable **PortWatch** endpoint (`https://portwatch-vi.xyz/data/tracker.json` by default) and queries public GitHub repositories in real time.
+  - Drag-and-drop URLs, paste newline/comma/space lists, or drop `.txt`/`.json` files into **Watchlist Dropzone** to track custom forks immediately.
+- **MegaFork Integration Studio**:
+  - Pick an upstream main (`Marvisak/VIctory`, `ItsNotRexed/Leonida`, `xcl-dev/xcl`, `ToLIManl/VIctory-Hydra`), cherry-pick or blend donor forks across AMD/NVIDIA/Xbox layers, run build scripts, and manage conflicts.
+- **Easy Forking (`Fork -> Track -> Build -> Launch -> Push`)**:
+  - Enter your fork's `owner/repo` (or full URL), update `origin` remote, export/import your portable **Edition Bundle** JSON, or test **Restart-to-Update** to pull clean updates from upstream ViceDeck without overwriting your user config.
+
+---
+
+## 6. Off-Discord P2P Chat Mesh & Agentic Tooling
+
+- **Messages Tab (Direct P2P Mesh)**:
+  - Runs on HTTP API (`18420`) + UDP LAN/VPN broadcast beacon (`18429`, toggleable in **Settings -> Multiplayer & P2P**).
+  - Share patch notes, join custom `#channels`, connect remote friend URLs, and **Push Active Fork** directly to connected peers.
+- **Agentic Integration & Shared Approval Gates**:
+  - Open **AI Assistant** anytime to run deterministic tool plans (`16` tools spanning repo search, cloning, building, preflight checks, warehouse installs, preset switching, game launching, and live diagnostic triage).
+  - Write/destructive actions can optionally wait for multi-user confirmation in **Approvals & Living Folders** (Shared Folder Mode mirrors `approvals.json`, `chat_store.json`, and `milestones.json`).
+
+---
+
+## 7. Replete Settings Reference (5 Sub-Tabs)
+
+Go to **Settings** for full control across five focused sub-tabs:
+1. **Graphics & Launch**: Preset selector, Shader Backend, DLSS/FSR Upscaler, Raytracing Mode, FPS Cap, Texture Streaming Pool, Resolution Scale, Fullscreen/Windowed mode, Windows Process Priority, Custom CLI Flags, and **Preview Launch Command**.
+2. **Multiplayer & P2P**: P2P Nickname, Co-Op Role (`auto`/`host`/`client`), Bind Port (`18435`), Peer Relay URL, Lobby Tickrate, NAT UPnP toggle, and UDP LAN Discovery toggle (`18429`).
+3. **Workspace & Preflight**: Game Executable, Runtime Binary / MegaFork selector, Mods Overlay, Workspace, Saves, Shader Cache (all with OS **Browse...** dialogs), plus live **Launch Preflight Checklist**.
+4. **App, Updates & Edition**: Custom Edition Name, Window Mode (`Auto` / `System Browser` / `Tray`), Auto-Open Browser, Dev Watch Logs, Upstream Update Repo + Branch, GitHub Token (masked locally in `.vicedeck.local.json`), Shared Folder Mode, PortWatch Tracker URL, **Export/Import Edition Bundle**, and **Factory Reset**.
+5. **Environment & CLI**: Direct `VD_*` / `VICTORY_*` environment override editor (key/value pairs + one-click delete chips), **Apply Preset Defaults**, **Preview Launch Command**, and masked Local Network Endpoint IP display for streamers.

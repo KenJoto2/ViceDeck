@@ -3,83 +3,107 @@
 </p>
 
 <p align="center">
-  <strong>Unified AMD + NVIDIA Runtime Hub, Repo Discovery Algo, PortWatch Update Sensor, MegaFork Studio &amp; P2P Chat &mdash; Compatible with Miami Simulator</strong>
+  <strong>Unified AMD + NVIDIA Runtime Hub, Mods Warehouse, Repo Combinator, MegaFork Studio, Dev Window &amp; P2P Chat &mdash; Compatible with Miami Simulator</strong>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Python-3.11%2B-8b5cf6?style=flat-square" alt="Python 3.11+" />
+  <img src="https://img.shields.io/badge/Python-3.10%2B-8b5cf6?style=flat-square" alt="Python 3.10+" />
   <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20%2B%20GitHub%20Pages-e85d99?style=flat-square" alt="Windows + GitHub Pages" />
-  <img src="https://img.shields.io/badge/GPUs-AMD%20%2B%20NVIDIA-f59e0b?style=flat-square" alt="AMD + NVIDIA" />
+  <img src="https://img.shields.io/badge/GPUs-AMD%20%2B%20NVIDIA%20%2B%20Intel-f59e0b?style=flat-square" alt="AMD + NVIDIA + Intel" />
   <img src="https://img.shields.io/badge/Compatible-Miami%20Simulator-38d96b?style=flat-square" alt="Miami Simulator Compatible" />
   <img src="https://img.shields.io/badge/License-GPL--3.0--or--later-262831?style=flat-square" alt="GPL-3.0" />
 </p>
 
 ---
 
-**ViceDeck** is a lightweight, zero-compile desktop runtime hub and community collaboration workspace built for **Miami Simulator** across **AMD** and **NVIDIA** GPUs. Grab the ZIP or clone to run in its **Edge-free native window** (`pywebview` + stdlib `tkinter` host), browse your own game files, rank community repositories via the **Discovery Algorithm**, pull live **PortWatch & GitHub updates**, stitch multiple GPL-3.0 forks into your own **MegaFork**, fork the deck for yourself, collaborate off-Discord over direct P2P chat, or test interactively right on **GitHub Pages**.
+**ViceDeck** is a lightweight, zero-compile, zero-warning desktop runtime hub built for **Miami Simulator** across **AMD**, **NVIDIA**, and **Intel** GPUs. Extract the ZIP — keeping only [`Launch-ViceDeck.bat`](Launch-ViceDeck.bat), [`README.md`](README.md), and [`GUIDE.md`](GUIDE.md) at the root with zero bundled `.exe`, `.dll`, or `.ps1` binaries — complete the **4-Step Setup Wizard**, install **Multiplayer Co-Op & Community Mods**, combine forks safely through the **License Firewall**, embed the game directly inside the **Dev Window**, or test everything live on **GitHub Pages**.
 
-## GitHub Pages Interactive Preview
-
-ViceDeck includes a zero-404 static preview mode (`PAGES PREVIEW`) that runs interactively on GitHub Pages backed by browser `localStorage`:
-
-1. Enable **Settings → Pages** using either:
-   - **GitHub Actions** (already configured in [`.github/workflows/pages.yml`](.github/workflows/pages.yml)), or
-   - **Deploy from branch:** `main` / `/ (root)` (root [`index.html`](index.html) redirects cleanly to `./ui/`).
-2. Try out the **Curated Mains/Forks/MegaForks Catalog**, **Repo Discovery Algo**, **Update Sensor**, **MegaFork Studio**, **Self-Fork**, **Agentic Planner**, **P2P Chat**, and the **Guide** right in your browser before downloading the ZIP.
+<p align="center">
+  <img src="docs/screenshots/01-home.png" alt="ViceDeck Home Deck" width="100%" />
+</p>
+<p align="center"><em>Main Home Deck &mdash; PortWatch news &amp; telemetry feed, quick GPU mod toggles, P2P community pulse, one-click Setup Wizard, Restart-to-Update, Fork controls, and the glossy PLAY bar.</em></p>
 
 ---
 
-## Screenshots Tour
+## Feature Walkthrough
 
-| Home Deck & Upscaled Animated Footer | Mods & ZIP Archive Installer |
-| :---: | :---: |
-| ![ViceDeck Home Deck](docs/screenshots/01-home.png) | ![Mods and ZIP Installer](docs/screenshots/02-mods.png) |
-| *Custom wordmark, streamlined hero, `↻ Update` & `⑂ Fork` controls, and glossy `PLAY` bar.* | *Toggle hardware optimizations, stage mod ZIPs into `./workspace/mods/overlay/`, or add custom switches.* |
+### 1. Zero-Warning First-Run Setup Wizard
 
-| Watchlist Drop/Paste & Curated Repos | Repo Discovery & Ranking Algo (0–100) |
-| :---: | :---: |
-| ![Watchlist Drop and Curated Repos](docs/screenshots/03-repositories.png) | ![Repo Discovery and Ranking Algo](docs/screenshots/08-discovery-algo.png) |
-| *Drag/drop or paste GitHub URLs to watch & pin, filter by type/vendor, and fork any row.* | *Ranks Curated, PortWatch efforts/candidates, live GitHub search, and fork trees 0–100.* |
+Launch [`Launch-ViceDeck.bat`](Launch-ViceDeck.bat) and ViceDeck auto-initializes your local `config.json` and opens a guided 4-step wizard. Browse to your `MiamiSimulator.exe`, initialize your portable `./workspace/` folders, accept the auto-detected **AMD** or **NVIDIA** GPU preset, optionally stage **MiamiNet P2P Co-Op** + **Ultimate ASI Loader**, and verify every prerequisite via the live 7-point **Launch Preflight Checklist**.
 
-| Personal MegaFork Studio | 1-Click Easy Fork & Custom Edition |
-| :---: | :---: |
-| ![Personal MegaFork Studio](docs/screenshots/09-megafork-studio.png) | ![Easy Fork and Custom Edition Modal](docs/screenshots/10-easy-fork-modal.png) |
-| *Combine a mainline base with firewall-approved GPL-3.0 forks into your own custom runtime.* | *Fork ViceDeck or any runtime, rename your own edition, preserve upstream updates, and push.* |
-
-| Off-Discord P2P Chat & Fork Sharing | Developer Dashboard & Agentic AI Workbench |
-| :---: | :---: |
-| ![P2P Messages](docs/screenshots/04-messages.png) | ![Agentic AI Workbench](docs/screenshots/05-agentic-workbench.png) |
-| *Automatic LAN UDP `18429` discovery, VPN peer links, and one-click `Push Active Fork` cards.* | *14 inspectable deck tools, approval-gated plan execution, Ollama/LM Studio & Zero-Key Prompt Bundles.* |
-
-| Built-In Interactive Guide | Settings, Pickers & Edition Updater |
-| :---: | :---: |
-| ![Built-In Guide](docs/screenshots/06-guide.png) | ![ViceDeck Settings](docs/screenshots/07-settings.png) |
-| *Seven-section in-app setup manual covering drop watchlist, updates, MegaForks, P2P, and AI.* | *Browse game files, set edition name & main upstream repo, and export/merge team bundles.* |
+<img src="docs/screenshots/11-setup-wizard.png" alt="First-Run Setup Wizard" width="100%" />
 
 ---
 
-## Features at a Glance
+### 2. Mods & Multiplayer Warehouse (Zero-Touch Overlays)
 
-- **Drag/Drop & Paste Repo Watchlist + `Ctrl+K` Command Bar (`/api/workshop/import-repos`)**
-  - Drag `.txt` / `.json` / `.url` files or GitHub URLs anywhere over ViceDeck — or paste `https://github.com/owner/repo`, SSH URLs, or `owner/repo` lines in **Watchlist & Drop** or the top **`Ctrl+K`** bar — to watch, auto-classify (License Firewall), and pin (`★`) repos in your own edition.
-- **Restart-to-Update From Main ViceDeck Repo (`/api/launcher/self-update`)**
-  - Click **`↻ Update`** in the topbar to check the main ViceDeck repository and pull updates via **Git fast-forward** or **ZIP archive sync** (if downloaded as a ZIP) with automatic restart and auto-reconnect — preserving `config.json`, `./workspace/`, `.vicedeck.local.json`, chat, and approvals.
-- **1-Click Easy Fork & Custom Editions (`⑂ Fork` / `/api/dev/fork-self`)**
-  - Click **`⑂ Fork`** in the topbar, Home Hero, or any repository row to name your own edition, preserve `upstream`, set up a personal `my-fork` remote & branch, open GitHub fork creation, or push directly with an optional local PAT.
-- **Curated Mainlines, Forks & MegaForks Catalog**
-  - Ships 19 pre-vetted upstream repositories grouped by **Mains** (`Marvisak/VIctory`, `stellarr-studio/kelvaroq`, `Belobug/VIctory-Belobug-AMD`, `DexNom/VIctory`, `fxceless/victory-fork`), **MegaForks** (`rorodev6/victory-nvidia-megafork`, `Fayberr/Victory-United`, `NitricAcidDev/VIctory-Omega-Fork`, `Bebrik229/VIctory-NVIDIA-Hybrid`), popular GPU **Forks** (`Androtim/MiniVI`, `trustno1-coder/VIctory-NVIDIA`, `avatarmanz/VIctory-7900XTX`, etc.), and **Standalone** (`xcl-dev/xcl`).
-- **Repo Discovery & Ranking Algorithm (`/api/workshop/discover`)**
-  - Combines **PortWatch efforts & Scout candidates** (`portwatch-vi.xyz/data/tracker.json`), **GitHub Repository Search API**, **upstream fork-tree crawls**, and the **Curated Catalog**, scoring every repo `0–100` by recency, stars, forks, 7-day commit velocity, and technical match while gracefully handling GitHub rate limits.
-- **Automatic PortWatch & Repo Update Sensor (`/api/updates/*`)**
-  - Periodically polls PortWatch snapshots, tracked GitHub commit SHAs, and local clones in `./workspace/runtimes/`, lighting up the topbar **`🔔 Updates`** indicator so you can **Queue Approval**, **Cherry-Pick**, **Pull Runtime**, or **Merge** updates in one click.
-- **Personal MegaFork Studio (`/api/megafork/build`) & Fork It Yourself (`/api/dev/fork-self`)**
-  - Clone a GPL-3.0 base mainline into `./workspace/runtimes/<your-megafork>`, merge multiple selected community forks onto a clean `megafork/<slug>` branch with automatic conflict rollback and GPL-2.0 Firewall protection, activate it, `cargo build`, and launch **Miami Simulator** directly.
-  - Configure your own GitHub fork remote (`my-fork`), custom branch, and optional PAT in **Developer Dashboard → Git, Fork & Push** to fork, branch, and push your own deck or runtime build.
-- **ZIP-Ready Onboarding & Non-Edge Native Window (`vicedeck_window.py`)**
-  - Launches inside an isolated **`pywebview` frameless window** or built-in **`tkinter` matte-charcoal host** (no Edge browser dependency or kiosk profile needed).
-  - Native **Browse...** pickers in **Settings → Living Folders**, safe Mod ZIP unpacking into `./workspace/mods/overlay/`, and `VD_*` → upstream `VICTORY_*` environment bridge at game launch.
-- **Off-Discord P2P Chat Mesh & Approval-Gated Agentic AI (`14` Tools)**
-  - LAN auto-discovery on **UDP `18429`**, VPN peer links, and `#fork-approvals` notifications paired with **14 inspectable Agentic tools** (`/api/agent/tools`) and offline + Ollama/LM Studio plan execution.
+Switch any hardware module on or off (`NVIDIA 8GB VRAM Guard`, `AMD RDNA Wave64`, `KBM + Mouse Camera`, `Async Pipeline`) or browse **Mods Warehouse** with 12 ready-to-install packages across **Multiplayer / Co-Op**, **Loaders & Tools**, **Performance**, and **Visuals**:
+
+- **Multiplayer Ready:** Install `MiamiNet P2P Co-Op Bridge`, `ViceRP Dedicated Lobby Helper`, `Vicinity Voice Chat Config`, or `Dual-Pad & Co-Op Input Enabler` in one click.
+- **ASI Loader & Archive Tools:** Stage `ThirteenAG/Ultimate-ASI-Loader` (`scripts/` + `asi_loader.ini`), `breadbbbb/rpf9-explorer`, and `nullbrik/RageForge` bridges directly, with optional one-click GitHub tool cloning.
+- **Safe Overlay Staging:** Every warehouse install or dropped `.zip` / `.ini` writes strictly to `./workspace/mods/overlay/<mod-id>/` and stages `vicedeck_active_mods.json` + `vicedeck_mp.json` (`VICTORY_OVERLAY_DIR`) at launch so base game files stay clean.
+
+<img src="docs/screenshots/02-mods.png" alt="Mods and Multiplayer Warehouse" width="100%" />
+
+---
+
+### 3. Repo Combinator, License Firewall & Watchlist Dropzone
+
+Manage `28+` curated PortWatch repositories (`ItsNotRexed/Leonida`, `Marvisak/VIctory`, `Belobug/VIctory-Belobug-AMD`, `R0Y00/Xbox2Windows`, `stellarr-studio/kelvaroq`, `ToLIManl/VIctory-Hydra`, and more) alongside any custom repo you drag-and-drop or paste into the watchlist:
+
+- **How the Repo Combinator works:** Choose a target runtime branch, select any `GPL-3.0` fork, load its recent commits, and either **Cherry-Pick** directly or submit commits to the **Approvals Queue** for teammates to review.
+- **Automatic License Firewall:** Any `GPL-2.0-only` standalone runtime (such as `xcl-dev/xcl`) is automatically tagged **ISOLATED** and blocked from cross-branch mixes into `GPL-3.0` builds.
+- **Watchlist Dropzone & `Ctrl+K`:** Drop `.txt`, `.json`, `.url` files or paste GitHub URLs anywhere over ViceDeck to watch, classify, and pin (`★`) custom forks immediately.
+
+<img src="docs/screenshots/03-repositories.png" alt="Repo Combinator and Curated Watchlist" width="100%" />
+
+---
+
+### 4. Personal MegaFork Studio & PortWatch Discovery Algo
+
+Stitch your own multi-fork runtime locally without manual command-line merges: pick a mainline base (`ItsNotRexed/Leonida`, `Marvisak/VIctory`, `xcl-dev/xcl`, or `ToLIManl/VIctory-Hydra`), check off compatible **AMD** and **NVIDIA** donor forks, dry-run or build onto a clean `megafork/<slug>` branch with automatic conflict rollback, compile with `cargo build`, and activate it in one click.
+
+<img src="docs/screenshots/09-megafork-studio.png" alt="Personal MegaFork Studio" width="100%" />
+
+Use **Discover Algo** (`/api/workshop/discover`) to score curated catalogs, live **PortWatch** efforts/candidates, GitHub search results, and fork trees (`0–100`) by commit velocity, stars, recency, and hardware relevance, then track or feed any fork directly into MegaFork Studio.
+
+<img src="docs/screenshots/08-discovery-algo.png" alt="PortWatch Discovery Algorithm" width="100%" />
+
+---
+
+### 5. Dev Window (In-Launcher Game Viewport & Live Telemetry)
+
+Run and inspect **Miami Simulator** directly inside ViceDeck without juggling separate console windows:
+
+- **Docked or Native Embed:** Click **`▶ Open Inside ViceDeck`** (or choose *In Dev Window* in the footer) to dock the game canvas inside the **Live Dev Viewport**, or use **`Embed Native`** / **`Pop Out`** / **`Snap`** to reparent, detach, or capture high-res window frames (`PrintWindow`).
+- **Real-Time Telemetry KPIs:** Track **LIVE FPS**, **FRAME TIME / DRAWS**, **GAME WINDOW** dimensions, and **UPTIME** alongside live streaming shader/PSO stdout logs (`Process Log`).
+- **One-Click Debug Bundles:** Filter process logs or export a structured Markdown telemetry summary via **Copy Prompt Bundle** for quick bug triage.
+
+<img src="docs/screenshots/05-dev-window.png" alt="Dev Window In-Launcher Game Viewport" width="100%" />
+
+---
+
+### 6. Approval-Gated Agentic AI Workbench (`16` Tools)
+
+Pick a quick objective (`Auto-Tune My GPU`, `Discover Top Forks`, `Check & Integrate Updates`, `Build My MegaFork`, `Audit Approvals`) or describe any custom task. ViceDeck runs its offline local planner—or your local **Ollama** / **LM Studio** endpoint stored strictly in gitignored `.vicedeck.local.json`—to propose explicit tool calls across `16` inspectable deck tools (`/api/agent/tools`, including `install_warehouse_mod` and `run_preflight`) and pauses for your confirmation before executing a single step.
+
+<img src="docs/screenshots/05-agentic-workbench.png" alt="Approval-Gated Agentic AI Workbench" width="100%" />
+
+---
+
+### 7. Off-Discord P2P Chat Mesh & Direct Fork Pushes
+
+Skip third-party chat servers: ViceDeck runs an HTTP + **UDP `18429`** beacon for automatic LAN peer discovery and connects over VPN/Tailscale/ZeroTier by URL. Broadcast active fork commits to `#fork-approvals` or click **`Push Fork ↑`** so teammates can review, approve, and sync builds from inside chat.
+
+<img src="docs/screenshots/04-messages.png" alt="Off-Discord P2P Messages" width="100%" />
+
+---
+
+### 8. 5-Tab Settings Control Center & Launch Preflight
+
+Full command over your installation across five focused tabs: **Graphics & Launch** (Shader Backend, DLSS/FSR, Raytracing, FPS Cap, Texture Streaming Pool, Windows Process Priority, Custom `shlex` CLI Flags, **Preview Launch Command**), **Multiplayer & P2P** (Nickname, Role, Port `18435`, Tickrate, Relay URL, UDP `18429` toggle), **Workspace & Preflight** (`Browse...` pickers + 7-point readiness checks), **App, Updates & Edition** (Window host mode, **Restart-to-Update**, **1-Click Easy Fork**, Factory Reset), and **Environment & CLI** (`VD_*` → `VICTORY_*` overrides).
+
+<img src="docs/screenshots/07-settings.png" alt="5-Tab Settings Control Center" width="100%" />
 
 ---
 
@@ -91,100 +115,65 @@ ViceDeck includes a zero-404 static preview mode (`PAGES PREVIEW`) that runs int
 git clone https://github.com/your-org/vicedeck.git
 cd vicedeck
 
-# Start live dev server & open ViceDeck in its non-Edge native window
-python dev.py --port 18420
+# Single-click Windows launcher (or pass --dev / --browser / --install-extras)
+Launch-ViceDeck.bat
 ```
 
-Or double-click **`ViceDeck-Dev.cmd`** (hot-reload) / **`ViceDeck.cmd`** on Windows. Both run cleanly with **Python 3.11+ stdlib** via the built-in `tkinter` host!
+Or simply **Download ZIP** from GitHub, extract anywhere, and double-click **`Launch-ViceDeck.bat`** (complete step-by-step manual in [`GUIDE.md`](GUIDE.md)). Runs cleanly with **Python 3.10+ stdlib** via the built-in Edge-free `tkinter` host + system browser.
 
-### 2. Optional Native Framing & Viewport Capture
+### 2. Optional Embedded Desktop Window
 
 ```powershell
-# Optional: enables frameless pywebview window + in-launcher PrintWindow streaming
-pip install -r requirements.txt
+# Optional: enables frameless pywebview embedded window + PrintWindow viewport streaming
+Launch-ViceDeck.bat --install-extras
 
 # Optional: build standalone Windows WebView2 executable (desktop/)
 cd desktop
 cargo build --release
 ```
 
-Verify the Edge-free window host anytime with `python vicedeck_window.py --check`.
-
-### 3. Configure From the Deck (No Manual Config Editing Needed)
-
-1. Open **Settings → Living Folders & Shareable Bundles** (or the **Home → Setup Files** shortcut).
-2. Click **Auto-Init Workspace** and **Browse...** to select your `MiamiSimulator.exe`.
-3. Install mod archives with **Mods → + Install Mod ZIP / File**, clone or aggregate stacks under **Repositories**, and pick your **NVIDIA** or **AMD RDNA** preset in the bottom bar.
+Verify the Edge-free window host anytime with `python app/vicedeck_window.py --check`.
 
 ---
 
-## P2P Chat Mesh Setup (Off-Discord Collaboration)
+## GitHub Pages Interactive Preview
 
-- **Same Network (LAN):** Leave ViceDeck running on port `18420`. Each node broadcasts a lightweight `vicedeck_peer` discovery packet on **UDP `18429`** every 10 seconds and appears automatically under *Peers & Servers*.
-- **Over the Internet (Tailscale / ZeroTier / VPN):** Copy your local node URL shown in **Messages** (for example `http://100.x.y.z:18420`), share it with your group, and click **+** in *Peers & Servers* to link nodes directly.
-- **Channel History & Fork Pushes:** Click **Push Fork ↑** (or **+** in the message box) to broadcast your active branch, commit SHA, and remote URL cleanly.
+ViceDeck runs interactively right in your browser (`PAGES PREVIEW`) backed by `localStorage`:
 
----
-
-## Shared Repos, Living Folders & Commit Approvals
-
-### Living Folder Layout
-
-All user data stays portable and gitignored inside `./workspace/`:
-
-```text
-workspace/
-├── miami-simulator/     # Target executable folder
-├── mods/overlay/        # Living overlay drop-in folder (custom INIs, packs)
-├── runtimes/            # Local git clones of approved AMD / NVIDIA forks
-├── cache/               # Shader & PSO cache directories per runtime
-├── saves/               # Snapshot save checkpoints
-└── runs/                # Telemetry & benchmark run summaries
-```
-
-### Commit Approvals & License Firewall
-
-1. Open **Repositories**, click **+ Add Shared Repo** to add a friend's fork, and choose `NVIDIA`, `AMD`, `Cross-Vendor`, or `Standalone` (`GPL-2.0-only`).
-2. Select a runtime target and source fork in **Rolling Combiner**, click **Load Commits**, and click **Submit Approval**.
-3. Peers see the commit in both the **Commit Approvals Queue** and `#fork-approvals`, including an automatic **Firewall PASS / BLOCK** badge.
-4. Clicking **Approve & Apply** validates the license firewall, runs `git cherry-pick --no-commit`, commits cleanly if conflict-free, and rolls back automatically on conflicts.
+1. Enable **Settings → Pages** using **GitHub Actions** ([`.github/workflows/pages.yml`](.github/workflows/pages.yml)) or **Deploy from branch** (`main` / `/`, where [`index.html`](index.html) redirects cleanly to `./ui/`).
+2. Explore **Mods Warehouse**, **Discovery Algo**, **MegaFork Studio**, **Repo Combinator**, **5-Tab Settings**, **P2P Chat UI**, **Agentic AI**, and the **Guide** online before downloading the ZIP.
 
 ---
 
-## AI & Agentic Integration (Offline Local Agent, Zero-Key & Ollama/LM Studio)
+## P2P Mesh, Shared Living Folders & AI Setup
 
-ViceDeck supports agentic automation and AI-assisted debugging without requiring anyone to share API keys:
-
-1. **Approval-Gated Agentic Planner (Always Available Offline):** Under **Developer Dashboard → AI Workbench**, click any quick goal chip (`Auto-Tune My GPU`, `Discover Top Forks`, `Check & Integrate Updates`, `Build My MegaFork`, `Audit Approvals`) or write a custom objective. ViceDeck inspects your live deck state, proposes explicit tool calls (`GET /api/agent/tools` exposes 14 inspectable actions), and waits for you to click **Approve & Execute Plan**.
-2. **Local Ollama / LM Studio (Private On-Device):** Click **Ollama** (`http://127.0.0.1:11434/v1`) or **LM Studio** (`http://127.0.0.1:1234/v1`), click **Save AI Config**, check *Use Configured LLM Endpoint* (or run **Triage Recent Logs** / **Review Pending Approvals**). Endpoint settings and optional keys save strictly to gitignored `.vicedeck.local.json`.
-3. **Zero-Key Prompt & Tool Bundles:** Click **Copy Zero-Key Prompt Bundle** or **Copy Tool Manifest** to copy structured Markdown or JSON schemas for external coding agents and AI chats.
-
----
-
-## Repository Structure
+- **LAN & VPN P2P:** Keep ViceDeck running on port `18420` (with **UDP `18429`** discovery enabled or disabled inside **Settings → Multiplayer & P2P**) or add any remote friend URL (`http://100.x.y.z:18420`) manually in **Messages**.
+- **Restart-to-Update:** Click **`↻ Update`** in the top bar to pull code updates from upstream via Git or ZIP without touching your `config.json`, `./workspace/`, `.vicedeck.local.json`, chat, or approvals.
+- **Portable `./workspace/` Layout:** All downloaded runtimes, shader caches, game targets, mod overlays, telemetry runs, and checkpoints live inside gitignored `./workspace/`.
 
 ```text
 ViceDeck/
-├── index.html            # GitHub Pages entry redirect -> ./ui/
-├── .github/workflows/    # GitHub Pages static deployment workflow (pages.yml)
-├── config.example.json   # Clean default AMD + NVIDIA + Miami Simulator config template
-├── config.json           # Active runtime config (auto-initialized from config.example.json)
-├── server.py             # Python 3.11+ HTTP/SSE backend, P2P hub, installers, aggregator, AI & tray service
-├── vicedeck_window.py    # Edge-free native window wrapper (pywebview frameless + stdlib tkinter fallback)
-├── dev.py                # Zero-compile dev runner with automatic hot-reload
-├── launch.ps1            # Portable PowerShell launcher
-├── ViceDeck.cmd          # Windows quick launcher
-├── ViceDeck-Dev.cmd      # Windows dev hot-reload launcher
-├── milestones.json       # Release stage checklist
-├── DESIGN.md             # UI & Vice twilight design system specification
-├── requirements.txt      # Optional dependencies (Pillow, pywebview)
-├── docs/                 # Project logo & feature screenshots (docs/screenshots/)
-├── desktop/              # Optional Rust (Tao + Wry) WebView2 desktop shell
-└── ui/                   # Single-page frontend (live backend + zero-404 GitHub Pages preview mode)
+├── Launch-ViceDeck.bat     # Single-click Windows launcher (--dev / --browser / --install-extras)
+├── GUIDE.md                # Complete ZIP setup, Multiplayer Warehouse, P2P & MegaFork handbook
+├── README.md               # Visual feature tour and quick-start documentation
+├── index.html              # GitHub Pages entry redirect -> ./ui/
+├── LICENSE                 # GPL-3.0-or-later license
+├── .github/workflows/      # GitHub Pages static deployment workflow (pages.yml)
+├── app/                    # Engine internals (cleanly tucked out of root for zero-clutter ZIPs)
+│   ├── server.py           # Python 3.10+ HTTP/SSE backend, Warehouse, Combinator, Preflight & AI
+│   ├── vicedeck_window.py  # Edge-free native window wrapper (pywebview + stdlib tkinter)
+│   ├── dev.py              # Zero-compile dev runner with automatic hot-reload
+│   ├── config.example.json # Default AMD + NVIDIA presets, 28 PortWatch repos, 12 Warehouse mods
+│   ├── milestones.json     # Release stage checklist
+│   ├── DESIGN.md           # UI & twilight design system specification
+│   └── requirements.txt    # Optional dependencies (Pillow, pywebview)
+├── docs/                   # Project wordmark & feature screenshots (docs/screenshots/)
+├── desktop/                # Optional Rust (Tao + Wry) WebView2 desktop shell
+└── ui/                     # Single-page frontend (live backend + zero-404 GitHub Pages preview)
 ```
 
 ---
 
 ## Contributing & License
 
-Contributions across **AMD RDNA** and **NVIDIA** runtime tuning, UI polish, and P2P tooling are welcome via fork + pull request. Released under **`GPL-3.0-or-later`** — see [`LICENSE`](LICENSE) for details.
+Contributions across **AMD RDNA** and **NVIDIA** tuning, **Multiplayer/ASI Mods**, UI polish, and P2P tooling are welcome via fork + pull request. Released under **`GPL-3.0-or-later`** — see [`LICENSE`](LICENSE) for details.
