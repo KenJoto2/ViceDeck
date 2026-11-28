@@ -21,12 +21,12 @@
 <p align="center">
   <img src="docs/launch/vicedeck-demo.gif" alt="ViceDeck in action: quick mods, Mods Warehouse install, dropping a repo link, Discover, MegaFork Studio, News and Restart to Update" width="100%" />
 </p>
-<p align="center"><em>About 30 seconds of ViceDeck: toggle a quick mod, install from the Mods Warehouse, drop a GitHub link into the watchlist, rank forks in Discover, open MegaFork Studio and News, then hit Restart to Update. A full-quality MP4 is in <a href="docs/launch/vicedeck-demo.mp4"><code>docs/launch/</code></a>.</em></p>
+<p align="center"><em>About 35 seconds of ViceDeck: open the Quick mods tray on the new Home and toggle a mod, install from the Mods Warehouse, drop a GitHub link into the watchlist, rank forks in Discover, open MegaFork Studio and News, then hit Restart to Update. A full-quality MP4 is in <a href="docs/launch/vicedeck-demo.mp4"><code>docs/launch/</code></a>.</em></p>
 
 <p align="center">
   <img src="docs/screenshots/01-home.png" alt="ViceDeck Home Deck" width="100%" />
 </p>
-<p align="center"><em>Home Deck &mdash; the "update ready" banner with <strong>Restart to Update</strong> (also in the top bar and the Session card), the X / PortWatch pulse carousel, quick GPU mod toggles, the P2P community pulse, Setup Wizard and Fork Edition shortcuts, and the PLAY bar.</em></p>
+<p align="center"><em>Home Deck &mdash; a full-bleed animated background with the "update ready" banner and <strong>Restart to Update</strong> (also in the top bar and the Session card), your game card with what is left before you can play, the pulse carousel, and Quick mods / Community tucked into a tray one click away.</em></p>
 
 ---
 
