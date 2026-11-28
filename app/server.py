@@ -689,6 +689,9 @@ class LauncherState:
                     cfg["setup_completed"] = True
                     changed = True
 
+        if normalize_games(cfg):
+            changed = True
+
         # Migrate a legacy plaintext mesh secret out of config.json into .vicedeck.local.json.
         mp_sec = cfg.get("multiplayer")
         if isinstance(mp_sec, dict) and str(mp_sec.get("mesh_secret") or "").strip():
@@ -1488,14 +1491,13 @@ class LauncherState:
         out: list[dict[str, Any]] = []
         if not saves_dir.is_dir():
             return out
-        for d in sorted(saves_dir.iterdir(), key=lambda x: x.stat().st_mtime, reverse=True):
+        for d in sorted(saves_dir.iterdir(), key=lambda x: x.stat().st_mtime, reverse=True)[:200]:
             if d.is_dir():
-                files = [f for f in d.rglob("*") if f.is_file()]
-                size_kb = round(sum(f.stat().st_size for f in files) / 1024, 1)
+                n_files, size_mb, _capped = _bounded_dir_stats(d, max_entries=2000, max_seconds=0.05)
                 out.append({
                     "name": d.name,
-                    "files": len(files),
-                    "size_kb": size_kb,
+                    "files": n_files,
+                    "size_kb": round(size_mb * 1024, 1),
                     "mtime": time.strftime("%Y-%m-%d %H:%M", time.localtime(d.stat().st_mtime)),
                 })
         return out
@@ -1559,6 +1561,7 @@ class LauncherState:
                 "play_ready": _play_readiness(self.config, active_rt),
                 "active_launch_mode": runtime_adapters.launch_mode(active_rt, self.config) if active_rt else "custom",
                 "mod_reach": _mod_reach(self.config.get("mods") or [], active_rt),
+                "mp_reach": _mp_reach(active_rt, self.config),
                 "launch_timeline": getattr(self, "launch_timeline", None),
                 "home_bg": home_bg_info(),
                 "last_session": _last_session(),
@@ -1594,6 +1597,19 @@ class LauncherState:
                     "has_github_token": bool(ai_cur.get("github_token")),
                 },
             }
+
+
+def _mp_reach(rt: dict[str, Any], cfg: dict[str, Any]) -> bool | None:
+    """Footer Multiplayer: True if the active runtime reads ViceDeck's multiplayer settings, False if it
+    does not (or native mode drops them), None when ViceDeck has no settings list for the runtime."""
+    if not rt:
+        return False
+    if runtime_adapters.launch_mode(rt, cfg) == "native" and runtime_adapters.adapter_for(rt):
+        return False
+    _slug, names = runtime_caps.reads_for(rt)
+    if names is None:
+        return None
+    return runtime_caps.setting_name("VD_MP_ENABLED", VD_TO_UPSTREAM) in names
 
 
 def _mod_reach(mods: list[Any], rt: dict[str, Any]) -> dict[str, Any]:
@@ -1660,6 +1676,35 @@ def save_milestones(data: dict[str, Any]) -> None:
     tmp.replace(MILESTONES_PATH)
 
 
+def _bounded_dir_stats(path: Path, max_entries: int = 4000, max_seconds: float = 0.25) -> tuple[int, float, bool]:
+    """(files, MB, capped) for a folder without ever walking a huge tree. /api/state calls this under
+    STATE.lock, so an unbounded rglob over e.g. Downloads froze every other request (setup "Next" hung)."""
+    count = 0
+    size = 0
+    seen = 0
+    deadline = time.monotonic() + max_seconds
+    stack = [str(path)]
+    while stack:
+        cur = stack.pop()
+        try:
+            with os.scandir(cur) as it:
+                for ent in it:
+                    seen += 1
+                    if seen > max_entries or time.monotonic() > deadline:
+                        return count, round(size / (1024 * 1024), 2), True
+                    try:
+                        if ent.is_dir(follow_symlinks=False):
+                            stack.append(ent.path)
+                        elif ent.is_file(follow_symlinks=False):
+                            count += 1
+                            size += ent.stat(follow_symlinks=False).st_size
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+    return count, round(size / (1024 * 1024), 2), False
+
+
 def list_workspace_folders(cfg: dict[str, Any]) -> list[dict[str, Any]]:
     game = cfg.get("game", {})
     ws = _resolve_path(cfg.get("workspace_dir", "./workspace"))
@@ -1672,16 +1717,9 @@ def list_workspace_folders(cfg: dict[str, Any]) -> list[dict[str, Any]]:
     ]
     out: list[dict[str, Any]] = []
     for key, label, path, desc in specs:
-        file_count = 0
-        size_mb = 0.0
         exists = path.is_dir()
-        if exists:
-            try:
-                files = [p for p in path.rglob("*") if p.is_file()]
-                file_count = len(files)
-                size_mb = round(sum(p.stat().st_size for p in files) / (1024 * 1024), 2)
-            except Exception:
-                pass
+        # The game folder is often a big shared folder (Downloads, a drive root): never walk it.
+        file_count, size_mb, capped = _bounded_dir_stats(path) if exists and key != "game" else (0, 0.0, key == "game")
         out.append({
             "key": key,
             "label": label,
@@ -1689,6 +1727,7 @@ def list_workspace_folders(cfg: dict[str, Any]) -> list[dict[str, Any]]:
             "exists": exists,
             "file_count": file_count,
             "size_mb": size_mb,
+            "capped": capped,
             "description": desc,
         })
     return out
@@ -1736,6 +1775,62 @@ def save_approvals(items: list[dict[str, Any]]) -> None:
     tmp = APPROVALS_PATH.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(items, indent=2), encoding="utf-8")
     tmp.replace(APPROVALS_PATH)
+
+
+# ---- Titles (footer TITLE) and profiles (footer PROFILE) -------------------------------------
+# PLAY launches cfg["game"]["exe"]. The footer's title list is cfg["games"]; picking a title copies its exe
+# into cfg["game"], so the TITLE menu really changes what PLAY starts.
+_PLACEHOLDER_EXE_RE = re.compile(r"^\.?[\\/]?workspace[\\/]miami-simulator[\\/]MiamiSimulator\.exe$", re.I)
+
+
+def _is_placeholder_exe(exe: str) -> bool:
+    return bool(_PLACEHOLDER_EXE_RE.match(str(exe or "").strip()))
+
+
+def _exe_file(exe: str) -> Path | None:
+    text = str(exe or "").strip().strip('"')
+    if not text:
+        return None
+    p = Path(os.path.expanduser(text))
+    if not p.is_absolute():
+        p = ROOT / p
+    return p if p.is_file() else None
+
+
+def _same_path(a: str, b: str) -> bool:
+    return os.path.normcase(os.path.normpath(str(a or "").strip().strip('"'))) == os.path.normcase(os.path.normpath(str(b or "").strip().strip('"')))
+
+
+def _apply_game_exe(cfg: dict[str, Any], exe: str) -> None:
+    g = cfg.setdefault("game", {})
+    g["exe"] = exe
+    g["game_dir"] = str(Path(exe).parent)
+
+
+def normalize_games(cfg: dict[str, Any]) -> bool:
+    """Keep cfg["games"] honest: the active title points at the exe PLAY uses, and shipped placeholder titles
+    (no real exe, not selected) are dropped. Titles the user added always stay."""
+    changed = False
+    games = [g for g in (cfg.get("games") or []) if isinstance(g, dict) and g.get("id")]
+    cur_exe = str((cfg.get("game") or {}).get("exe") or "")
+    active = str(cfg.get("active_game") or "")
+    if not games:
+        games = [{"id": "miami_sim", "name": "Miami Simulator", "exe": cur_exe}]
+        changed = True
+    if not any(g["id"] == active for g in games):
+        active = games[0]["id"]
+        cfg["active_game"] = active
+        changed = True
+    for g in games:
+        if g["id"] == active and cur_exe and not _same_path(g.get("exe", ""), cur_exe) and (_is_placeholder_exe(g.get("exe", "")) or not _exe_file(g.get("exe", ""))):
+            g["exe"] = cur_exe
+            changed = True
+    kept = [g for g in games if g["id"] == active or g.get("user_added") or not (_is_placeholder_exe(g.get("exe", "")) and not _exe_file(g.get("exe", "")))]
+    if len(kept) != len(games):
+        changed = True
+    if changed or cfg.get("games") != kept:
+        cfg["games"] = kept
+    return changed
 
 
 STATE = LauncherState()
@@ -6550,6 +6645,72 @@ def _portable_preview_path(raw: str) -> str:
         return raw
 
 
+def select_game(gid: str) -> dict[str, Any]:
+    with STATE.lock:
+        g = next((x for x in STATE.config.get("games") or [] if isinstance(x, dict) and x.get("id") == gid), None)
+        if not g:
+            return {"ok": False, "error": f"Unknown title '{gid}'."}
+        STATE.config["active_game"] = gid
+        exe = str(g.get("exe") or "")
+        warn = ""
+        if _exe_file(exe):
+            _apply_game_exe(STATE.config, exe)
+        else:
+            warn = f"{g.get('name') or gid} has no game .exe yet. Use TITLE > Choose game .exe..."
+        STATE.save_config()
+    return {"ok": True, "warning": warn, "state": STATE.snapshot()}
+
+
+def add_game(exe: str, name: str = "") -> dict[str, Any]:
+    chk = setup_guide.assess_game_exe(exe, ROOT)
+    if not chk.get("ok"):
+        return {"ok": False, "error": chk.get("message") or "That file was not found."}
+    exe = str(chk.get("resolved") or exe).strip().strip('"')
+    if not Path(exe).is_file():
+        return {"ok": False, "error": chk.get("message") or "Pick the game's .exe file, not a folder."}
+    with STATE.lock:
+        games = [g for g in STATE.config.get("games") or [] if isinstance(g, dict) and g.get("id")]
+        hit = next((g for g in games if _same_path(g.get("exe", ""), exe)), None)
+        if not hit:
+            active = next((g for g in games if g["id"] == STATE.config.get("active_game")), None)
+            if active and not _exe_file(active.get("exe", "")) and not name:
+                hit = active  # the selected title had no real exe yet: give it this one
+                hit["exe"] = exe
+            else:
+                label = (name or "").strip()[:60] or ("Miami Simulator" if not games else f"Miami Simulator ({Path(exe).parent.name})")
+                gid = "game_" + (re.sub(r"[^a-z0-9]+", "_", label.lower()).strip("_")[:30] or "title")
+                base, i = gid, 2
+                while any(g["id"] == gid for g in games):
+                    gid, i = f"{base}_{i}", i + 1
+                hit = {"id": gid, "name": label, "exe": exe, "user_added": True}
+                games.append(hit)
+        STATE.config["games"] = games
+        STATE.config["active_game"] = hit["id"]
+        _apply_game_exe(STATE.config, exe)
+        STATE.save_config()
+    return {"ok": True, "game": hit, "message": chk.get("message", ""), "state": STATE.snapshot()}
+
+
+def save_current_profile(name: str) -> dict[str, Any]:
+    """Footer PROFILE > Save as new profile: a user preset copied from the active one (survives updates)."""
+    label = str(name or "").strip()[:80]
+    if not label:
+        return {"ok": False, "error": "Give the profile a name."}
+    with STATE.lock:
+        presets = STATE.config.setdefault("presets", {})
+        src = presets.get(STATE.config.get("active_preset")) or {}
+        pid = "user_" + (re.sub(r"[^a-z0-9]+", "_", label.lower()).strip("_")[:40] or "profile")
+        base, i = pid, 2
+        while pid in presets:
+            pid, i = f"{base}_{i}", i + 1
+        presets[pid] = {"label": label, "console": src.get("console", STATE.config.get("console", "profile-s")),
+                        "description": f"Saved from {src.get('label', 'the active profile')}.",
+                        "env": {str(k): str(v) for k, v in (src.get("env") or {}).items()}, "user_added": True}
+        STATE.config["active_preset"] = pid
+        STATE.save_config()
+    return {"ok": True, "preset_id": pid, "state": STATE.snapshot()}
+
+
 # Settings controls that only act through an environment setting the runtime has to read.
 SETTINGS_CONTROL_KEYS = ("VD_FPS_CAP", "VD_SHADER_BACKEND", "VD_DLSS_FSR_MODE", "VD_RAYTRACING_MODE",
                          "VD_TEXTURE_STREAMING_MB", "VD_ASYNC_COMPUTE", "VD_LOW_LATENCY", "VD_SMOOTH_MOTION",
@@ -9760,6 +9921,7 @@ class Handler(BaseHTTPRequestHandler):
                 if body.get("game_exe"):
                     g["exe"] = str(body["game_exe"]).strip()
                     g["game_dir"] = str(Path(g["exe"]).parent)
+                    normalize_games(STATE.config)
                 if body.get("mods_dir"):
                     g["mods_dir"] = str(body["mods_dir"]).strip()
                 if body.get("saves_dir"):
@@ -10349,6 +10511,15 @@ class Handler(BaseHTTPRequestHandler):
             )
             return self._send_json(200 if res.get("ok") else 400, res)
 
+        if path == "/api/games/add":
+            res = add_game(str(body.get("exe") or ""), str(body.get("name") or ""))
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/games/select":
+            res = select_game(str(body.get("id") or ""))
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/presets/save-current":
+            res = save_current_profile(str(body.get("name") or ""))
+            return self._send_json(200 if res.get("ok") else 400, res)
         if path == "/api/settings":
             with STATE.lock:
                 for key in (
@@ -10362,6 +10533,10 @@ class Handler(BaseHTTPRequestHandler):
                 ):
                     if key in body:
                         STATE.config[key] = body[key]
+                if "active_game" in body:
+                    g_sel = next((x for x in STATE.config.get("games") or [] if isinstance(x, dict) and x.get("id") == body["active_game"]), None)
+                    if g_sel and _exe_file(str(g_sel.get("exe") or "")):
+                        _apply_game_exe(STATE.config, str(g_sel["exe"]))
                 if "close_launcher_on_play" in body:
                     STATE.config.setdefault("app_prefs", {})["close_launcher_on_play"] = bool(body["close_launcher_on_play"])
                 if "multiplayer" in body and isinstance(body["multiplayer"], dict):

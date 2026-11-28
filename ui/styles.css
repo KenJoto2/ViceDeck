@@ -1279,3 +1279,13 @@ body.density-compact .nav-item { height: 31px; padding: 0 8px 0 11px; font-size:
 .reach-off > select, .reach-off > input:not([type="checkbox"]) { opacity: 0.5; }
 .reach-off { color: var(--text-muted); }
 .reach-tag { margin-left: 6px; vertical-align: middle; font-size: 10px; display: inline-block; width: auto; align-self: flex-start; }
+
+/* Narrow windows (the app window can be dragged below 860px): the sidebar becomes an icon rail so the
+   footer controls and cards keep their room instead of being cut off. */
+@media (max-width: 860px) {
+  .sidebar { width: 64px; padding: 12px 8px; }
+  .sidebar .brand-header, .sidebar .side-session, .sidebar .session-card { display: none; }
+  .sidebar .nav-item { justify-content: center; padding: 0; gap: 0; }
+  .sidebar .nav-item > span:not(.nav-ico) { display: none; }
+  .topbar .mono-stat { display: none; }
+}

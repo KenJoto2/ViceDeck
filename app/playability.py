@@ -549,12 +549,19 @@ def poll_gpu_light(
 # 3. Shader Cache Hygiene
 # ---------------------------------------------------------------------------
 
-def _scan_shader_cache_files(cache_dir: Path) -> tuple[list[Path], int]:
+SHADER_STATUS_SCAN_LIMIT = 5000
+
+
+def _scan_shader_cache_files(cache_dir: Path, limit: int | None = None) -> tuple[list[Path], int]:
+    """All cache files (for archive/purge). With ``limit``, stop after that many entries: the status view runs
+    inside /api/state and must never walk a huge folder that a runtime's cache_dir happens to point at."""
     if not cache_dir.is_dir():
         return [], 0
     files: list[Path] = []
     total_bytes = 0
-    for p in cache_dir.rglob("*"):
+    for seen, p in enumerate(cache_dir.rglob("*")):
+        if limit is not None and seen >= limit:
+            break
         if not p.is_file():
             continue
         if p.parent == cache_dir and p.name == DRIVER_STAMP_FILENAME:
@@ -571,7 +578,7 @@ def get_shader_cache_status(cache_dir: Path, current_driver: str) -> dict[str, A
     """Inspect shader cache size, file count, and driver stamp mismatch state."""
     cache_dir = Path(cache_dir)
     current_driver_str = str(current_driver or "").strip()
-    files, total_bytes = _scan_shader_cache_files(cache_dir)
+    files, total_bytes = _scan_shader_cache_files(cache_dir, limit=SHADER_STATUS_SCAN_LIMIT)
     file_count = len(files)
 
     stamp_path = cache_dir / DRIVER_STAMP_FILENAME

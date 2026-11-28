@@ -5,6 +5,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for `launcher_version` (in `app/config.example.json`).
 Release tags (`vX.Y.Z`) trigger `.github/workflows/release.yml`.
 
+## [Unreleased] — Phase 10: pick your game and profile from the PLAY bar, and a service that never freezes
+
+### Fixed
+- **Setup "Next" stuck / "background service is not answering".** Every state refresh counted the files in the game folder with a full recursive scan while holding the service's lock. When the game exe sits in a big folder (for example Downloads\WideSpace), that scan took minutes and froze every other request, so the wizard's Next timed out. Folder sizes are now counted with a capped scan (at most 4,000 entries or 0.25 s) and the game folder is not scanned at all; the shader-cache status and the saves list are capped the same way. `/api/state` now answers in well under a second even when the game folder holds hundreds of thousands of files. (`server._bounded_dir_stats`; tests in `tests/test_games_profiles.py`.)
+
+### Added
+- **TITLE menu:** lists your games, plus **+ Choose game .exe...** (opens the file picker and makes that exe what PLAY starts) and **Run setup...**. Picking a title really switches the exe PLAY launches. Titles you add are kept across updates; shipped placeholder titles with no game behind them are hidden. (`/api/games/add`, `/api/games/select`)
+- **PROFILE menu:** **+ Save as new profile...** copies the current profile into one of your own (kept across updates), and **Manage profiles in Settings...**. In native launch mode PROFILE is no longer locked: you can still pick or save profiles, the label says they are not applied, and **Use profiles at launch** switches the runtime to ViceDeck settings mode so they are. (`/api/presets/save-current`)
+- **Multiplayer** is disabled, with the reason in its tooltip, when the active runtime does not read ViceDeck's multiplayer settings (`mp_reach` in `/api/state`).
+- Narrow windows (below 860 px) turn the sidebar into an icon rail so the PLAY bar keeps its room.
+
 ## [Unreleased] — Phase 9: setup that never stalls, a play bar that fits, no placebo controls
 
 ### Fixed
@@ -13,7 +24,7 @@ Release tags (`vX.Y.Z`) trigger `.github/workflows/release.yml`.
 - A config-recovery notice called an undefined function and could break the state refresh.
 
 ### Changed
-- **No placebo controls in Settings and the PLAY bar.** In native launch mode (the runtime's own settings) the footer PROFILE and WINDOW MODE, and Settings → FPS cap, shader backend, upscaler, ray tracing, texture pool, the four engine checkboxes, process priority, P-core pinning, window size and display mode are disabled with a "set by runtime" / "off in native mode" tag, because ViceDeck really does not apply them there. In Custom mode, each engine control the active runtime does not read (per `app/runtime_caps.json`) is dimmed and tagged "no effect here", with the runtime named in the tooltip. (`/api/settings/reach` now returns `controls`; `server.control_reach`.)
+- **No placebo controls in Settings and the PLAY bar.** In native launch mode (the runtime's own settings) the footer WINDOW MODE, and Settings → FPS cap, shader backend, upscaler, ray tracing, texture pool, the four engine checkboxes, process priority, P-core pinning, window size and display mode are disabled with a "set by runtime" / "off in native mode" tag, because ViceDeck really does not apply them there. In Custom mode, each engine control the active runtime does not read (per `app/runtime_caps.json`) is dimmed and tagged "no effect here", with the runtime named in the tooltip. (`/api/settings/reach` now returns `controls`; `server.control_reach`.)
 - The Home news card no longer calls PortWatch, GitHub and RSS posts "X / Twitter sentiment": it reads **Community pulse** and names its sources, and its preview text is never a built-in sample.
 
 ## [Unreleased] — Phase 8: a standalone window, every time

@@ -1591,7 +1591,16 @@ function renderNativeTruth() {
     lab.classList.toggle("custom-only-off", native);
     if (native) lab.title = NATIVE_TIP; else lab.removeAttribute("title");
   });
-  [["footerProfileSelect", "PROFILE"], ["footerWindowSelect", "WINDOW MODE"]].forEach(([id, base]) => {
+  // PROFILE stays usable in native mode (pick, save, or switch to ViceDeck settings so it applies); its label says it is not applied.
+  const profField = $("footerProfileSelect")?.closest(".footer-stack-field");
+  if (profField) {
+    profField.classList.toggle("native-dim", native);
+    profField.title = native ? "Native mode: the runtime uses its own settings, so profiles are not applied. PROFILE > Use profiles at launch switches to ViceDeck settings." : "";
+    const lbl = profField.querySelector(".footer-lbl");
+    if (lbl) lbl.textContent = native ? "PROFILE · NOT APPLIED (NATIVE)" : "PROFILE";
+    $("footerProfileSelect").disabled = false;
+  }
+  [["footerWindowSelect", "WINDOW MODE"]].forEach(([id, base]) => {
     const field = $(id)?.closest(".footer-stack-field");
     if (!field) return;
     field.classList.toggle("native-dim", native);
@@ -1825,19 +1834,41 @@ function renderTopHeroAndFooter() {
   const heroSetting = STATE?.active_launch_mode === "native" ? "Runtime's own settings" : (presetInfo ? presetInfo.label : "NVIDIA 8GB Speed");
   $("heroStackSubtitle").textContent = `${rtInfo ? rtInfo.name : "NVIDIA 8GB Stack"} · ${heroSetting}`;
 
+  // TITLE: the games PLAY can start, plus ways to add one. Picking a title switches the exe PLAY launches.
   const gSel = $("footerGameSelect"); gSel.innerHTML = "";
-  (cfg.games || [{ id: "miami_sim", name: "Miami Simulator" }]).forEach((g) => {
-    const o = document.createElement("option"); o.value = g.id; o.textContent = g.name;
-    if (g.id === cfg.active_game) o.selected = true;
+  const games = (cfg.games && cfg.games.length) ? cfg.games : [{ id: "miami_sim", name: "Miami Simulator", exe: cfg.game?.exe || "" }];
+  const gameReady = !!STATE?.play_ready && !(STATE.play_ready.missing || []).some((m) => m.id === "game_exe");
+  games.forEach((g) => {
+    const o = document.createElement("option"); o.value = g.id;
+    const isActive = g.id === cfg.active_game;
+    o.textContent = isActive && !gameReady ? `${g.name} (no .exe set)` : g.name;
+    o.title = g.exe || "No game .exe set yet";
+    if (isActive) o.selected = true;
     gSel.appendChild(o);
   });
+  addMenuActions(gSel, [["__add_game", "+ Choose game .exe..."], ["__setup", "Run setup..."]]);
 
+  // PROFILE: the presets, plus save-as and manage.
   const pSel = $("footerProfileSelect"); pSel.innerHTML = "";
   Object.entries(cfg.presets || {}).forEach(([pid, p]) => {
-    const o = document.createElement("option"); o.value = pid; o.textContent = p.label.split(" (")[0];
+    const o = document.createElement("option"); o.value = pid; o.textContent = String(p.label || pid).split(" (")[0];
+    o.title = p.description || p.label || pid;
     if (pid === cfg.active_preset) o.selected = true;
     pSel.appendChild(o);
   });
+  const profActions = [["__save_profile", "+ Save as new profile..."], ["__manage_profiles", "Manage profiles in Settings..."]];
+  if (STATE?.active_launch_mode === "native") profActions.unshift(["__use_profiles", "Use profiles at launch (ViceDeck settings mode)"]);
+  addMenuActions(pSel, profActions);
+
+  // Multiplayer only does something when the runtime reads ViceDeck's multiplayer settings.
+  const mpBtn = document.querySelector('#footerPlayModeSeg .seg-btn[data-playmode="multiplayer"]');
+  if (mpBtn) {
+    const reach = STATE?.mp_reach;
+    mpBtn.disabled = reach === false && cfg.play_mode !== "multiplayer";
+    mpBtn.title = reach === false
+      ? "Your runtime does not read ViceDeck's multiplayer settings (or the launch mode is native), so Multiplayer would do nothing. No public runtime supports co-op yet."
+      : reach === null ? "ViceDeck does not know whether this runtime reads its multiplayer settings. They are passed on and staged as files; test it." : "Passes ViceDeck's multiplayer settings to the runtime.";
+  }
 
   const pm = cfg.play_mode || "single_player";
   document.querySelectorAll("#footerPlayModeSeg .seg-btn[data-playmode]").forEach((b) => b.classList.toggle("active", b.dataset.playmode === pm));
@@ -3366,6 +3397,70 @@ async function copyPromptBundleModal() {
   $("promptModal").classList.remove("hidden");
 }
 
+// ---- Footer TITLE / PROFILE menus -----------------------------------------------------------
+function addMenuActions(sel, items) {
+  const sep = document.createElement("option"); sep.disabled = true; sep.textContent = "──────────"; sel.appendChild(sep);
+  items.forEach(([v, t]) => { const o = document.createElement("option"); o.value = v; o.textContent = t; sel.appendChild(o); });
+}
+
+async function onFooterGameChange(sel) {
+  const v = sel.value;
+  const back = () => { sel.value = STATE?.config?.active_game || ""; };
+  if (v === "__setup") { back(); openSetupWizard(); return; }
+  if (v === "__add_game") {
+    back();
+    const pick = await api("/api/dialog/pick-file", "POST", { title: "Select the game executable (.exe)", filetypes: "exe" });
+    if (!pick?.ok || !pick.path) { if (pick?.error && !pick.cancelled) showToast(pick.error); return; }
+    const r = await api("/api/games/add", "POST", { exe: pick.path });
+    if (r?.ok) { STATE = r.state; renderAll(); showToast(r.message || "Game set. PLAY will start it."); } else showToast(r?.error || "Could not use that file.");
+    return;
+  }
+  const r = await api("/api/games/select", "POST", { id: v });
+  if (r?.ok) { STATE = r.state; renderAll(); showToast(r.warning || "Title switched."); } else { back(); showToast(r?.error || "Could not switch title."); }
+}
+
+async function onFooterProfileChange(sel) {
+  const v = sel.value;
+  const back = () => { sel.value = STATE?.config?.active_preset || ""; };
+  if (v === "__manage_profiles") { back(); switchTab("settings"); return; }
+  if (v === "__use_profiles") {
+    back();
+    const r = await api("/api/runtime/launch/set", "POST", { runtime_id: STATE?.config?.active_runtime || "", mode: "custom" });
+    if (r?.ok) { if (r.state) STATE = r.state; renderAll(); showToast("Launch mode is now ViceDeck settings: your profile is applied at PLAY. Switch back in Settings > Launch mode."); }
+    else showToast(r?.error || "Could not switch the launch mode.");
+    return;
+  }
+  if (v === "__save_profile") {
+    back();
+    const cur = STATE?.config?.presets?.[STATE?.config?.active_preset];
+    const name = await askText("Save as new profile", `Copies the settings of "${cur?.label || "the current profile"}" into a profile of your own. Updates never touch it.`, "My profile");
+    if (!name) return;
+    const r = await api("/api/presets/save-current", "POST", { name });
+    if (r?.ok) { STATE = r.state; renderAll(); showToast(`Saved profile "${name}".`); } else showToast(r?.error || "Could not save the profile.");
+    return;
+  }
+  const r = await api("/api/settings", "POST", { active_preset: v });
+  if (r?.ok) { STATE = r.state; renderAll(); showToast(STATE?.active_launch_mode === "native" ? "Profile chosen. Native mode ignores it until you pick PROFILE > Use profiles at launch." : "Profile updated."); } else { back(); showToast(r?.error || "Could not change profile."); }
+}
+
+// Small in-app text prompt (window.prompt is not available in every window host).
+function askText(title, help, placeholder) {
+  return new Promise((resolve) => {
+    const wrap = document.createElement("div");
+    wrap.className = "modal ask-modal";
+    wrap.innerHTML = `<div class="modal-card grey-card" role="dialog" aria-modal="true"><div class="card-head"><span>${esc(title)}</span></div>
+      <div class="modal-body"><p class="muted">${esc(help || "")}</p><input type="text" class="grey-input rect-sm ask-input" maxlength="80" placeholder="${esc(placeholder || "")}" /></div>
+      <div class="modal-foot"><button type="button" class="raised-btn raised-sm ask-cancel">Cancel</button><button type="button" class="raised-btn raised-play-sm ask-ok">Save</button></div></div>`;
+    document.body.appendChild(wrap);
+    const input = wrap.querySelector(".ask-input");
+    const done = (val) => { wrap.remove(); resolve(val); };
+    wrap.querySelector(".ask-cancel").addEventListener("click", () => done(null));
+    wrap.querySelector(".ask-ok").addEventListener("click", () => done(input.value.trim() || null));
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") done(input.value.trim() || null); if (e.key === "Escape") done(null); });
+    setTimeout(() => input.focus(), 20);
+  });
+}
+
 async function refreshState() {
   const next = await api("/api/state");
   if (!next || (next.ok === false && !next.config)) {
@@ -3518,8 +3613,8 @@ function bindEvents() {
   $("devSnapBtn").addEventListener("click", async () => { const r = await api("/api/capture-game-window", "POST", {}); showToast(r.ok ? "Snapshot saved" : r.error); });
 
   $("footerWindowSelect").addEventListener("change", (e) => applyWindowCompound(e.target.value));
-  $("footerGameSelect").addEventListener("change", async (e) => { const r = await api("/api/settings", "POST", { active_game: e.target.value }); if (r.ok) { STATE = r.state; renderAll(); } });
-  $("footerProfileSelect").addEventListener("change", async (e) => { const r = await api("/api/settings", "POST", { active_preset: e.target.value }); if (r.ok) { STATE = r.state; renderAll(); showToast("Profile updated."); } });
+  $("footerGameSelect").addEventListener("change", (e) => onFooterGameChange(e.target));
+  $("footerProfileSelect").addEventListener("change", (e) => onFooterProfileChange(e.target));
   document.querySelectorAll("#footerPlayModeSeg .seg-btn[data-playmode]").forEach((b) => b.addEventListener("click", async () => { const r = await api("/api/settings", "POST", { play_mode: b.dataset.playmode }); if (r.ok) { STATE = r.state; renderAll(); } }));
 
   $("feedPrevBtn").addEventListener("click", () => { FEED_IDX--; renderFeedSlide(); });
