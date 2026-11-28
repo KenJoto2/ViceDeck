@@ -34,7 +34,7 @@ jobs:
           printf '{"repo":"%s","ref":"%s","zip_url":"./downloads/ViceDeck-Standalone.zip","github_zip_url":"https://github.com/%s/archive/refs/heads/%s.zip"}\n' \
             "${{ github.repository }}" "${{ github.ref_name }}" "${{ github.repository }}" "${{ github.ref_name }}" > ui/pages-meta.json
       - name: Setup Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
