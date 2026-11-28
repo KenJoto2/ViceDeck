@@ -1834,17 +1834,21 @@ function renderTopHeroAndFooter() {
 
   // TITLE: the games PLAY can start, plus ways to add one. Picking a title switches the exe PLAY launches.
   const gSel = $("footerGameSelect"); gSel.innerHTML = "";
-  const games = (cfg.games && cfg.games.length) ? cfg.games : [{ id: "miami_sim", name: "Miami Simulator", exe: cfg.game?.exe || "" }];
+  // GAME FILES: no game yet -> one "Add game files" button. Otherwise the chosen .exe by file name.
   const gameReady = !!STATE?.play_ready && !(STATE.play_ready.missing || []).some((m) => m.id === "game_exe");
+  const exeName = (p) => String(p || "").split(/[\\/]/).pop();
+  const games = (cfg.games || []).filter((g) => g.exe && !/^\.?[\\/]?workspace[\\/]miami-simulator[\\/]/i.test(g.exe));
+  const addBtn = $("footerAddGameBtn");
+  gSel.classList.toggle("hidden", !gameReady || !games.length);
+  addBtn?.classList.toggle("hidden", gameReady && games.length > 0);
   games.forEach((g) => {
     const o = document.createElement("option"); o.value = g.id;
-    const isActive = g.id === cfg.active_game;
-    o.textContent = isActive && !gameReady ? `${g.name} (no .exe set)` : g.name;
-    o.title = g.exe || "No game .exe set yet";
-    if (isActive) o.selected = true;
+    o.textContent = exeName(g.exe);
+    o.title = g.exe;
+    if (g.id === cfg.active_game) o.selected = true;
     gSel.appendChild(o);
   });
-  addMenuActions(gSel, [["__add_game", "+ Choose game .exe..."], ["__setup", "Run setup..."]]);
+  addMenuActions(gSel, [["__add_game", "+ Add or change game files..."]]);
 
   // PROFILE: the presets, plus save-as and manage.
   const pSel = $("footerProfileSelect"); pSel.innerHTML = "";
@@ -3401,10 +3405,10 @@ async function onFooterGameChange(sel) {
   if (v === "__setup") { back(); openSetupWizard(); return; }
   if (v === "__add_game") {
     back();
-    const pick = await api("/api/dialog/pick-file", "POST", { title: "Select the game executable (.exe)", filetypes: "exe" });
+    const pick = await api("/api/dialog/pick-file", "POST", { title: "Select the game's .exe file", filetypes: "exe" });
     if (!pick?.ok || !pick.path) { if (pick?.error && !pick.cancelled) showToast(pick.error); return; }
     const r = await api("/api/games/add", "POST", { exe: pick.path });
-    if (r?.ok) { STATE = r.state; renderAll(); showToast(r.message || "Game set. PLAY will start it."); } else showToast(r?.error || "Could not use that file.");
+    if (r?.ok) { STATE = r.state; renderAll(); showToast(`Game files set: ${String(pick.path).split(/[\\/]/).pop()}. PLAY will start it.`); } else showToast(r?.error || "Could not use that file.");
     return;
   }
   const r = await api("/api/games/select", "POST", { id: v });
@@ -3606,6 +3610,7 @@ function bindEvents() {
 
   $("footerWindowSelect").addEventListener("change", (e) => applyWindowCompound(e.target.value));
   $("footerGameSelect").addEventListener("change", (e) => onFooterGameChange(e.target));
+  $("footerAddGameBtn")?.addEventListener("click", () => { const s = $("footerGameSelect"); s.value = "__add_game"; onFooterGameChange(s); });
   $("footerProfileSelect").addEventListener("change", (e) => onFooterProfileChange(e.target));
   document.querySelectorAll("#footerPlayModeSeg .seg-btn[data-playmode]").forEach((b) => b.addEventListener("click", async () => { const r = await api("/api/settings", "POST", { play_mode: b.dataset.playmode }); if (r.ok) { STATE = r.state; renderAll(); } }));
 

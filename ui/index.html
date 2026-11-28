@@ -1080,13 +1080,65 @@
         <section class="tab-pane" id="tab-settings">
           <div class="pane-head">
             <div>
-              <h2>ViceDeck Settings &amp; Runtime Control Center</h2>
-              <p class="sub">Full control over graphics, CLI launch args, multiplayer networking, workspace paths, preflight verification, updates, and environment switches.</p>
+              <h2>Settings</h2>
+              <p class="sub" id="settingsSubline">The settings that change your game. Switch to Advanced for everything else.</p>
             </div>
             <div class="pane-actions">
-              <button class="raised-btn raised-sm" id="settingsTourBtn" type="button">Guided Tour</button>
-              <button class="raised-btn raised-sm" id="openWizardFromSettingsBtn">⚙ Setup Wizard</button>
-              <button class="raised-btn raised-play-sm" id="saveSettingsBtn">Save &amp; Apply</button>
+              <div class="seg-group" id="settingsModeSeg" role="tablist" aria-label="Settings view">
+                <button class="seg-btn active" type="button" data-setmode="simple">Simple</button>
+                <button class="seg-btn" type="button" data-setmode="advanced">Advanced</button>
+              </div>
+              <button class="raised-btn raised-sm settings-adv-only" id="settingsTourBtn" type="button">Guided Tour</button>
+              <button class="raised-btn raised-sm" id="openWizardFromSettingsBtn">Run setup again</button>
+              <button class="raised-btn raised-play-sm settings-adv-only" id="saveSettingsBtn">Save &amp; Apply</button>
+            </div>
+          </div>
+
+          <!-- Simple view: mirrors of the real controls below (ui/settings-simple.js). Changes save right away. -->
+          <div class="settings-simple" id="settingsSimple">
+            <div class="grey-card ss-card">
+              <div class="card-head"><span>Playing</span></div>
+              <div class="ss-body">
+                <div class="ss-row" data-ss-row="ssRuntime">
+                  <div class="ss-label"><strong>Game engine</strong><span>The program that runs the game.</span></div>
+                  <select id="ssRuntime" class="grey-input" data-real="settingRuntime"></select>
+                </div>
+                <div class="ss-row" data-ss-row="ssLaunchMode">
+                  <div class="ss-label"><strong>Graphics settings come from</strong><span>The engine's own tuned settings are the safest start.</span></div>
+                  <select id="ssLaunchMode" class="grey-input" data-real="launchModeSel"></select>
+                </div>
+                <div class="ss-row" data-ss-row="ssPreset">
+                  <div class="ss-label"><strong>Graphics profile</strong><span id="ssPresetNote">Matched to your graphics card.</span></div>
+                  <select id="ssPreset" class="grey-input" data-real="settingPreset"></select>
+                </div>
+                <div class="ss-row" data-ss-row="ssDisplay">
+                  <div class="ss-label"><strong>Game window</strong><span>Window, borderless or full screen.</span></div>
+                  <div class="ss-pair">
+                    <select id="ssDisplay" class="grey-input" data-real="settingDisplayMode"></select>
+                    <select id="ssWindowSize" class="grey-input" data-real="settingWindowSize"></select>
+                  </div>
+                </div>
+                <div class="ss-row" data-ss-row="ssFps">
+                  <div class="ss-label"><strong>Frame rate limit</strong><span>Lower is cooler and quieter on laptops.</span></div>
+                  <select id="ssFps" class="grey-input" data-real="settingFpsCap"></select>
+                </div>
+              </div>
+            </div>
+            <div class="grey-card ss-card">
+              <div class="card-head"><span>While you play</span></div>
+              <div class="ss-body">
+                <label class="ss-check"><input type="checkbox" id="ssCloseOnPlay" data-real="settingCloseOnPlay" /> <span><strong>Hide ViceDeck while the game runs</strong></span></label>
+                <label class="ss-check"><input type="checkbox" id="ssBackup" data-real="settingBackupBeforePlay" /> <span><strong>Back up my saves before each game</strong> <em>Keeps the last 10.</em></span></label>
+                <label class="ss-check"><input type="checkbox" id="ssPower" data-real="settingHighPerfPower" /> <span><strong>Use the maximum performance power plan</strong> <em>Switches back when you stop.</em></span></label>
+                <label class="ss-check"><input type="checkbox" id="ssLowOverhead" data-real="settingLowOverheadMode" /> <span><strong>Keep ViceDeck quiet during play</strong> <em>Less background checking while the game runs.</em></span></label>
+              </div>
+            </div>
+            <div class="grey-card ss-card">
+              <div class="card-head"><span>ViceDeck</span></div>
+              <div class="ss-body">
+                <label class="ss-check"><input type="checkbox" id="ssAutoUpdates" data-real="settingAutoCheckUpdates" /> <span><strong>Check for updates automatically</strong></span></label>
+                <div class="ss-status muted" id="ssStatus" role="status" aria-live="polite">Changes save as soon as you make them.</div>
+              </div>
             </div>
           </div>
 
@@ -1557,8 +1609,9 @@
       <footer class="app-footer">
         <div class="footer-controls">
           <div class="footer-stack-field">
-            <span class="footer-lbl">TITLE</span>
-            <select id="footerGameSelect" class="raised-select footer-select"></select>
+            <span class="footer-lbl">GAME FILES</span>
+            <select id="footerGameSelect" class="raised-select footer-select hidden" aria-label="Game files"></select>
+            <button type="button" id="footerAddGameBtn" class="raised-btn raised-sm footer-add-game">+ Add game files…</button>
           </div>
           <div class="footer-stack-field">
             <span class="footer-lbl">PROFILE</span>
@@ -1921,6 +1974,7 @@
   <script src="local-sources.js"></script>
   <script src="bench.js"></script>
   <script src="launch-mode.js"></script>
+  <script src="settings-simple.js"></script>
   <script src="sessions.js"></script>
   <script src="home-bg.js"></script>
 </body>

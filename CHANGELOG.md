@@ -5,6 +5,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for `launcher_version` (in `app/config.example.json`).
 Release tags (`vX.Y.Z`) trigger `.github/workflows/release.yml`.
 
+## [Unreleased] — Phase 12: Simple and Advanced settings, and a GAME FILES button
+
+### Changed
+- **Settings opens in Simple.** One page with what changes your game: game engine, where graphics settings come from (the engine's own or your profile), graphics profile, game window and size, frame rate limit, four "while you play" options, and automatic updates. Changes save as soon as you make them. Settings the engine ignores stay greyed out, the same as in Advanced. **Advanced** is the full page as before (launch options, multiplayer, folders, environment, theme). The choice is remembered, and links into a specific Advanced section (tour, Guide, search) switch to Advanced by themselves. (`ui/settings-simple.js` mirrors the real controls, so there is one save path.)
+- **PLAY bar: TITLE is now GAME FILES.** With no game chosen it is a single **+ Add game files…** button. Once you pick the .exe it shows that file's name, with "Add or change game files…" in the same menu. The placeholder "Miami Simulator" entry is gone.
+
 ## [Unreleased] — Phase 11: setup anyone can finish, and calmer Repositories and News
 
 ### Changed
