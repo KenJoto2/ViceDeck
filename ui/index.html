@@ -98,7 +98,7 @@
         </div>
       </header>
 
-      <main class="stage">
+      <main class="stage home-stage">
         <div class="auto-update-banner hidden" id="autoUpdateBanner" role="status">
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;flex:1;">
             <span class="mandy-kicker-badge">UPDATE READY</span>
@@ -112,7 +112,7 @@
         </div>
 
         <!-- HOME -->
-        <section class="tab-pane active" id="tab-home">
+        <section class="tab-pane active home-pane" id="tab-home">
           <div class="crash-triage-banner hidden" id="crashTriageBanner" role="alert">
             <div class="crash-triage-head">
               <div class="crash-triage-title-row">
@@ -131,25 +131,39 @@
             </div>
           </div>
 
-          <div class="hero-card">
-            <img src="assets/hero-simple.jpg" alt="ViceDeck Horizon" class="hero-img-pan" />
-            <div class="hero-scrim"></div>
+          <!-- Animated background: fills Home (the area right of the side pane and above the footer). ui/home-bg.js -->
+          <div class="home-bg" id="homeBg" aria-hidden="true">
+            <div class="home-bg-img" id="homeBgImg"></div>
+            <div class="home-bg-glow"></div>
+            <div class="home-bg-sheen"></div>
+            <div class="home-bg-scrim" id="homeBgScrim"></div>
+          </div>
 
-            <div class="hero-top-row">
-              <div class="hero-title-lockup">
-                <span class="hero-kicker" id="heroKickerText">MIAMI SIMULATOR · AMD + NVIDIA + PROJECT MANDY HUB</span>
-                <h1 class="hero-heading">Vice<span class="vice-accent">Deck</span></h1>
-                <p class="hero-sub" id="heroStackSubtitle">NVIDIA 8GB Stack · NVIDIA 8GB Speed</p>
-                <p class="hero-sub hidden" id="heroCustomTagline" style="margin-top:2px;"></p>
-              </div>
-              <div class="hero-action-strip">
-                <button class="raised-btn raised-play-sm hidden" id="pagesDownloadHeroBtn">⬇ Download This Launcher</button>
-                <button class="raised-btn raised-outline" id="heroSetupWizardBtn">⚙ Setup Wizard</button>
-                <button class="raised-btn raised-outline" id="heroSetupFilesBtn">Paths &amp; Files</button>
-                <button class="raised-btn raised-outline" id="heroEasyForkBtn">⑂ Fork Edition</button>
-              </div>
+          <div class="home-top">
+            <div class="hero-title-lockup">
+              <span class="hero-kicker" id="heroKickerText">MIAMI SIMULATOR · AMD + NVIDIA + PROJECT MANDY HUB</span>
+              <h1 class="hero-heading">Vice<span class="vice-accent">Deck</span></h1>
+              <p class="hero-sub" id="heroStackSubtitle">NVIDIA 8GB Stack · NVIDIA 8GB Speed</p>
+              <p class="hero-sub hidden" id="heroCustomTagline"></p>
             </div>
-            <div class="home-custom-shortcuts" id="homeCustomShortcuts"></div>
+            <div class="hero-action-strip">
+              <button class="raised-btn raised-play-sm hidden" id="pagesDownloadHeroBtn">⬇ Download This Launcher</button>
+              <button class="glass-btn" id="heroSetupWizardBtn" title="Setup wizard">⚙ Setup</button>
+              <details class="home-more" id="homeMoreMenu">
+                <summary class="glass-btn" title="More">⋯</summary>
+                <div class="home-more-pop">
+                  <button type="button" id="heroSetupFilesBtn">Paths &amp; files</button>
+                  <button type="button" id="heroEasyForkBtn">⑂ Fork your own edition</button>
+                  <button type="button" id="homeBgSettingsBtn">🖼 Change background</button>
+                </div>
+              </details>
+            </div>
+          </div>
+          <div class="home-custom-shortcuts" id="homeCustomShortcuts"></div>
+
+          <div class="home-spacer"></div>
+
+          <div class="home-bottom">
             <div class="home-game-card" id="homeGameCard" aria-live="polite"></div>
 
             <div class="feed24-dock">
@@ -159,42 +173,48 @@
                   <span class="muted" id="feedSourceAge">Live</span>
                 </div>
                 <div class="feed24-controls">
-                  <button class="raised-btn raised-xs" id="feedPrevBtn" title="Previous">‹</button>
-                  <button class="raised-btn raised-xs" id="feedPauseBtn" title="Pause / Resume">Pause</button>
-                  <button class="raised-btn raised-xs" id="feedNextBtn" title="Next">›</button>
+                  <button class="feed-ctl" id="feedPrevBtn" title="Previous" aria-label="Previous">‹</button>
+                  <button class="feed-ctl" id="feedPauseBtn" title="Pause / Resume">Pause</button>
+                  <button class="feed-ctl" id="feedNextBtn" title="Next" aria-label="Next">›</button>
                 </div>
               </div>
               <div class="feed24-body-row">
                 <div class="feed24-copy">
                   <div class="feed24-title" id="feedTitle">Loading ViceDeck feed...</div>
-                  <div class="feed24-desc" id="feedDesc">Checking telemetry runs, commit approvals, P2P channels, and AMD + NVIDIA presets.</div>
+                  <div class="feed24-desc" id="feedDesc">Checking runtimes, presets and the community feed.</div>
                 </div>
-                <button class="raised-btn raised-sm" id="feedActionBtn">Inspect →</button>
+                <button class="feed-ctl feed-go" id="feedActionBtn">Inspect →</button>
               </div>
               <div class="feed24-bars" id="feedBars"></div>
             </div>
           </div>
 
-          <div class="home-lower">
-            <div class="grey-card">
-              <div class="card-head">
-                <span>QUICK MODS</span>
-                <span id="quickModsNativeChip" class="gw-chip gw-chip-warn hidden" title="Native launch starts the runtime the way its author does. Mod files are still staged; mod settings apply in Custom launch mode.">Mod settings off in native mode (files still staged)</span>
-                <div class="master-wrap">
-                  <span class="muted">Master</span>
-                  <label class="grey-switch"><input type="checkbox" id="masterModSwitch" checked /><span class="slider"></span></label>
-                </div>
+          <!-- Tray: quick mods and community stay one click away instead of filling the page -->
+          <div class="home-tray">
+            <button type="button" class="tray-tab" data-home-tray="mods" aria-expanded="false" aria-controls="homeTrayMods">
+              <span>Quick mods</span><span class="tray-count" id="homeModsCount">–</span><span class="tray-caret">▴</span>
+            </button>
+            <button type="button" class="tray-tab" data-home-tray="chat" aria-expanded="false" aria-controls="homeTrayChat">
+              <span>Community</span><span class="tray-count" id="homeChatCount">–</span><span class="tray-caret">▴</span>
+            </button>
+          </div>
+          <div class="home-tray-panel hidden" id="homeTrayMods">
+            <div class="card-head">
+              <span>QUICK MODS</span>
+              <span id="quickModsNativeChip" class="gw-chip gw-chip-warn hidden" title="Native launch starts the runtime the way its author does. Mod files are still staged; mod settings apply in Custom launch mode.">Mod settings off in native mode (files still staged)</span>
+              <div class="master-wrap">
+                <span class="muted">All mods</span>
+                <label class="grey-switch"><input type="checkbox" id="masterModSwitch" checked /><span class="slider"></span></label>
               </div>
-              <div class="quick-mods-grid" id="homeModCards"></div>
             </div>
-
-            <div class="grey-card">
-              <div class="card-head">
-                <span>COMMUNITY CHAT &amp; P2P PULSE</span>
-                <button class="raised-btn raised-xs" id="homeOpenMessagesBtn">Open Messages →</button>
-              </div>
-              <div class="news-list" id="homeChatList"></div>
+            <div class="quick-mods-grid" id="homeModCards"></div>
+          </div>
+          <div class="home-tray-panel hidden" id="homeTrayChat">
+            <div class="card-head">
+              <span>COMMUNITY CHAT &amp; P2P</span>
+              <button class="raised-btn raised-xs" id="homeOpenMessagesBtn">Open Messages →</button>
             </div>
+            <div class="news-list" id="homeChatList"></div>
           </div>
         </section>
 
@@ -1482,13 +1502,44 @@
                         <option value="compact">Compact (High Info Density)</option>
                       </select>
                     </label>
-                    <label>UI Font Scale (<span id="custFontScaleVal">100%</span>)
+                    <label><span>UI Font Scale (<span id="custFontScaleVal">100%</span>)</span>
                       <input type="range" id="custFontScaleRange" min="85" max="120" step="1" value="100" />
                     </label>
                   </div>
                   <label>Edition Badge Name <input type="text" id="custEditionName" class="grey-input rect-sm" placeholder="ViceDeck" /></label>
                   <label>Home Hero Kicker <input type="text" id="custHeroKicker" class="grey-input rect-sm" placeholder="MIAMI SIMULATOR · AMD + NVIDIA + PROJECT MANDY HUB" /></label>
                   <label>Home Hero Tagline (Optional) <input type="text" id="custHeroTagline" class="grey-input rect-sm" placeholder="Custom tagline shown under the Home Hero title..." /></label>
+                </div>
+              </div>
+
+              <div class="grey-card" id="homeBgCard">
+                <div class="card-head"><span>HOME BACKGROUND</span></div>
+                <div class="form-stack home-bg-settings">
+                  <div class="home-bg-preview" id="homeBgPreview" role="img" aria-label="Current Home background"></div>
+                  <div class="home-bg-controls">
+                    <div class="home-bg-choices" role="radiogroup" aria-label="Background image">
+                      <label class="check-row"><input type="radio" name="homeBgSrc" value="default" /> Default art</label>
+                      <label class="check-row"><input type="radio" name="homeBgSrc" value="skyline" /> ViceDeck skyline</label>
+                      <label class="check-row"><input type="radio" name="homeBgSrc" value="custom" /> My own image</label>
+                    </div>
+                    <div class="path-browse-row">
+                      <button type="button" class="raised-btn raised-sm" id="homeBgPickBtn">Choose image…</button>
+                      <button type="button" class="raised-btn raised-xs hidden" id="homeBgClearBtn">Remove my image</button>
+                      <input type="file" id="homeBgFile" accept="image/jpeg,image/png,image/webp" class="hidden" />
+                    </div>
+                    <div class="two-col">
+                      <label>Motion
+                        <select id="homeBgMotion" class="grey-input rect-sm">
+                          <option value="drift">Slow drift</option>
+                          <option value="still">Still</option>
+                        </select>
+                      </label>
+                      <label><span>Darken (<span id="homeBgDimVal">30%</span>)</span>
+                        <input type="range" id="homeBgDim" min="0" max="70" step="5" value="30" />
+                      </label>
+                    </div>
+                    <div class="muted" style="font-size:11.5px;" id="homeBgNote"></div>
+                  </div>
                 </div>
               </div>
 
@@ -1892,5 +1943,6 @@
   <script src="bench.js"></script>
   <script src="launch-mode.js"></script>
   <script src="sessions.js"></script>
+  <script src="home-bg.js"></script>
 </body>
 </html>

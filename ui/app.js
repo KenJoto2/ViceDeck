@@ -222,6 +222,9 @@ function defaultStaticConfig() {
       font_scale: 100,
       hero_kicker: "MIAMI SIMULATOR · AMD + NVIDIA + PROJECT MANDY HUB",
       hero_tagline: "",
+      home_bg: "default",
+      home_bg_motion: "drift",
+      home_bg_dim: 30,
       hidden_tabs: [],
       custom_shortcuts: [
         { id: "sc_mandy", label: "★ Project Mandy", action: "tab:repositories", icon: "★" },
@@ -1383,6 +1386,7 @@ async function mockPagesApi(path, method, body) {
       { kind: "runtime_bench", at: "preview", runtime_id: db.config.active_runtime, preset: db.config.active_preset, summary: { valid: true, method: "KLBF BM-v1", stamp: "CERTIFIED", avg_fps: 44.0, low1_fps: 30.2, freezes: 0, duration_s: 300 } }],
     runtime_bench: { available: true, kind: "klbf_bm_v1", label: "KLBF Lab BM-v1 (fixed 5:00 scene, input locked)", note: "Preview: in the launcher this starts the runtime in its own benchmark mode and reads the result file it writes.", source: "docs/klbf/BENCH-BM-V1.md" } };
   if (path === "/api/bench/start" || path === "/api/bench/cancel" || path === "/api/bench/runtime-start") return pagesNeedsLauncher("Benchmarks");
+  if (path.startsWith("/api/ui/background/")) return pagesNeedsLauncher("Using your own background image");
   if (path === "/api/prebuild/status") return { ok: true, supported: true, running: false, skipped: ["39f0e9aeb156a61c"], state: { status: "done", completed_at: "preview", attempts: [{}, {}], progress: [4800, 4800] } };
   if (path === "/api/prebuild/clear-skips") return pagesNeedsLauncher("Clearing the skip list");
   if (path.startsWith("/api/local/")) {
@@ -1454,6 +1458,7 @@ function switchTab(tabId) {
   document.querySelectorAll(".nav-item[data-tab]").forEach((el) => el.classList.toggle("active", el.dataset.tab === tabId));
   document.querySelectorAll(".tab-pane").forEach((el) => el.classList.toggle("active", el.id === `tab-${tabId}`));
   document.querySelector(".stage")?.classList.toggle("flush-stage", tabId === "messages");
+  document.querySelector(".stage")?.classList.toggle("home-stage", tabId === "home");
   if (!PAGES_MODE) {
     if (tabId === "dev") { loadRsiRuns(); loadGitDetails(); api("/api/dev/embed-visibility", "POST", { visible: true }); }
     else api("/api/dev/embed-visibility", "POST", { visible: false });
@@ -1688,7 +1693,7 @@ function applyUserCustomization(cfg) {
       const chip = document.createElement("button");
       chip.type = "button";
       chip.className = "home-shortcut-chip";
-      const iconHtml = sc.icon ? `<span>${esc(sc.icon)}</span>` : "";
+      const iconHtml = sc.icon && !String(sc.label || "").trim().startsWith(sc.icon) ? `<span>${esc(sc.icon)}</span>` : "";
       chip.innerHTML = `${iconHtml}<span>${esc(sc.label || sc.action || "Shortcut")}</span>`;
       chip.addEventListener("click", () => {
         const act = String(sc.action || "tab:home");

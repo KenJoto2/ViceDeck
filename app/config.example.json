@@ -1283,6 +1283,9 @@
     }
   ],
   "ui_customization": {
+    "home_bg": "default",
+    "home_bg_motion": "drift",
+    "home_bg_dim": 30,
     "theme_preset": "vice_neon",
     "accent_primary": "#e85d99",
     "accent_secondary": "#7b5cf6",

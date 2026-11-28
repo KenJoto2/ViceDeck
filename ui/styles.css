@@ -1088,3 +1088,86 @@ body.density-compact .nav-item { height: 31px; padding: 0 8px 0 11px; font-size:
 .compat-untested { background: rgba(148,163,184,.12); color: #cbd5e1; border-color: rgba(148,163,184,.3); }
 .bench-runtime { display: flex; flex-direction: column; gap: 4px; font-size: 12px; padding: 8px 10px; border-radius: 8px; background: rgba(59,130,246,.08); border: 1px solid rgba(59,130,246,.3); }
 .bench-runtime button { align-self: flex-start; margin-top: 2px; }
+
+/* Phase 7: Home as one calm stage over an animated background (ui/home-bg.js).
+   The background fills the stage (right of the side pane, above the footer). Only transform and opacity animate,
+   motion stops while a game runs, when Home is hidden and for prefers-reduced-motion. */
+.stage.home-stage { padding: 0; overflow: hidden; display: flex; flex-direction: column; position: relative; }
+.stage.home-stage > .auto-update-banner { position: relative; z-index: 6; margin: 12px 18px 0; }
+#tab-home.tab-pane.active { display: flex; flex-direction: column; flex: 1; min-height: 0; position: relative; padding: 22px 26px 14px; gap: 12px; animation: none; overflow: hidden; }
+#tab-home > :not(.home-bg) { position: relative; z-index: 2; }
+#tab-home .crash-triage-banner { z-index: 5; }
+
+.home-bg { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: #120f1f; contain: strict; }
+.home-bg-img { position: absolute; inset: -5%; background: center 62% / cover no-repeat; background-image: var(--home-bg-url, url("assets/hero-simple.jpg"));
+  transform: translate3d(var(--px, 0px), var(--py, 0px), 0) scale(1.05); will-change: transform; transition: opacity .6s ease; }
+.home-bg-img.drift { animation: homeDrift 80s ease-in-out infinite alternate; }
+@keyframes homeDrift {
+  0% { transform: translate3d(var(--px, 0px), var(--py, 0px), 0) scale(1.05); }
+  50% { transform: translate3d(calc(var(--px, 0px) - 1.6%), calc(var(--py, 0px) - 0.8%), 0) scale(1.09); }
+  100% { transform: translate3d(calc(var(--px, 0px) + 0.8%), calc(var(--py, 0px) + 0.4%), 0) scale(1.06); }
+}
+/* Warm sunset glow that breathes, and a soft light sheen that crosses now and then */
+.home-bg-glow { position: absolute; inset: 0; background: radial-gradient(60% 45% at 30% 52%, rgba(255, 150, 90, 0.30), transparent 70%); mix-blend-mode: screen; opacity: .35; }
+.home-bg-sheen { position: absolute; top: -20%; bottom: -20%; left: -40%; width: 35%; background: linear-gradient(100deg, transparent, rgba(255, 220, 255, 0.10), transparent); transform: translate3d(-60%, 0, 0) skewX(-12deg); opacity: 0; }
+.home-bg.moving .home-bg-glow { animation: homeGlow 14s ease-in-out infinite alternate; }
+.home-bg.moving .home-bg-sheen { animation: homeSheen 22s ease-in-out infinite; }
+@keyframes homeGlow { from { opacity: .22; } to { opacity: .5; } }
+@keyframes homeSheen { 0%, 62% { transform: translate3d(-60%, 0, 0) skewX(-12deg); opacity: 0; } 70% { opacity: 1; } 92%, 100% { transform: translate3d(420%, 0, 0) skewX(-12deg); opacity: 0; } }
+.home-bg-scrim { position: absolute; inset: 0;
+  background: linear-gradient(90deg, rgba(10, 10, 18, calc(var(--bg-dim, .3) + .35)) 0%, rgba(10, 10, 18, var(--bg-dim, .3)) 38%, rgba(10, 10, 18, calc(var(--bg-dim, .3) * .4)) 70%, transparent 100%),
+              linear-gradient(180deg, rgba(10, 10, 18, calc(var(--bg-dim, .3) * .6)) 0%, transparent 26%, transparent 55%, rgba(10, 10, 18, calc(var(--bg-dim, .3) + .45)) 100%); }
+.home-bg.paused .home-bg-img, .home-bg.paused .home-bg-glow, .home-bg.paused .home-bg-sheen { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .home-bg-img.drift, .home-bg.moving .home-bg-glow, .home-bg.moving .home-bg-sheen { animation: none !important; } .home-bg-sheen { display: none; } }
+
+.home-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+#tab-home .hero-heading { font-size: 46px; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.45); }
+#tab-home .hero-kicker { opacity: .85; }
+#tab-home .hero-sub { text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6); }
+.hero-action-strip { align-items: center; }
+.glass-btn { height: 32px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; border-radius: 8px; font-size: 12.5px; font-weight: 700; color: #f1ecf8;
+  background: rgba(16, 14, 26, 0.45); border: 1px solid rgba(255, 255, 255, 0.16); backdrop-filter: blur(8px); cursor: pointer; list-style: none; }
+.glass-btn:hover { background: rgba(30, 26, 46, 0.65); border-color: rgba(255, 255, 255, 0.28); }
+.home-more { position: relative; }
+.home-more > summary::-webkit-details-marker { display: none; }
+.home-more-pop { position: absolute; right: 0; top: 38px; min-width: 210px; display: flex; flex-direction: column; padding: 6px; border-radius: 10px; background: rgba(20, 18, 32, 0.94); border: 1px solid rgba(255, 255, 255, 0.14); box-shadow: 0 14px 32px rgba(0, 0, 0, 0.5); z-index: 20; }
+.home-more-pop button { text-align: left; padding: 8px 10px; border-radius: 6px; background: none; border: 0; color: #e8e4f0; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.home-more-pop button:hover { background: rgba(255, 255, 255, 0.08); }
+.home-spacer { flex: 1; min-height: 8px; }
+
+.home-bottom { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; align-items: end; }
+#tab-home .home-game-card { margin-top: 0; max-width: none; padding: 14px 16px; border-radius: 12px; background: rgba(14, 12, 24, 0.58); border: 1px solid rgba(255, 255, 255, 0.12); backdrop-filter: blur(10px); gap: 10px; font-size: 12.5px; }
+#tab-home .feed24-dock { background: rgba(14, 12, 24, 0.5); border-radius: 12px; padding: 12px 14px; box-shadow: none; border-color: rgba(255, 255, 255, 0.12); }
+#tab-home .feed24-title { font-size: 14px; }
+#tab-home .feed24-desc { font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.feed-ctl { height: 24px; min-width: 24px; padding: 0 8px; border-radius: 6px; font-size: 11px; font-weight: 700; color: #ddd6ea; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); cursor: pointer; }
+.feed-ctl:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
+.feed-go { height: 28px; white-space: nowrap; }
+
+.home-tray { display: flex; gap: 8px; }
+.tray-tab { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 999px; font-size: 12px; font-weight: 700; color: #e9e3f3;
+  background: rgba(14, 12, 24, 0.55); border: 1px solid rgba(255, 255, 255, 0.14); backdrop-filter: blur(8px); cursor: pointer; }
+.tray-tab:hover, .tray-tab[aria-expanded="true"] { border-color: rgba(232, 93, 153, 0.55); background: rgba(30, 20, 40, 0.7); }
+.tray-count { font-size: 10.5px; padding: 1px 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); color: #cfc7de; }
+.tray-caret { font-size: 9px; opacity: .7; transition: transform .15s; }
+.tray-tab[aria-expanded="true"] .tray-caret { transform: rotate(180deg); }
+.home-tray-panel { max-height: 42%; overflow: auto; border-radius: 12px; background: rgba(16, 14, 26, 0.86); border: 1px solid rgba(255, 255, 255, 0.12); backdrop-filter: blur(12px); flex-shrink: 0; }
+.home-tray-panel .card-head { position: sticky; top: 0; background: rgba(16, 14, 26, 0.96); z-index: 1; }
+.home-tray-panel .quick-mods-grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.home-tray-panel .news-list { padding: 4px 12px 10px; }
+
+@media (max-width: 1100px) {
+  .home-bottom { grid-template-columns: minmax(0, 1fr); }
+  #tab-home .feed24-dock { display: none; }
+  #tab-home .hero-heading { font-size: 38px; }
+}
+@media (max-height: 700px) { #tab-home .feed24-desc, #tab-home .feed24-bars { display: none; } }
+.home-bg-settings { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 14px; align-items: start; }
+.home-bg-preview { aspect-ratio: 16 / 9; border-radius: 8px; background: #151320 center / cover no-repeat; border: 1px solid var(--border-subtle); }
+.home-bg-controls { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.home-bg-choices { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+@media (max-width: 900px) { .home-bg-settings { grid-template-columns: minmax(0, 1fr); } }
+#tab-home > .home-top { z-index: 4; }
+/* On Home, the update banner stays one compact line; "View changes" still shows everything. */
+.stage.home-stage .vdu-changes, .stage.home-stage .vdu-chips, .stage.home-stage .vdu-banner-sub { display: none; }
+.stage.home-stage > :not(#tab-home):not(.tab-pane) { position: relative; z-index: 6; margin: 10px 18px 0; }

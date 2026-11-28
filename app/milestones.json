@@ -150,12 +150,13 @@
     },
     {
       "id": "p7_profiles_matrix",
-      "title": "Phase 7: Mod profiles, lighter navigation and the real launch matrix",
+      "title": "Phase 7: A calmer Home, mod profiles, lighter navigation and the real launch matrix",
       "status": "pending",
       "branch": "main",
       "phase": 7,
       "description": "Named mod profiles with load order, a lighter navigation, and every launch format verified on a real PC with the game installed.",
       "checks": [
+        "Home on an animated, replaceable background with a decluttered layout",
         "Mod profiles with drag-to-reorder load order",
         "Fewer top-level pages; Dev tools behind one entry",
         "Launch matrix (native / custom / dev docked) passes on a real install"

@@ -62,9 +62,10 @@ Method credited to KLBF Lab's BM-v1.
 - Runtimes that measure themselves are started in that mode and their result is read back: KLBF Lab BM-v1 (result JSON, only CERTIFIED runs compared) and VIctory-Hydra's world bench (`BENCH_RESULT`).
 - Ctrl+K is a command palette: Play or Stop, open the log, run preflight, open the benchmark, switch runtime.
 
-## Phase 7: Mod profiles, lighter navigation & the real launch matrix (planned)
-Named mod profiles with drag-to-reorder load order, fewer top-level pages, and every launch format (native, custom,
-dev docked) verified on a real PC with the game installed.
+## Phase 7: A calmer Home, mod profiles, lighter navigation & the real launch matrix (in progress)
+- ✅ Home on one animated background (replaceable image, drift or still, pauses while playing), decluttered.
+- Named mod profiles with drag-to-reorder load order, fewer top-level pages, and every launch format (native, custom,
+  dev docked) verified on a real PC with the game installed.
 
 ## Not planned
 Code or binaries from repos that claim to use leaked console files are not added or copied.

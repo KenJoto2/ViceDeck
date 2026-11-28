@@ -1,6 +1,7 @@
 import argparse
 import atexit
 import base64
+import binascii
 import ctypes
 import hashlib
 import hmac
@@ -96,6 +97,7 @@ MIME_TYPES = {
     ".jpeg": "image/jpeg",
     ".svg": "image/svg+xml",
     ".ico": "image/x-icon",
+    ".webp": "image/webp",
 }
 
 _FALLBACK_GPU_INFO: dict[str, Any] | None = None
@@ -1546,6 +1548,7 @@ class LauncherState:
                 "active_launch_mode": runtime_adapters.launch_mode(active_rt, self.config) if active_rt else "custom",
                 "mod_reach": _mod_reach(self.config.get("mods") or [], active_rt),
                 "launch_timeline": getattr(self, "launch_timeline", None),
+                "home_bg": home_bg_info(),
                 "last_session": _last_session(),
                 "compat": compat_verdicts(),
                 "runtimes_info": [self.enrich_runtime(r) for r in self.config.get("runtimes", [])],
@@ -5950,6 +5953,8 @@ def _pick_os_path(kind: str, title: str, filetypes: str = "all") -> dict[str, An
     else:
         if filetypes == "exe":
             ft = [("Executable", "*.exe"), ("All Files", "*.*")]
+        elif filetypes == "image":
+            ft = [("Images", "*.jpg;*.jpeg;*.png;*.webp"), ("All Files", "*.*")]
         elif filetypes == "local":
             ft = [("Repo / runtime / mod files", "*.zip;*.exe;*.json;*.asi;*.rpf;*.dll"), ("All Files", "*.*")]
         else:
@@ -7772,7 +7777,24 @@ def _sanitize_ui_customization(body: dict[str, Any], current: dict[str, Any] | N
             if len(custom_shortcuts) >= 8:
                 break
 
+    bg = str(_pick("home_bg", "default") or "default").strip().lower()
+    if bg not in ("default", "skyline", "custom"):
+        bg = "default"
+    motion = str(_pick("home_bg_motion", "drift") or "drift").strip().lower()
+    if motion not in ("drift", "still"):
+        motion = "drift"
+    try:
+        raw_dim = _pick("home_bg_dim", 30)
+        if isinstance(raw_dim, bool):
+            raise ValueError("bool")
+        bg_dim = max(0, min(70, int(raw_dim)))
+    except (TypeError, ValueError):
+        bg_dim = 30
+
     return {
+        "home_bg": bg,
+        "home_bg_motion": motion,
+        "home_bg_dim": bg_dim,
         "theme_preset": preset,
         "accent_primary": accent_primary,
         "accent_secondary": accent_secondary,
@@ -7783,6 +7805,73 @@ def _sanitize_ui_customization(body: dict[str, Any], current: dict[str, Any] | N
         "hidden_tabs": hidden_tabs,
         "custom_shortcuts": custom_shortcuts,
     }
+
+
+HOME_BG_DIR = ROOT / "workspace" / "user"  # user data: survives updates and rollbacks
+HOME_BG_MAX_BYTES = 15 * 1024 * 1024
+_HOME_BG_MAGIC = ((b"\xff\xd8\xff", ".jpg"), (b"\x89PNG\r\n\x1a\n", ".png"), (b"RIFF", ".webp"))
+
+
+def _home_bg_file() -> Path | None:
+    for ext in (".jpg", ".png", ".webp"):
+        p = HOME_BG_DIR / f"home-bg{ext}"
+        if p.is_file():
+            return p
+    return None
+
+
+def home_bg_info() -> dict[str, Any]:
+    f = _home_bg_file()
+    return {"custom": bool(f), "v": int(f.stat().st_mtime) if f else 0}
+
+
+def _home_bg_ext(data: bytes) -> str:
+    for magic, ext in _HOME_BG_MAGIC:
+        if data.startswith(magic) and (ext != ".webp" or data[8:12] == b"WEBP"):
+            return ext
+    return ""
+
+
+def set_home_background(data: bytes) -> dict[str, Any]:
+    """Store the user's own Home background (JPEG / PNG / WebP) in workspace/user and select it."""
+    if not data:
+        return {"ok": False, "error": "No image data."}
+    if len(data) > HOME_BG_MAX_BYTES:
+        return {"ok": False, "error": "That image is over 15 MB. Pick a smaller one."}
+    ext = _home_bg_ext(data)
+    if not ext:
+        return {"ok": False, "error": "Use a JPEG, PNG or WebP image."}
+    HOME_BG_DIR.mkdir(parents=True, exist_ok=True)
+    for old in HOME_BG_DIR.glob("home-bg.*"):
+        try:
+            old.unlink()
+        except OSError:
+            pass
+    target = HOME_BG_DIR / f"home-bg{ext}"
+    tmp = target.with_suffix(ext + ".tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, target)
+    with STATE.lock:
+        uc = dict(STATE.config.get("ui_customization") or {})
+        uc["home_bg"] = "custom"
+        STATE.config["ui_customization"] = _sanitize_ui_customization(uc, uc)
+        STATE.save_config()
+    return {"ok": True, "message": "Home background updated.", "home_bg": home_bg_info(), "state": STATE.snapshot()}
+
+
+def clear_home_background() -> dict[str, Any]:
+    for old in HOME_BG_DIR.glob("home-bg.*"):
+        try:
+            old.unlink()
+        except OSError:
+            pass
+    with STATE.lock:
+        uc = dict(STATE.config.get("ui_customization") or {})
+        if uc.get("home_bg") == "custom":
+            uc["home_bg"] = "default"
+        STATE.config["ui_customization"] = _sanitize_ui_customization(uc, uc)
+        STATE.save_config()
+    return {"ok": True, "message": "Your own background was removed.", "home_bg": home_bg_info(), "state": STATE.snapshot()}
 
 
 def _find_agent_by_id(agent_id: str) -> dict[str, Any] | None:
@@ -9429,6 +9518,15 @@ class Handler(BaseHTTPRequestHandler):
                 pass
             return
 
+        if path == "/api/ui/background":
+            f = _home_bg_file()
+            if not f:
+                self.send_error(HTTPStatus.NOT_FOUND, "No custom background"); return
+            data = f.read_bytes()
+            self.send_response(200); self.send_header("Content-Type", MIME_TYPES.get(f.suffix.lower(), "application/octet-stream"))
+            self.send_header("Content-Length", str(len(data))); self.send_header("Cache-Control", "private, max-age=86400")
+            self.end_headers(); self.wfile.write(data); return
+
         rel = "index.html" if path == "/" else path.lstrip("/")
         target = (UI_DIR / rel).resolve()
         if not target.is_relative_to(UI_DIR.resolve()) or not target.is_file():
@@ -10114,6 +10212,27 @@ class Handler(BaseHTTPRequestHandler):
             CHAT_HUB.receive_message(msg, relay=True)
             return self._send_json(200, {"ok": True, "card": card})
 
+        if path == "/api/ui/background/upload":
+            raw = str(body.get("data_url") or "")
+            b64 = raw.split(",", 1)[1] if raw.startswith("data:") and "," in raw else raw
+            try:
+                data = base64.b64decode(b64, validate=True)
+            except (ValueError, binascii.Error):
+                return self._send_json(400, {"ok": False, "error": "The image could not be read."})
+            res = set_home_background(data)
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/ui/background/pick":
+            picked = _pick_os_path("file", "Pick a Home background image", "image")
+            if not picked.get("ok") or not picked.get("path"):
+                return self._send_json(200, {"ok": False, "error": picked.get("error") or "No image picked."})
+            try:
+                data = Path(str(picked["path"])).read_bytes()[: HOME_BG_MAX_BYTES + 1]
+            except OSError as e:
+                return self._send_json(400, {"ok": False, "error": f"Could not read that file: {e}"})
+            res = set_home_background(data)
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/ui/background/clear":
+            return self._send_json(200, clear_home_background())
         if path == "/api/customize":
             with STATE.lock:
                 ui_cust = _sanitize_ui_customization(body, STATE.config.get("ui_customization"))

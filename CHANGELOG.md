@@ -5,6 +5,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for `launcher_version` (in `app/config.example.json`).
 Release tags (`vX.Y.Z`) trigger `.github/workflows/release.yml`.
 
+## [Unreleased] — Phase 7 (part 1): an animated Home background and a calmer Home
+
+### Added
+- **Animated Home background** (`ui/home-bg.js`): the image fills Home (right of the side pane, above the PLAY bar) with a slow drift, a breathing sunset glow, an occasional light sheen and slight mouse parallax. Only `transform` and `opacity` animate, and it pauses while a game runs, when Home is not shown or the window is in the background, and for `prefers-reduced-motion`.
+- **Home background setting** (Settings → Customize → Home background): *Default art* (`ui/assets/home-bg/default.jpg`, one replaceable file; if it is removed Home falls back to ViceDeck's skyline), *ViceDeck skyline*, or *My own image* (JPEG/PNG/WebP, resized to 2560 px at most and stored in `workspace/user/home-bg.*`, so updates and rollbacks keep it). Motion (slow drift / still) and Darken (0–70 %). `/api/ui/background`, `/api/ui/background/upload`, `/api/ui/background/pick`, `/api/ui/background/clear`; `ui_customization.home_bg`, `home_bg_motion`, `home_bg_dim`.
+
+### Changed
+- **Home is decluttered:** one full-height stage instead of a framed hero plus two cards. The title sits top left; **Setup** and a **⋯** menu (paths and files, fork your edition, change background) replace three buttons; the game card and a slimmer news dock sit at the bottom; **Quick mods** and **Community** moved into two buttons that open a panel on demand. On Home, the update banner is one line ("View changes" still lists everything).
+- Pinned shortcuts no longer show their icon twice when the label already starts with it.
+
 ## [Unreleased] — Phase 6: compatibility verdicts, runtimes' own benchmarks and a command palette
 
 ### Added
