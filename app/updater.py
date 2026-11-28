@@ -12,6 +12,7 @@ import os
 import py_compile
 import re
 import shutil
+import subprocess
 import tempfile
 import threading
 import time
@@ -24,6 +25,11 @@ from typing import Any
 _STAGING_DIRNAME = ".update_staging"
 _BACKUP_ROOT_DIRNAME = ".update_backup"
 _PENDING_FILENAME = ".update_pending.json"
+_RELEASE_MANIFEST_FILENAME = ".update_manifest.json"
+_GIT_ROLLBACK_FILENAME = ".update_git_rollback.json"
+# Only files under these top-level folders are ever deleted by a ZIP update
+# (when they were part of the previous release but are gone from the new one).
+_PRUNABLE_TOP_DIRS = ("app", "ui")
 _MAX_BACKUPS = 2
 
 _RATE_LIMIT_LOCK = threading.Lock()
@@ -202,7 +208,7 @@ def _is_protected_rel(rel_posix: str, protected: set[str]) -> bool:
     parts = PurePosixPath(rel_posix).parts
     if not parts:
         return True
-    if parts[0] in {".git", _STAGING_DIRNAME, _BACKUP_ROOT_DIRNAME, _PENDING_FILENAME}:
+    if parts[0] in {".git", _STAGING_DIRNAME, _BACKUP_ROOT_DIRNAME, _PENDING_FILENAME, _RELEASE_MANIFEST_FILENAME, _GIT_ROLLBACK_FILENAME}:
         return True
     if parts[0] in protected or rel_posix in protected:
         return True
@@ -250,11 +256,13 @@ def list_update_backups(root: Path) -> list[dict[str, Any]]:
             continue
         existing = manifest.get("existing_files") or []
         added = manifest.get("added_files") or []
+        deleted = manifest.get("deleted_files") or []
         created_at = float(manifest.get("created_at") or child.stat().st_mtime)
         snapshots.append({
             "backup_id": str(manifest.get("backup_id") or child.name),
             "created_at": created_at,
-            "file_count": len(existing) + len(added),
+            "file_count": len(existing) + len(added) + len(deleted),
+            "deleted_count": len(deleted),
         })
     snapshots.sort(key=lambda item: (item["created_at"], item["backup_id"]), reverse=True)
     return snapshots
@@ -270,6 +278,62 @@ def _prune_old_backups(root: Path, max_backups: int = _MAX_BACKUPS) -> None:
         stale_dir = backup_root / stale["backup_id"]
         if stale_dir.is_dir():
             shutil.rmtree(stale_dir, ignore_errors=True)
+
+
+def _read_release_manifest(root: Path) -> list[str] | None:
+    """Return the file list recorded for the currently installed release, or None."""
+    path = Path(root) / _RELEASE_MANIFEST_FILENAME
+    if not path.is_file():
+        # Fresh release installs ship tools/build_release.py's release-manifest.json
+        # ({"files": [{"path": ...}, ...]}); use it until our own manifest exists.
+        path = Path(root) / "release-manifest.json"
+        if not path.is_file():
+            return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    files = data.get("files") if isinstance(data, dict) else None
+    if not isinstance(files, list):
+        return None
+    out: list[str] = []
+    for f in files:
+        if isinstance(f, str):
+            out.append(f)
+        elif isinstance(f, dict) and isinstance(f.get("path"), str):
+            out.append(f["path"])
+    return out
+
+
+def _write_release_manifest(root: Path, files: list[str] | None) -> None:
+    """Record (or clear, when *files* is None) the installed release file list."""
+    path = Path(root) / _RELEASE_MANIFEST_FILENAME
+    if files is None:
+        try:
+            path.unlink()
+        except OSError:
+            pass
+        return
+    _atomic_write_json(path, {"updated_at": time.time(), "files": sorted(set(files))})
+
+
+def _stale_release_files(prev_files: list[str] | None, new_files: set[str], root: Path, protected: set[str]) -> list[str]:
+    """Files of the previous release (inside app/ or ui/) that the new archive no longer ships."""
+    stale: list[str] = []
+    for rel_posix in prev_files or []:
+        try:
+            posix_rel = _validate_rel_path(rel_posix)
+        except ValueError:
+            continue
+        rel_posix = posix_rel.as_posix()
+        if rel_posix in new_files or not posix_rel.parts or posix_rel.parts[0] not in _PRUNABLE_TOP_DIRS:
+            continue
+        if _is_protected_rel(rel_posix, protected):
+            continue
+        live = root / Path(*posix_rel.parts)
+        if live.is_file() and not live.is_symlink():
+            stale.append(rel_posix)
+    return sorted(set(stale))
 
 
 def stage_and_apply_zip_update(
@@ -365,6 +429,13 @@ def stage_and_apply_zip_update(
 
         existing_files: list[str] = []
         added_files: list[str] = []
+        prev_release = _read_release_manifest(root_path)
+        deleted_files = _stale_release_files(prev_release, staged_set, root_path, protected)
+        for rel_posix in deleted_files:
+            rel_parts = PurePosixPath(rel_posix).parts
+            bak_file = backup_dir / Path(*rel_parts)
+            bak_file.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(root_path / Path(*rel_parts), bak_file)
         for rel_posix in staged_files:
             if _is_protected_rel(rel_posix, protected):
                 continue
@@ -385,6 +456,8 @@ def stage_and_apply_zip_update(
                 "created_at": time.time(),
                 "existing_files": existing_files,
                 "added_files": added_files,
+                "deleted_files": deleted_files,
+                "prev_release_files": prev_release,
             },
         )
         _prune_old_backups(root_path, _MAX_BACKUPS)
@@ -400,6 +473,16 @@ def stage_and_apply_zip_update(
             _atomic_write_bytes(dst_file, src_file.read_bytes())
             updated_files.append(rel_posix)
 
+        removed_files: list[str] = []
+        for rel_posix in deleted_files:
+            live = root_path / Path(*PurePosixPath(rel_posix).parts)
+            try:
+                live.unlink()
+                removed_files.append(rel_posix)
+            except OSError:
+                pass
+        _write_release_manifest(root_path, staged_files)
+
         # Stage 5: Watchdog Marker
         _atomic_write_json(
             root_path / _PENDING_FILENAME,
@@ -413,6 +496,7 @@ def stage_and_apply_zip_update(
         return {
             "ok": True,
             "updated_files": updated_files,
+            "deleted_files": removed_files,
             "backup_id": backup_id,
             "backup_count": len(list_update_backups(root_path)),
         }
@@ -431,6 +515,12 @@ def rollback_last_update(
     protected = _normalize_protected(protected_paths)
 
     target_id = backup_id.strip()
+    if target_id.startswith("git:") or (not target_id and (root_path / ".git").exists() and (root_path / _GIT_ROLLBACK_FILENAME).is_file()):
+        git_rec = read_git_update(root_path) or {}
+        zip_snaps = list_update_backups(root_path)
+        newest_zip = float(zip_snaps[0]["created_at"]) if zip_snaps else 0.0
+        if target_id.startswith("git:") or float(git_rec.get("ts") or 0.0) >= newest_zip:
+            return rollback_git_update(root_path)
     if not target_id:
         snapshots = list_update_backups(root_path)
         if not snapshots:
@@ -455,6 +545,15 @@ def rollback_last_update(
             _atomic_write_bytes(dst_file, bak_file.read_bytes())
             restored_files.append(rel_posix)
 
+    for rel_posix in manifest.get("deleted_files") or []:
+        if _is_protected_rel(rel_posix, protected):
+            continue
+        rel_parts = PurePosixPath(rel_posix).parts
+        bak_file = backup_dir / Path(*rel_parts)
+        if bak_file.is_file():
+            _atomic_write_bytes(root_path / Path(*rel_parts), bak_file.read_bytes())
+            restored_files.append(rel_posix)
+
     for rel_posix in manifest.get("added_files") or []:
         if _is_protected_rel(rel_posix, protected):
             continue
@@ -464,6 +563,10 @@ def rollback_last_update(
             added_file.unlink()
             removed_added_files.append(rel_posix)
 
+    if "prev_release_files" in manifest:
+        prev = manifest.get("prev_release_files")
+        _write_release_manifest(root_path, prev if isinstance(prev, list) else None)
+
     mark_boot_healthy(root_path)
     return {
         "ok": True,
@@ -471,6 +574,96 @@ def rollback_last_update(
         "restored_files": restored_files,
         "removed_added_files": removed_added_files,
     }
+
+
+def _git(root: Path, args: list[str], timeout: int = 30) -> tuple[int, str]:
+    """Run ``git -C root ...`` returning ``(returncode, combined output)``."""
+    flags = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(root), *args],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            timeout=timeout,
+            creationflags=flags,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return 1, str(exc)
+    return proc.returncode, (proc.stdout or "").strip()
+
+
+def record_git_update(root: Path, old_head: str, new_head: str, branch: str = "") -> None:
+    """Remember the pre-update HEAD so a git-mode update can be rolled back."""
+    _atomic_write_json(
+        Path(root) / _GIT_ROLLBACK_FILENAME,
+        {"old_head": old_head, "new_head": new_head, "branch": branch, "ts": time.time()},
+    )
+
+
+def read_git_update(root: Path) -> dict[str, Any] | None:
+    """Return the recorded git-mode update (old/new HEAD), or None."""
+    path = Path(root) / _GIT_ROLLBACK_FILENAME
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def rollback_git_update(root: Path) -> dict[str, Any]:
+    """Move HEAD back to the commit recorded before the last git-mode update.
+
+    Uses ``git reset --keep`` so uncommitted local edits are preserved (git
+    refuses instead of overwriting them).
+    """
+    root_path = Path(root).resolve()
+    info = read_git_update(root_path)
+    old_head = str((info or {}).get("old_head") or "").strip()
+    if not old_head or not _SHA_RE.match(old_head):
+        return {"ok": False, "error": "No recorded git update to roll back."}
+    rc, out = _git(root_path, ["reset", "--keep", old_head])
+    if rc != 0:
+        return {"ok": False, "error": f"git reset --keep {old_head[:10]} failed: {out[:200]}"}
+    try:
+        (root_path / _GIT_ROLLBACK_FILENAME).unlink()
+    except OSError:
+        pass
+    mark_boot_healthy(root_path)
+    return {
+        "ok": True,
+        "mode": "git",
+        "backup_id": f"git:{old_head[:10]}",
+        "restored_head": old_head,
+        "restored_files": [],
+        "removed_added_files": [],
+    }
+
+
+def compile_check_files(root: Path, rel_paths: list[str]) -> str:
+    """py_compile each existing ``.py`` file in *rel_paths*; return an error string or ''."""
+    root_path = Path(root)
+    fd, tmp_name = tempfile.mkstemp(prefix=".vd_pycheck.", suffix=".pyc")
+    os.close(fd)
+    try:
+        for rel in rel_paths:
+            if not rel.endswith(".py"):
+                continue
+            py_file = root_path / Path(*PurePosixPath(rel.replace("\\", "/")).parts)
+            if not py_file.is_file():
+                continue
+            try:
+                py_compile.compile(str(py_file), cfile=tmp_name, doraise=True)
+            except py_compile.PyCompileError as exc:
+                return f"{rel}: {exc}"
+    finally:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+    return ""
 
 
 def mark_boot_healthy(root: Path) -> bool:

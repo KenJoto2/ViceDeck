@@ -2,6 +2,7 @@ let STATE = null;
 let CHAT = null;
 let APPROVALS = [];
 let AGENT_PLAN = [];
+let AGENT_PLAN_ID = "";
 let SELECTED_REPOS = new Set();
 let ACTIVE_ROOM = "general-lobby";
 let CHAT_UNREAD = 0;
@@ -18,6 +19,7 @@ let REPO_VENDOR_FILTER = "all";
 let PAGES_MODE = false;
 let PAGES_TIMER = null;
 let DISCOVER_RESULTS = [];
+let DISCOVER_SORT = "score";
 let UPDATES_STATE = null;
 let MEGAFORK_LAST = null;
 let LAST_FORK_BROWSER_URL = "https://github.com/Marvisak/VIctory/fork";
@@ -540,7 +542,7 @@ async function mockPagesApi(path, method, body) {
         { tool: "set_env" }, { tool: "scan_repos" }, { tool: "discover_repos" },
         { tool: "check_updates" }, { tool: "integrate_update" }, { tool: "build_megafork" },
         { tool: "import_repos" }, { tool: "install_runtime" }, { tool: "aggregate_forks" },
-        { tool: "submit_approval" }, { tool: "approve_commit" },
+        { tool: "submit_approval" },
         { tool: "install_warehouse_mod" }, { tool: "run_preflight" },
       ],
     };
@@ -650,8 +652,8 @@ async function mockPagesApi(path, method, body) {
   if (path === "/api/launch/preview") {
     const snap = buildPagesSnapshot();
     const args = db.config.launch_args ? ` ${db.config.launch_args}` : "";
-    const dm = db.config.display_mode === "fullscreen" ? "--fullscreen" : "--windowed";
-    return { ok: true, cmd: ["victory.exe", "run", "--console", db.config.console || "profile-s", "--execute", db.config.game?.exe || "MiamiSimulator.exe", dm], cmd_str: `victory.exe run --console ${db.config.console || "profile-s"} --execute ${db.config.game?.exe || "MiamiSimulator.exe"} ${dm}${args}`, cwd: "./workspace/miami-simulator", staged_overlay: ["vicedeck_active_mods.json", "vicedeck_mp.json"], env: snap.effective_env, env_count: Object.keys(snap.effective_env).length };
+    const dm = db.config.display_mode === "fullscreen" ? "--fullscreen" : db.config.display_mode === "borderless" ? "--borderless" : "--windowed";
+    return { ok: true, cmd: ["victory.exe", "run", "--console", db.config.console || "profile-s", dm, "--execute", db.config.game?.exe || "MiamiSimulator.exe"], cmd_str: `victory.exe run --console ${db.config.console || "profile-s"}${args} ${dm} --execute ${db.config.game?.exe || "MiamiSimulator.exe"}`, cwd: "./workspace/miami-simulator", staged_overlay: ["vicedeck_active_mods.json", "vicedeck_mp.json"], env: snap.effective_env, env_count: Object.keys(snap.effective_env).length };
   }
   if (path === "/api/settings") {
     Object.entries(body || {}).forEach(([k, v]) => {
@@ -698,7 +700,7 @@ async function mockPagesApi(path, method, body) {
       score_reasons: [r.category === "megafork" ? "MegaFork" : r.category === "main" ? "Curated Mainline" : "GPU Fork", "PortWatch verified"],
       already_tracked: true,
     })).filter((r) => (vf === "all" || r.vendor === vf) && (cf === "all" || r.category === cf) && (!q || `${r.repo} ${r.tag}`.toLowerCase().includes(q)));
-    return { ok: true, count: rows.length, portwatch_updated: "Pages Preview", results: rows };
+    return { ok: true, count: rows.length, portwatch_updated: "Pages Preview", sort: body?.sort === "rising" ? "rising" : "score", history_days: 0, results: rows };
   }
   if (path === "/api/updates/status" || path === "/api/updates/check") {
     return { ok: true, last_checked: "Preview Live", tracker_updated: "Pages Preview", new_count: (db.updates || []).filter((u) => u.status === "new").length, updates: db.updates || [], portwatch_changes: db.pw_changes || [], portwatch_candidates: db.pw_candidates || [] };
@@ -1043,7 +1045,10 @@ async function mockPagesApi(path, method, body) {
   if (path === "/api/chat/rooms") { const id = body.name.toLowerCase().replace(/[^a-z0-9-]+/g, "-"); db.chat.rooms.push({ id, name: id, topic: "Preview channel" }); savePagesDB(); return db.chat; }
   if (path === "/api/chat/peers") {
     db.chat.peers = db.chat.peers || [];
-    if (body?.action === "remove" || body?.remove_id) {
+    if (body?.action === "approve" && body?.url) {
+      const url = String(body.url).trim();
+      if (!db.chat.peers.find((p) => p.url === url)) db.chat.peers.push({ id: `peer_${Date.now().toString(16)}`, name: String(body.name || url), url, online: true, latency_ms: 4 });
+    } else if (body?.action === "remove" || body?.remove_id) {
       const rem = body.remove_id || body.id;
       db.chat.peers = db.chat.peers.filter((p) => p.id !== rem && p.url !== body.url);
     } else if (body?.url) {
@@ -1385,12 +1390,29 @@ async function mockPagesApi(path, method, body) {
   return { ok: true, message: "Preview mode action simulated." };
 }
 
+// The backend issues a per-boot HttpOnly session cookie when it serves index.html. After a backend
+// restart the old cookie is rejected (401); reload once to pick up the new one (rate-limited to avoid loops).
+function handleSessionExpired() {
+  let last = 0;
+  try { last = Number(sessionStorage.getItem("vd_session_reload_ts") || 0); } catch (_) {}
+  if (Date.now() - last < 15000) return false;
+  try { sessionStorage.setItem("vd_session_reload_ts", String(Date.now())); } catch (_) {}
+  location.reload();
+  return true;
+}
+
 async function api(path, method = "GET", body = null) {
   if (PAGES_MODE) return mockPagesApi(path, method, body);
-  const opts = { method, headers: { "Content-Type": "application/json" } };
-  if (body !== null) opts.body = JSON.stringify(body);
+  const opts = { method, credentials: "same-origin", headers: {} };
+  if (method !== "GET") {
+    opts.headers["Content-Type"] = "application/json";
+    opts.body = JSON.stringify(body ?? {});
+  }
   try {
     const res = await fetch(path, opts);
+    if (res.status === 401) handleSessionExpired();
+    const ctype = res.headers.get("Content-Type") || "";
+    if (!ctype.includes("application/json")) return { ok: false, error: `HTTP ${res.status}` };
     return await res.json();
   } catch (err) {
     return { ok: false, error: err?.message || "Connection interrupted" };
@@ -1496,6 +1518,7 @@ function renderStatusControls(status, hw, tel) {
   $("footerRunWrap").classList.toggle("hidden", !running);
   $("devLaunchInsideBtn").classList.toggle("hidden", running);
   $("vhudStopBtn").classList.toggle("hidden", !running);
+  $("sideCancelJobBtn")?.classList.toggle("hidden", !building);
 
   if (running) {
     $("sideStatusBadge").textContent = "LIVE"; $("sideStatusBadge").className = "status-badge running";
@@ -1995,7 +2018,12 @@ function renderChatAll() {
   if (!peers.length) pList.innerHTML = `<div class="muted" style="padding:10px;font-size:11.5px;line-height:1.45;">Listening on UDP 18429 for LAN/VPN peers. Click <strong>+</strong> above to add any friend or server URL.</div>`;
   else peers.forEach((p) => {
     const d = document.createElement("div"); d.className = "chat-peer-row";
-    d.innerHTML = `<div class="news-title"><span><span class="tray-dot ${p.online ? "on" : ""}" style="display:inline-block;margin-right:5px;"></span>${esc(p.name)}</span><span class="news-tag">${p.online ? `${Number(p.latency_ms ?? 1)}ms` : "offline"}</span></div><div class="muted" style="font-size:10.5px;">${esc(p.url)}</div>`;
+    const pending = p.discovered && !p.trusted;
+    d.innerHTML = `<div class="news-title"><span><span class="tray-dot ${p.online ? "on" : ""}" style="display:inline-block;margin-right:5px;"></span>${esc(p.name)}</span><span class="news-tag">${pending ? "discovered" : (p.online ? `${Number(p.latency_ms ?? 1)}ms` : "offline")}</span></div><div class="muted" style="font-size:10.5px;">${esc(p.url)}</div>${pending ? `<button type="button" class="raised-btn raised-xs chat-peer-approve" style="margin-top:4px;" title="Trust this LAN peer so your messages are relayed to it">Approve</button>` : ""}`;
+    if (pending) d.querySelector(".chat-peer-approve")?.addEventListener("click", async () => {
+      const r = await api("/api/chat/peers", "POST", { action: "approve", url: p.url, name: p.name });
+      if (r.ok) { CHAT = r; renderChatAll(); showToast(`Approved ${p.name}`); } else showToast(r.error || "Approve failed");
+    });
     pList.appendChild(d);
   });
 }
@@ -2138,7 +2166,7 @@ function renderWarehouse() {
           <img src="${whIcon}" style="width:40px;height:40px;border-radius:6px;" />
           <div>
             <div class="rt-name">${esc(w.name)}</div>
-            <div class="rt-meta">${esc(w.version || "v1.0")} · ${esc(w.author || "Community")}</div>
+            <div class="rt-meta">${esc(w.version || "v1.0")} · ${esc(w.author || "Community")}${w.kind === "config_template" ? ` · <span class="news-tag" title="Only writes config files; needs runtime support">CONFIG TEMPLATE</span>` : ""}</div>
           </div>
         </div>
         <span class="cat-pill ${whCatCls}">${whCatLabel}</span>
@@ -2273,7 +2301,8 @@ async function previewLaunchCommand() {
   const r = await api("/api/launch/preview", "POST", {});
   const box = $("launchPreviewBox");
   if (box && r.ok) {
-    box.textContent = `CMD: ${r.cmd_str}\nCWD: ${r.cwd}\nPRIORITY: ${r.process_priority || "high"} | ENV VARS: ${r.env_count}\nOVERLAY FILES: ${(r.staged_overlay || []).join(", ") || "(staged at play)"}`;
+    const warn = (r.warnings || []).length ? `⚠ ${r.warnings.join("\n⚠ ")}\n\n` : "";
+    box.textContent = `${warn}CMD: ${r.cmd_str}\nCWD: ${r.cwd}\nPRIORITY: ${r.process_priority || "high"} | ENV VARS: ${r.env_count}\nOVERLAY FILES: ${(r.staged_overlay || []).join(", ") || "(staged at play)"}`;
   } else if (box) {
     box.textContent = r.error || "Unable to build preview.";
   }
@@ -2364,7 +2393,7 @@ function renderSettings() {
   if ($("settingMpRole")) $("settingMpRole").value = mp.role || "auto";
   if ($("settingMpPort")) $("settingMpPort").value = mp.bind_port || 18435;
   if ($("settingMpP2pPort")) $("settingMpP2pPort").value = mp.p2p_port || 18430;
-  if ($("settingMpSecret")) $("settingMpSecret").value = mp.mesh_secret || "";
+  if ($("settingMpSecret")) { $("settingMpSecret").value = ""; $("settingMpSecret").placeholder = "Stored in .vicedeck.local.json — leave blank to keep, type __CLEAR__ to remove"; }
   if ($("settingMpTickrate")) $("settingMpTickrate").value = String(mp.tickrate || 60);
   if ($("settingMpRelay")) $("settingMpRelay").value = mp.relay_url || "";
   if ($("settingMpUpnp")) $("settingMpUpnp").checked = mp.nat_upnp !== false;
@@ -2519,7 +2548,7 @@ function renderRepositories() {
     tr.innerHTML = `
       <td><input type="checkbox" class="repo-chk" data-repo-chk="${esc(r.repo)}" ${SELECTED_REPOS.has(r.repo) ? "checked" : ""} /></td>
       <td><button class="pin-star-btn ${isPinned ? "pinned" : ""}" data-pin-repo="${esc(r.repo)}" title="${isPinned ? "Unpin" : "Pin to Top"}">${isPinned ? "★" : "☆"}</button></td>
-      <td><strong>${esc(r.repo)}</strong>${isFeatured ? ` <span class="featured-badge">${esc(r.badge || "FEATURED")}</span>` : ""}${hasUpd ? ` <span class="news-tag" style="margin-left:4px;">NEW</span>` : ""}</td>
+      <td><strong>${esc(r.repo)}</strong>${r.family ? ` <span class="news-tag" title="Runtime family" style="margin-left:4px;">${esc(String(r.family).toUpperCase())}</span>` : ""}${isFeatured ? ` <span class="featured-badge">${esc(r.badge || "FEATURED")}</span>` : ""}${hasUpd ? ` <span class="news-tag" style="margin-left:4px;">NEW</span>` : ""}</td>
       <td><span class="cat-pill ${catSlug}">${esc(catLabels[cat] || cat.toUpperCase())}</span></td>
       <td><span class="vendor-pill ${vSlug}">${esc(vendorLabels[v] || v.toUpperCase())}</span></td>
       <td>${esc(r.tag || "")}</td>
@@ -2544,13 +2573,15 @@ function renderDiscoverResults() {
   const catLabels = { main: "MAIN", megafork: "MEGAFORK", fork: "FORK", standalone: "ISOLATED" };
   DISCOVER_RESULTS.forEach((r) => {
     const tr = document.createElement("tr");
-    const isFw = r.combinable !== false && !(r.license || "").includes("GPL-2.0");
+    const isFw = r.firewall_ok !== undefined ? !!r.firewall_ok : (r.combinable !== false && !/GPL-2\.0(-only)?$/i.test(String(r.license || "")));
     const reasons = (r.score_reasons || [r.source || "Ranked"]).slice(0, 3).join(" · ");
-    const starsTxt = `${r.stars || 0}${r.commits7d ? ` / ${r.commits7d}c` : ""}`;
+    const spd = Number(r.stars_per_day_7d || 0);
+    const starsTxt = `${r.stars || 0}${r.commits7d ? ` / ${r.commits7d}c` : ""}${spd > 0 ? ` · +${spd}/day` : ""}`;
+    const scoreVal = DISCOVER_SORT === "rising" ? Number(r.rising_score || 0) : Number(r.score || 50);
     const catSlug = esc(String(r.category || "fork").replace(/[^a-z0-9_-]/gi, ""));
     const vSlug = esc(String(r.vendor || "cross").replace(/[^a-z0-9_-]/gi, ""));
     tr.innerHTML = `
-      <td><span class="score-badge">${Number(r.score || 50)}</span></td>
+      <td><span class="score-badge" title="${DISCOVER_SORT === "rising" ? "Rising score" : "Score"}">${esc(String(scoreVal))}</span></td>
       <td><strong>${esc(r.repo)}</strong><div class="muted" style="font-size:10.5px;">${esc(r.tag || r.description || "")}</div></td>
       <td><span class="cat-pill ${catSlug}">${esc(catLabels[r.category || "fork"] || "FORK")}</span></td>
       <td><span class="vendor-pill ${vSlug}">${esc(vendorLabels[r.vendor || "cross"] || "CROSS")}</span></td>
@@ -2575,11 +2606,14 @@ async function runDiscoverAlgo() {
     category: $("discoverCatSel")?.value || "all",
     include_forks: $("discoverForksChk")?.checked !== false,
     include_portwatch: $("discoverPwChk")?.checked !== false,
+    sort: $("discoverSortSel")?.value || "score",
   });
   if (btn) btn.textContent = "Run Discovery Algo";
   if (res.ok) {
     DISCOVER_RESULTS = res.results || [];
-    $("discoverStatusMeta").textContent = `${res.count || DISCOVER_RESULTS.length} ranked repo(s)${res.portwatch_updated ? ` · PortWatch synced` : ""}${res.rate_limited ? " · GitHub rate-limit fallback active" : ""}`;
+    DISCOVER_SORT = res.sort === "rising" ? "rising" : "score";
+    const risingNote = DISCOVER_SORT === "rising" ? ` · Rising by ★/day over 7d (${Number(res.history_days || 0)} day(s) of history)` : "";
+    $("discoverStatusMeta").textContent = `${res.count || DISCOVER_RESULTS.length} ranked repo(s)${res.portwatch_updated ? ` · PortWatch synced` : ""}${res.rate_limited ? " · GitHub rate-limit fallback active" : ""}${risingNote}`;
     renderDiscoverResults();
   } else showToast(res.error || "Discovery failed.");
 }
@@ -3138,10 +3172,15 @@ function bindEvents() {
 
   const doPlay = async (insideDev = false) => {
     const res = await api("/api/play", "POST", insideDev ? { display_mode: "dev_docked", dev_dock: getViewportRectPayload() } : {});
-    if (!res.ok) showToast(res.error);
+    if (!res.ok) { showToast(res.error); if (res.needs_runtime) { switchTab("repositories"); } }
     else { showToast(insideDev ? "Opening inside Developer Dashboard..." : "Launching Miami Simulator..."); if (insideDev) { switchTab("dev"); switchDevSubTab("viewport"); } await refreshState(); }
   };
   const doStop = async () => { await api("/api/stop", "POST", {}); await refreshState(); showToast("Stopped session cleanly."); };
+  $("sideCancelJobBtn")?.addEventListener("click", async () => {
+    const r = await api("/api/jobs/cancel", "POST", {});
+    showToast(r.ok ? `Cancelled ${r.cancelled || "job"}.` : (r.error || "No job to cancel."));
+    await refreshState();
+  });
 
   $("footerPlayBtn").addEventListener("click", () => doPlay(STATE?.config?.display_mode === "dev_docked"));
   $("devLaunchInsideBtn")?.addEventListener("click", () => doPlay(true));
@@ -3279,6 +3318,7 @@ function bindEvents() {
   }));
   $("runDiscoverBtn")?.addEventListener("click", runDiscoverAlgo);
   $("discoverQueryInput")?.addEventListener("keydown", (e) => { if (e.key === "Enter") runDiscoverAlgo(); });
+  $("discoverSortSel")?.addEventListener("change", () => runDiscoverAlgo());
   $("checkUpdatesBtn")?.addEventListener("click", async () => {
     $("checkUpdatesBtn").textContent = "Checking...";
     const r = await api("/api/updates/check", "POST", {});
@@ -3470,13 +3510,16 @@ function bindEvents() {
   document.querySelectorAll("[data-agent-goal]").forEach((b) => b.addEventListener("click", () => { $("agentGoalInput").value = b.dataset.agentGoal; }));
   $("runAgentPlanBtn").addEventListener("click", async () => {
     const r = await api("/api/ai/agent", "POST", { goal: $("agentGoalInput").value, use_llm: $("agentUseLlmChk").checked });
-    if (r.ok) { AGENT_PLAN = (r.steps || []).map((s) => ({ ...s, _checked: true })); $("agentPlanSummary").textContent = `[${r.source}] ${r.summary}`; renderAgentPlan(); }
+    if (r.ok) { AGENT_PLAN_ID = r.plan_id || ""; AGENT_PLAN = (r.steps || []).map((s) => ({ ...s, _checked: true })); $("agentPlanSummary").textContent = `[${r.source}] ${r.summary}`; renderAgentPlan(); }
     else showToast(r.error || "Failed to generate plan.");
   });
   $("execAgentPlanBtn").addEventListener("click", async () => {
     const selected = AGENT_PLAN.filter((s) => s._checked !== false);
     if (!selected.length) return showToast("Check at least one action step.");
-    const r = await api("/api/ai/execute-plan", "POST", { steps: selected });
+    const stepIndexes = AGENT_PLAN.map((s, i) => (s._checked !== false ? i : -1)).filter((i) => i >= 0);
+    // The backend only runs steps from the plan it generated (by plan_id), once; steps are sent only for the Pages preview mock.
+    const r = await api("/api/ai/execute-plan", "POST", { plan_id: AGENT_PLAN_ID, step_indexes: stepIndexes, steps: PAGES_MODE ? selected : undefined });
+    if (!PAGES_MODE) { AGENT_PLAN_ID = ""; AGENT_PLAN = []; renderAgentPlan(); }
     if (r.ok) { STATE = r.state; renderAll(); await loadApprovals(); showToast(`Executed ${r.results?.length || 0} approved step(s)!`); $("agentPlanSummary").textContent = "Executed: " + (r.results || []).map((x) => `${x.tool}(${x.ok ? "ok" : "err"})`).join(", "); }
     else showToast(r.error);
   });
@@ -4095,7 +4138,7 @@ function bindEvents() {
         role: $("settingMpRole")?.value || "auto",
         bind_port: Number($("settingMpPort")?.value || 18435),
         p2p_port: Number($("settingMpP2pPort")?.value || 18430),
-        mesh_secret: $("settingMpSecret")?.value || "",
+        mesh_secret: $("settingMpSecret")?.value || "__KEEP__",
         tickrate: Number($("settingMpTickrate")?.value || 60),
         relay_url: $("settingMpRelay")?.value || "",
         nat_upnp: $("settingMpUpnp")?.checked !== false,
@@ -4243,6 +4286,19 @@ function bindEvents() {
 function connectSSE() {
   if (PAGES_MODE) return;
   const es = new EventSource("/api/events");
+  let sseOpenedOnce = false;
+  es.onopen = async () => {
+    // EventSource auto-reconnects; anything broadcast while disconnected was missed, so resync.
+    if (!sseOpenedOnce) { sseOpenedOnce = true; return; }
+    try {
+      await refreshState();
+      await Promise.all([loadChatState(), loadUpdatesStatus()]);
+    } catch (_) {}
+  };
+  es.onerror = () => {
+    // A 401 (backend restarted with a new session token) closes the stream for good; let api() reload.
+    if (es.readyState === EventSource.CLOSED) setTimeout(() => { api("/api/health").then(() => api("/api/state")).then((st) => { if (st && st.config) { STATE = st; renderAll(); connectSSE(); } }); }, 2000);
+  };
   es.addEventListener("telemetry", (ev) => { const d = JSON.parse(ev.data); renderStatusControls(d.status, d.hw, d.telemetry); });
   es.addEventListener("status", (ev) => { const d = JSON.parse(ev.data); if (STATE) { STATE.status = d.status; renderStatusControls(d.status, STATE.hw, STATE.telemetry); } });
   es.addEventListener("log", (ev) => { const d = JSON.parse(ev.data); if (STATE) STATE.log_tail = (STATE.log_tail || []).concat([d.line]).slice(-200); scheduleRenderLogs(); });

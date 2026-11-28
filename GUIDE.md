@@ -1,12 +1,18 @@
 # ViceDeck Complete Operator Guide
 
-Welcome to **ViceDeck**, a zero-install, Edge-free, MIT-licensed desktop manager and runtime bridge for **Miami Simulator** across **AMD**, **NVIDIA**, and **Intel** GPUs.
+Welcome to **ViceDeck**, a zero-install, Edge-free, GPL-3.0-or-later desktop manager and runtime bridge for **Miami Simulator** across **AMD**, **NVIDIA**, and **Intel** GPUs.
 
 ---
 
 ## 1. Zero-Warning ZIP Quick Start
 
-1. Download the repository ZIP from GitHub and extract it anywhere (no installer, no admin prompt, no bundled `.exe`/`.dll`/`.ps1` files).
+### Fresh install (pick one ZIP)
+- **Release ZIP (recommended, ~1 MB):** download `ViceDeck-<version>.zip` from the GitHub **Releases** page (or **`⬇ Download This Launcher`** on the Pages preview, which serves the same build as `ViceDeck-Standalone.zip`). It contains a single `ViceDeck/` folder with only the launcher, `app/`, `ui/`, docs and a `release-manifest.json` listing the SHA-256 of every file; check the archive itself against the `.sha256` file published next to it.
+- **Repo ZIP:** **Code → Download ZIP** on GitHub gives a `ViceDeck-main/` folder with the full source (also `desktop/`, `tools/`, `tests/`, screenshots). It runs the same way.
+
+Either way: extract anywhere, open the extracted folder, and double-click `Launch-ViceDeck.bat` (Windows) or run `bash app/launch.sh` (Linux/macOS). No user state ships in either ZIP — `config.json`, `./workspace/`, `logs/` and secrets are created locally on first run.
+
+1. Download a ZIP as above and extract it anywhere (no installer, no admin prompt, no bundled `.exe`/`.dll`/`.ps1` files).
 2. Inside the extracted folder, keep these top-level files together alongside `app/` and `ui/`:
    - **`Launch-ViceDeck.bat`** — Double-click on Windows to launch ViceDeck (supports `--browser`, `--dev`, `--port <N>`, `--install-extras`, `--help`).
    - **`app/launch.sh`** — Cross-platform POSIX launcher for **Linux / macOS** (`bash app/launch.sh`, supporting `--port <N>`, `--browser`, `--dev`, `--install-extras`, `--check`, `--help`).
@@ -37,7 +43,7 @@ When you open ViceDeck locally for the first time, the **4-Step Setup Wizard** l
 When you click the pink-to-purple gradient **▶ PLAY** footer button (or **Launch Safe Mode** / **Preview Launch Command**):
 
 1. **Runtime Launch Adapter & Environment Resolution (`VD_*` -> `VICTORY_*` / `XCL_*`)**:
-   - Uses each runtime's native launch template (`VIctory`, `Leonida`, `xcl`, `Xbox2Windows`, etc.) and builds vendor-tuned environment variables (`VICTORY_ADAPTER_PREF`, `VICTORY_SHADER_BACKEND`, `VICTORY_ASYNC_COMPUTE`, `VICTORY_PRESENT_MODE`, `VICTORY_DLSS_FSR_MODE`, `VICTORY_RESOLUTION_SCALE`, `VICTORY_FPS_CAP`, `VICTORY_TEXTURE_STREAMING_MB`, `VICTORY_RAYTRACING_MODE`, `VICTORY_FAST_CORES`, `VICTORY_SMOOTH_MOTION`, `VICTORY_AUTO_ENTER_GAME`, `VICTORY_LOW_LATENCY`, `VICTORY_ONLINE_OFFLINE_BYPASS`, plus `DXVK_STATE_CACHE_PATH` / `__GL_SHADER_DISK_CACHE_PATH` / `XCL_CACHE_DIR` pointing into `./workspace/cache/`).
+   - Uses each runtime's native launch template (`VIctory`, `Leonida`, `xcl`, `Xbox2Windows`, etc.) and builds vendor-tuned environment variables (`VICTORY_ADAPTER_PREF`, `VICTORY_SHADER_BACKEND`, `VICTORY_ASYNC_COMPUTE`, `VICTORY_PRESENT_MODE`, `VICTORY_DLSS_FSR_MODE`, `VICTORY_RESOLUTION_SCALE`, `VICTORY_FPS_CAP`, `VICTORY_TEXTURE_STREAMING_MB`, `VICTORY_RAYTRACING_MODE`, `VICTORY_FAST_CORES`, `VICTORY_SMOOTH_MOTION`, `VICTORY_AUTO_ENTER_GAME`, `VICTORY_LOW_LATENCY`, plus `DXVK_STATE_CACHE_PATH` / `__GL_SHADER_DISK_CACHE_PATH` / `XCL_CACHE_DIR` pointing into `./workspace/cache/`).
    - **Single Player vs. Multiplayer** footer toggle directly controls `VD_MP_ENABLED` and `vicedeck_mp.json`.
 2. **Manifest-Tracked Hardlink Mod Overlay & Conflict Matrix**:
    - Stages enabled mods in load order (`↑` / `↓`) using instant zero-copy NTFS **hardlinks** (`os.link`, falling back cleanly to copy across volumes), prunes files from disabled/removed mods via `.vicedeck_manifest.json`, and surfaces overlapping path conflicts directly in **Mods**.
@@ -64,7 +70,7 @@ Open **Mods -> Mods Warehouse (MP + Community)** to browse ready-to-stage packag
 - **Performance & Visuals**:
   - `8GB–10GB VRAM Card-Buffer Clamp`, `Shader Pipeline Warmup Boost`, `Low-Latency Input & Raw Mouse`, `4K Crisp Sharpness & Bloom Balance`, and `Free-Cam & HUD Toggle Hotkeys`.
 
-All warehouse installs create real active overlay files inside `./workspace/mods/overlay/<mod-id>/` and optionally clone linked GitHub tool repositories into `./workspace/tools/<mod-id>/`.
+Most warehouse packages are **config templates**: they write `.ini`/`.json` files into `./workspace/mods/overlay/<mod-id>/` (staged into the game's overlay folder at launch) and set `VD_*` environment hints. They only take effect if your runtime reads them — ViceDeck does not patch the game, and nothing here bypasses online checks. Tool bridges can optionally clone their linked GitHub repository into `./workspace/tools/<mod-id>/`.
 
 ---
 
@@ -78,7 +84,7 @@ All warehouse installs create real active overlay files inside `./workspace/mods
 - **Local Repo Vault (`./workspace/repos/`) & Full Git Push Workflow**:
   - Click **Save Local** on any tracked repository (or clone/initialize new repositories in **Developer Dashboard -> Git, Fork & Push**) to manage multiple local repos cleanly: create branches, add/update remotes, pull upstream, commit changes cleanly with automatic local git identity fallback, export working-tree ZIP archives, or push with ephemeral PAT authentication headers (never written to `.git/config`).
 - **Easy Forking & Emboldened Atomic Auto-Update (`Fork -> Track -> Build -> Launch -> Push`)**:
-  - When a new release or commit is sensed, ViceDeck surfaces a prominent **Auto-Update Banner** + pulsing topbar **`↻ Update Ready`** pill (with optional **Auto-Check** & **Auto-Apply Safe Updates** toggles). Updates stage, `py_compile`-validate, snapshot `.update_backup/` for **One-Click Rollback**, preserve `config.json`/`workspace/`/`.vicedeck.local.json`, hand off ports via `--wait-pid`, and recover automatically via boot watchdog rollback.
+  - When a new release or commit is sensed, ViceDeck surfaces a prominent **Auto-Update Banner** + pulsing topbar **`↻ Update Ready`** pill (with optional **Auto-Check** & **Auto-Apply Safe Updates** toggles). **ZIP/release installs** stage the new files, `py_compile`-check them, snapshot the files they replace into `.update_backup/` for **One-Click Rollback**, and roll back automatically if the new version fails to boot. **Git installs** (a `git clone` with a `.git` folder) update with a fast-forward-only pull and refuse to merge if your checkout has diverged. Both preserve `config.json`, `workspace/`, `.vicedeck.local.json`, chat and approvals.
 
 ---
 
@@ -86,7 +92,7 @@ All warehouse installs create real active overlay files inside `./workspace/mods
 
 - **Isolated Direct P2P Mesh (`18430`)**:
   - Control APIs and settings stay strictly bound to `127.0.0.1` (localhost-only), while LAN/VPN peer discovery & chat messages listen on an isolated P2P HTTP port (**`18430`** by default, serving only `/api/chat/ping` and `/api/chat/p2p-receive` with a strict `64 KB` payload cap) plus the toggleable UDP beacon (`18429`).
-  - Configure **P2P Port (`18430`)** and an optional **Mesh Passphrase** (`X-ViceDeck-Mesh-Key`) in **Settings -> Multiplayer & P2P** so only trusted peers with the matching secret can post messages to your node.
+  - Configure **P2P Port (`18430`)** and an optional **Mesh Passphrase** in **Settings -> Multiplayer & P2P**; with a passphrase set, chat messages are signed (HMAC) and only peers with the same passphrase are accepted. The passphrase itself is never sent over the network.
   - Share patch notes, join custom `#channels`, connect remote friend URLs, and **Push Active Fork** directly to connected peers.
 - **Prebuilt Runtime Releases (`⬇ Download Release`)**:
   - In **Developer Dashboard -> Runtimes**, click **`⬇ Download Release`** next to any tracked runtime repository to fetch prebuilt Windows/archive binaries directly from GitHub Releases into `./workspace/runtimes/<id>/release-bin/` without requiring a full local C++/Rust toolchain.
@@ -94,6 +100,11 @@ All warehouse installs create real active overlay files inside `./workspace/mods
   - Manage personal and friend agents inside **Developer Dashboard -> AI Workbench** (`openai_compat`, `vicedeck_peer`, or built-in offline `heuristic`). Ping endpoints, share secret-free Agent Cards into P2P chat (`Share Peer`), import friends' cards, and dispatch prompts directly—all agent API keys stay isolated inside `.vicedeck.local.json`.
   - Run deterministic approval-gated tool plans across `19` tools spanning repo search, cloning (`save_repo_locally`), custom agent dispatch (`run_custom_agent`), prebuilt release downloads, building, preflight checks, warehouse installs, preset switching, game launching, and live diagnostic triage.
   - Write/destructive actions can optionally wait for multi-user confirmation in **Approvals & Living Folders** (Shared Folder Mode safely mirrors approved saves, mods, and runtime packages into your chosen shared folder).
+
+### Security model
+- **Control API (`127.0.0.1:18420`)** is loopback-only and every `/api` call needs the per-session token the launcher sets as a cookie when it opens the UI (local tools can read it from `.vicedeck.session`). Other websites open in your browser cannot drive ViceDeck.
+- **P2P listener (`18430`)** accepts chat only (ping + message receive, `64 KB` cap) — it cannot change settings, launch anything, or install updates. Set a Mesh Passphrase to require HMAC-signed messages.
+- Secrets (GitHub token, agent API keys, mesh passphrase) stay in gitignored `.vicedeck.local.json` / `config.json` and are never included in release ZIPs or diagnostic bundles.
 
 ---
 

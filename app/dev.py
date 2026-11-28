@@ -7,11 +7,20 @@ from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parent
 ROOT = APP_DIR.parent
-WATCH_FILES = [APP_DIR / "server.py"]
+BACKOFF_START_S = 0.5
+BACKOFF_MAX_S = 10.0
+HEALTHY_RESET_S = 30.0
 
 
 def mtimes() -> dict[Path, float]:
-    return {p: (p.stat().st_mtime if p.exists() else 0.0) for p in WATCH_FILES}
+    """Snapshot mtimes of every app/*.py (new and deleted files count as changes)."""
+    out: dict[Path, float] = {}
+    for p in APP_DIR.glob("*.py"):
+        try:
+            out[p] = p.stat().st_mtime
+        except OSError:
+            continue
+    return out
 
 
 def start_server(port: int) -> subprocess.Popen[bytes]:
@@ -38,33 +47,57 @@ def main() -> None:
     parser.add_argument("--no-open", action="store_true")
     args = parser.parse_args()
 
-    proc = start_server(args.port)
-    print(f"[dev] ViceDeck server started (PID {proc.pid}) on http://127.0.0.1:{args.port}/", flush=True)
+    proc: subprocess.Popen[bytes] | None = start_server(args.port)
+    print(f"[dev] ViceDeck server started (PID {proc.pid if proc else 0}) on http://127.0.0.1:{args.port}/", flush=True)
     if not args.no_open:
         time.sleep(0.8)
         open_native_window(args.port)
 
     last = mtimes()
+    started_at = time.monotonic()
+    backoff = BACKOFF_START_S
+    next_restart_at = 0.0
     try:
         while True:
             time.sleep(0.5)
             cur = mtimes()
-            changed = [p.name for p in WATCH_FILES if cur[p] != last[p]]
-            if changed or proc.poll() is not None:
-                if changed:
-                    print(f"[dev] Detected change in {', '.join(changed)}; restarting server.py...", flush=True)
-                else:
-                    print(f"[dev] server.py exited ({proc.poll()}); restarting...", flush=True)
-                if proc.poll() is None:
+            changed = sorted({p.name for p in set(cur) | set(last) if cur.get(p) != last.get(p)})
+            if changed:
+                last = cur
+                print(f"[dev] Detected change in {', '.join(changed)}; restarting server.py...", flush=True)
+                if proc is not None and proc.poll() is None:
                     proc.terminate()
                     try:
                         proc.wait(timeout=3)
                     except subprocess.TimeoutExpired:
                         proc.kill()
-                last = cur
                 proc = start_server(args.port)
+                started_at = time.monotonic()
+                backoff = BACKOFF_START_S
+                next_restart_at = 0.0
+                continue
+
+            if proc is not None and proc.poll() is None:
+                if time.monotonic() - started_at >= HEALTHY_RESET_S:
+                    backoff = BACKOFF_START_S
+                continue
+
+            now = time.monotonic()
+            if proc is not None:
+                rc = proc.returncode
+                uptime = now - started_at
+                if uptime >= HEALTHY_RESET_S:
+                    backoff = BACKOFF_START_S
+                print(f"[dev] server.py exited with code {rc} after {uptime:.1f}s; restarting in {backoff:.1f}s...", flush=True)
+                proc = None
+                next_restart_at = now + backoff
+                backoff = min(backoff * 2, BACKOFF_MAX_S)
+            if now >= next_restart_at:
+                proc = start_server(args.port)
+                started_at = time.monotonic()
+                print(f"[dev] server.py restarted (PID {proc.pid}).", flush=True)
     except KeyboardInterrupt:
-        if proc.poll() is None:
+        if proc is not None and proc.poll() is None:
             proc.terminate()
 
 

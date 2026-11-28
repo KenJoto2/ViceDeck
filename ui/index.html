@@ -62,6 +62,7 @@
           <span class="status-dot ready" id="sideStatusDot"></span>
           <span id="sideStatusText">Standby</span>
         </div>
+        <button class="raised-btn raised-stop-sm hidden" id="sideCancelJobBtn" title="Cancel the running build / clone / warm job" style="margin-top:6px;">✕ Cancel job</button>
         <div class="session-mode-val" id="sideRuntimeText" style="margin-top:5px;">NVIDIA 8GB Stack</div>
         <div class="session-mode-val muted" id="sideModeText" style="font-size:11px;margin-top:2px;">800×450 · -- FPS</div>
       </div>
@@ -376,6 +377,10 @@
                   <option value="megafork">MegaForks</option>
                   <option value="fork">Forks</option>
                   <option value="standalone">Standalone</option>
+                </select>
+                <select id="discoverSortSel" class="grey-input" title="Rising ranks by star growth per day over the last 7 days (needs a few days of history)">
+                  <option value="score">Sort: Top Score</option>
+                  <option value="rising">Sort: Rising</option>
                 </select>
                 <label class="check-row" style="font-size:11px;color:var(--text-muted);display:flex;align-items:center;gap:4px;"><input type="checkbox" id="discoverForksChk" checked /> Crawl Fork Trees</label>
                 <label class="check-row" style="font-size:11px;color:var(--text-muted);display:flex;align-items:center;gap:4px;"><input type="checkbox" id="discoverPwChk" checked /> PortWatch</label>

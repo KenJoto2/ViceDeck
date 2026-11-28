@@ -187,6 +187,18 @@ def compute_mod_conflicts(mods_dir: Path, mods: list[dict[str, Any]]) -> list[di
     return conflicts
 
 
+_TEXT_CONFIG_SUFFIXES = (".ini", ".json", ".txt", ".cfg", ".toml", ".xml", ".yaml", ".yml")
+_TEXT_CONFIG_MAX_BYTES = 1024 * 1024
+
+
+def _is_small_text_config(path: Path) -> bool:
+    """Small text configs get copied (not hardlinked) so the game editing them can't alter the mod source."""
+    try:
+        return path.suffix.lower() in _TEXT_CONFIG_SUFFIXES and path.stat().st_size < _TEXT_CONFIG_MAX_BYTES
+    except OSError:
+        return False
+
+
 def stage_overlay_manifest(
     mods_dir: Path,
     data_dir: Path,
@@ -197,9 +209,11 @@ def stage_overlay_manifest(
 ) -> dict[str, Any]:
     """Stage active mod overlay files via hardlinks (with copy2 fallback) and track manifest state.
 
-    Removes any previously staged or stray non-metadata files in ``data_dir / "overlay"``
-    that are no longer present in the active mod set, prunes empty directories, and writes
-    ``.vicedeck_manifest.json``, ``vicedeck_active_mods.json``, and ``vicedeck_mp.json``.
+    Only files ViceDeck staged previously (listed in the manifest) are removed when they leave
+    the active mod set; unknown files written by the runtime/game are never deleted. Small text
+    configs are copied instead of hardlinked so in-place edits never mutate the mod source.
+    Prunes empty directories and writes ``.vicedeck_manifest.json``,
+    ``vicedeck_active_mods.json``, and ``vicedeck_mp.json``.
     """
     mods_dir = Path(mods_dir)
     data_dir = Path(data_dir)
@@ -269,20 +283,12 @@ def stage_overlay_manifest(
                 "loser_mods": [mid for mid, _ in chain[:-1]],
             })
 
-    existing_data_rels: set[str] = set()
-    for p in data_overlay.rglob("*"):
-        if not p.is_file():
-            continue
-        if p.parent == data_overlay and p.name in RESERVED_OVERLAY_FILES:
-            continue
-        rel = _normalize_rel_path(p.relative_to(data_overlay).as_posix())
-        if rel is not None:
-            existing_data_rels.add(rel)
-
     removed: list[str] = []
-    for rel in sorted((prev_staged | existing_data_rels) - set(active_map.keys())):
+    for rel in sorted(prev_staged - set(active_map.keys())):
         target = (data_overlay / rel).resolve()
         if not target.is_relative_to(data_overlay_resolved):
+            continue
+        if target.parent == data_overlay_resolved and target.name in RESERVED_OVERLAY_FILES:
             continue
         if target.is_file() or target.is_symlink():
             try:
@@ -307,6 +313,10 @@ def stage_overlay_manifest(
                 dst_path.unlink()
             except OSError:
                 pass
+        if _is_small_text_config(src_path):
+            shutil.copy2(src_path, dst_path)
+            copy_count += 1
+            continue
         try:
             os.link(src_path, dst_path)
             hardlink_count += 1
@@ -327,7 +337,11 @@ def stage_overlay_manifest(
         encoding="utf-8",
     )
 
-    mp_out = dict(mp_cfg or {})
+    # Never write credentials into the game-visible overlay (mesh secret lives in .vicedeck.local.json).
+    mp_out = {
+        k: v for k, v in dict(mp_cfg or {}).items()
+        if not any(sub in str(k).lower() for sub in ("secret", "token", "key", "password"))
+    }
     if play_mode == "single_player":
         mp_out["enabled"] = False
     (data_overlay / "vicedeck_mp.json").write_text(
@@ -894,6 +908,10 @@ def kill_process_tree(pid: int) -> bool:
 
     try:
         pgid = os.getpgid(pid)
+        if pgid == os.getpgrp():
+            # Child shares the launcher's process group: never signal our own group.
+            os.kill(pid, signal.SIGTERM)
+            return True
         os.killpg(pgid, signal.SIGTERM)
         return True
     except OSError:

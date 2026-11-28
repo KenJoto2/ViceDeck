@@ -12,6 +12,8 @@ Handles:
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 from datetime import datetime, timezone
 import io
 import json
@@ -108,6 +110,15 @@ def _atomic_write_json(target: Path, payload: Any) -> None:
         except OSError:
             pass
         raise
+
+
+def _mesh_sig_headers(secret: str, raw_body: bytes) -> dict[str, str]:
+    """Signed P2P headers (HMAC-SHA256 over ``ts + "." + body``); the secret itself is never sent."""
+    if not secret:
+        return {}
+    ts_str = str(int(time.time()))
+    mac = hmac.new(secret.encode("utf-8"), ts_str.encode("ascii") + b"." + (raw_body or b""), hashlib.sha256)
+    return {"X-ViceDeck-Ts": ts_str, "X-ViceDeck-Sig": mac.hexdigest()}
 
 
 def _load_secrets_dict(secrets_path: Path) -> dict[str, Any]:
@@ -499,6 +510,7 @@ def ping_agent(agent: dict[str, Any], secrets_path: Path, timeout: float = 4.0) 
 
     if transport == "vicedeck_peer":
         url = f"{endpoint.rstrip('/')}/api/chat/ping"
+        headers.update(_mesh_sig_headers(secret_key, b""))
     elif transport == "openai_compat":
         url = f"{endpoint.rstrip('/')}/models"
         if secret_key:
@@ -765,13 +777,10 @@ def run_custom_agent(
             }
 
     # transport == "vicedeck_peer"
-    peer_headers = {"Content-Type": "application/json", "User-Agent": "ViceDeck-P2P-Agent"}
-    if secret_key:
-        peer_headers["X-ViceDeck-Mesh-Key"] = secret_key
     try:
         ping_req = urllib.request.Request(
             f"{base_url}/api/chat/ping",
-            headers={"User-Agent": "ViceDeck-P2P-Agent"},
+            headers={"User-Agent": "ViceDeck-P2P-Agent", **_mesh_sig_headers(secret_key, b"")},
             method="GET",
         )
         with urllib.request.urlopen(ping_req, timeout=min(4.0, max(1.0, float(timeout)))) as ping_resp:
@@ -785,9 +794,15 @@ def run_custom_agent(
             "agent_role": role,
             "ts": _utc_iso_now(),
         }
+        relay_data = json.dumps(relay_payload).encode("utf-8")
+        peer_headers = {
+            "Content-Type": "application/json",
+            "User-Agent": "ViceDeck-P2P-Agent",
+            **_mesh_sig_headers(secret_key, relay_data),
+        }
         relay_req = urllib.request.Request(
             f"{base_url}/api/chat/p2p-receive",
-            data=json.dumps(relay_payload).encode("utf-8"),
+            data=relay_data,
             headers=peer_headers,
             method="POST",
         )

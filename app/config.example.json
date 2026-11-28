@@ -136,6 +136,7 @@
       "branch": "main",
       "license": "GPL-3.0",
       "vendor": "cross",
+      "family": "leonida",
       "combinable": true,
       "featured": true,
       "repo_path": "./workspace/runtimes/project-mandy",
@@ -149,6 +150,7 @@
       "id": "nvidia_combined_diag",
       "name": "NVIDIA 8GB Stack (Androtim/MiniVI Diag)",
       "vendor": "nvidia",
+      "family": "victory",
       "repo_path": "./workspace/runtimes/minivi",
       "branch": "main",
       "upstream": "Androtim/MiniVI",
@@ -167,6 +169,7 @@
       "id": "leonida_main",
       "name": "Leonida (#1 PortWatch 32k+ Mainline)",
       "vendor": "cross",
+      "family": "leonida",
       "repo_path": "./workspace/runtimes/leonida",
       "branch": "main",
       "upstream": "ItsNotRexed/Leonida",
@@ -185,6 +188,7 @@
       "id": "victory_core",
       "name": "VIctory Upstream Core (Marvisak Main)",
       "vendor": "cross",
+      "family": "victory",
       "repo_path": "./workspace/runtimes/victory",
       "branch": "main",
       "upstream": "Marvisak/VIctory",
@@ -203,6 +207,7 @@
       "id": "amd_rdna_diag",
       "name": "AMD RDNA3 / Wave64 (Belobug Diag)",
       "vendor": "amd",
+      "family": "victory",
       "repo_path": "./workspace/runtimes/belobug-amd",
       "branch": "main",
       "upstream": "Belobug/VIctory-Belobug-AMD",
@@ -221,6 +226,7 @@
       "id": "hydra_megafork",
       "name": "VIctory-Hydra (Unified MegaFork)",
       "vendor": "cross",
+      "family": "victory",
       "repo_path": "./workspace/runtimes/victory-hydra",
       "branch": "main",
       "upstream": "ToLIManl/VIctory-Hydra",
@@ -239,6 +245,7 @@
       "id": "xbox2windows_main",
       "name": "Xbox2Windows (NVIDIA/AMD/Intel Mainline)",
       "vendor": "cross",
+      "family": "independent",
       "repo_path": "./workspace/runtimes/xbox2windows",
       "branch": "main",
       "upstream": "R0Y00/Xbox2Windows",
@@ -257,6 +264,7 @@
       "id": "nvidia_megafork_release",
       "name": "NVIDIA MegaFork (Combined Release)",
       "vendor": "nvidia",
+      "family": "victory",
       "repo_path": "./workspace/runtimes/nvidia-megafork",
       "branch": "main",
       "upstream": "rorodev6/victory-nvidia-megafork",
@@ -275,6 +283,7 @@
       "id": "cross_release",
       "name": "Kelvaroq / Upstream Core (Release)",
       "vendor": "cross",
+      "family": "independent",
       "repo_path": "./workspace/runtimes/kelvaroq",
       "branch": "main",
       "upstream": "stellarr-studio/kelvaroq",
@@ -293,6 +302,7 @@
       "id": "isolated_gpl2",
       "name": "Isolated Standalone [GPL-2.0-only]",
       "vendor": "standalone",
+      "family": "isolated",
       "repo_path": "./workspace/runtimes/xcl",
       "branch": "main",
       "upstream": "xcl-dev/xcl",
@@ -597,15 +607,14 @@
       "name": "MiamiNet P2P Co-Op Bridge",
       "category": "multiplayer",
       "version": "v1.4",
-      "rating": 4.9,
-      "author": "MiamiNet Collective",
+      "author": "ViceDeck template",
+      "kind": "config_template",
       "icon": "assets/mod-controls.png",
-      "description": "Stages LAN/VPN P2P session discovery, relay socket configuration, and online-stub bypass so two players can co-op test cleanly.",
+      "description": "Stages LAN/VPN P2P session discovery and relay socket configuration for two-player co-op testing. Config template — only works if your runtime reads it.",
       "env_overrides": {
         "VD_MP_ENABLED": "1",
         "VD_MP_MODE": "p2p_coop",
-        "VD_MP_PORT": "18435",
-        "VD_ONLINE_OFFLINE_BYPASS": "1"
+        "VD_MP_PORT": "18435"
       },
       "overlay_files": {
         "miami_p2p_coop.ini": "[MiamiNetCoop]\nMode=P2P\nDefaultPort=18435\nLanBroadcast=1\nTickrateHz=60\nNatPunch=1\n"
@@ -616,15 +625,14 @@
       "name": "ViceRP Dedicated Lobby Helper",
       "category": "multiplayer",
       "version": "v1.2",
-      "rating": 4.8,
-      "author": "ViceRP DevGroup",
+      "author": "ViceDeck template",
+      "kind": "config_template",
       "icon": "assets/mod-fps.png",
-      "description": "Adds headless lobby host flags, 60 Hz tickrate tuning, and relay endpoint config for multi-friend testing servers.",
+      "description": "Adds headless lobby host flags, 60 Hz tickrate tuning, and relay endpoint config for multi-friend testing servers. Config template — only works if your runtime reads it.",
       "env_overrides": {
         "VD_MP_ENABLED": "1",
         "VD_MP_MODE": "dedicated_lobby",
-        "VD_MP_TICKRATE": "60",
-        "VD_ONLINE_OFFLINE_BYPASS": "1"
+        "VD_MP_TICKRATE": "60"
       },
       "overlay_files": {
         "vicerp_lobby.ini": "[ViceRP]\nMaxSlots=32\nTickrate=60\nRelayTimeoutMs=4500\nSyncVehicles=1\nSyncWeather=1\n"
@@ -635,10 +643,10 @@
       "name": "Vicinity Voice Chat Config",
       "category": "multiplayer",
       "version": "v1.1",
-      "rating": 4.7,
-      "author": "OpenVoice Sim",
+      "author": "ViceDeck template",
+      "kind": "config_template",
       "icon": "assets/mod-controls.png",
-      "description": "Pre-wires spatial 3D audio falloff ranges and Push-to-Talk overlay defaults for P2P and dedicated co-op sessions.",
+      "description": "Pre-wires spatial 3D audio falloff ranges and Push-to-Talk overlay defaults for P2P and dedicated co-op sessions. Config template — only works if your runtime reads it.",
       "env_overrides": {
         "VD_MP_VOICE": "1",
         "VD_MP_VOICE_RANGE_M": "45"
@@ -652,10 +660,10 @@
       "name": "Dual-Pad & Co-Op Input Enabler",
       "category": "multiplayer",
       "version": "v1.0",
-      "rating": 4.6,
-      "author": "ViceDeck Input",
+      "author": "ViceDeck template",
+      "kind": "config_template",
       "icon": "assets/mod-controls.png",
-      "description": "Enables dual XInput controller polling alongside KBM foreground mouse capture for local/Parsec co-op playtests.",
+      "description": "Enables dual XInput controller polling alongside KBM foreground mouse capture for local/Parsec co-op playtests. Config template — only works if your runtime reads it.",
       "env_overrides": {
         "VD_DUAL_XINPUT": "1",
         "VD_MOUSE_CAMERA": "1"
@@ -669,7 +677,6 @@
       "name": "Ultimate ASI Loader Bridge",
       "category": "loaders",
       "version": "v4.92",
-      "rating": 4.9,
       "author": "ThirteenAG + Community",
       "repo": "ThirteenAG/Ultimate-ASI-Loader",
       "icon": "assets/mod-nvidia.png",
@@ -688,7 +695,6 @@
       "name": "RPF9 Archive Explorer Bridge",
       "category": "loaders",
       "version": "v1.3",
-      "rating": 4.8,
       "author": "breadbbbb (PortWatch Tools)",
       "repo": "breadbbbb/rpf9-explorer",
       "icon": "assets/mod-visuals.png",
@@ -705,7 +711,6 @@
       "name": "RageForge Asset Prep Bridge",
       "category": "loaders",
       "version": "v1.1",
-      "rating": 4.7,
       "author": "nullbrik (PortWatch Tools)",
       "repo": "nullbrik/RageForge",
       "icon": "assets/mod-visuals.png",
@@ -722,10 +727,10 @@
       "name": "8GB–10GB VRAM Card-Buffer Clamp",
       "category": "performance",
       "version": "v2.1",
-      "rating": 4.9,
-      "author": "ViceDeck Memory Team",
+      "author": "ViceDeck template",
+      "kind": "config_template",
       "icon": "assets/mod-nvidia.png",
-      "description": "Clamps resident staging card buffers to 1024 MB and triggers early unused tile reclamation to prevent 8 GB VRAM stalls.",
+      "description": "Clamps resident staging card buffers to 1024 MB and triggers early unused tile reclamation to prevent 8 GB VRAM stalls. Config template — only works if your runtime reads it.",
       "env_overrides": {
         "VD_CARD_BUFFERS_MB": "1024",
         "VD_LEVELS_MAX_DIM": "1024",
@@ -741,10 +746,10 @@
       "name": "Shader Pipeline Warmup Boost",
       "category": "performance",
       "version": "v1.6",
-      "rating": 4.8,
-      "author": "ViceDeck Performance",
+      "author": "ViceDeck template",
+      "kind": "config_template",
       "icon": "assets/mod-fps.png",
-      "description": "Bounds synchronous PSO stall wait to 150ms, enables 6 async pipeline workers, and activates disk shader bake cache.",
+      "description": "Bounds synchronous PSO stall wait to 150ms, enables 6 async pipeline workers, and activates disk shader bake cache. Config template — only works if your runtime reads it.",
       "env_overrides": {
         "VD_PIPELINE_WAIT_MS": "150",
         "VD_PIPELINE_WORKERS": "6",
@@ -759,10 +764,10 @@
       "name": "Raw Mouse & Low-Latency Pacing",
       "category": "performance",
       "version": "v1.3",
-      "rating": 4.8,
-      "author": "ViceDeck Input",
+      "author": "ViceDeck template",
+      "kind": "config_template",
       "icon": "assets/mod-fps.png",
-      "description": "Reduces frame queue depth to 1, skips CPU write-combined stall readbacks, and locks foreground raw mouse sampling.",
+      "description": "Reduces frame queue depth to 1, skips CPU write-combined stall readbacks, and locks foreground raw mouse sampling. Config template — only works if your runtime reads it.",
       "env_overrides": {
         "VD_SKIP_WC_READBACK": "1",
         "VD_LOW_LATENCY": "1",
@@ -777,10 +782,10 @@
       "name": "4K Crisp Sharpness & Bloom Balance",
       "category": "visuals",
       "version": "v1.5",
-      "rating": 4.8,
-      "author": "ViceDeck Visuals",
+      "author": "ViceDeck template",
+      "kind": "config_template",
       "icon": "assets/mod-visuals.png",
-      "description": "Eliminates harsh NaN bloom spikes, balances neon interior exposure floors, and enables temporal upscaler RCAS sharpening.",
+      "description": "Eliminates harsh NaN bloom spikes, balances neon interior exposure floors, and enables temporal upscaler RCAS sharpening. Config template — only works if your runtime reads it.",
       "env_overrides": {
         "VD_NAN_SCRUB": "1",
         "VD_AMBIENT_FLOOR": "1.35",
@@ -795,10 +800,10 @@
       "name": "Free-Cam & HUD Toggle Hotkeys",
       "category": "visuals",
       "version": "v1.0",
-      "rating": 4.7,
-      "author": "MiamiPhoto Club",
+      "author": "ViceDeck template",
+      "kind": "config_template",
       "icon": "assets/mod-controls.png",
-      "description": "Adds F7 HUD visibility toggle and F8 smooth free-camera speed bindings inside overlay config for screenshot capture.",
+      "description": "Adds F7 HUD visibility toggle and F8 smooth free-camera speed bindings inside overlay config for screenshot capture. Config template — only works if your runtime reads it.",
       "env_overrides": {
         "VD_PHOTOMODE_OVERLAY": "1"
       },
@@ -813,6 +818,7 @@
       "tag": "Project Mandy · Leonida Continued (Static Recomp + Vulkan SPIR-V)",
       "category": "main",
       "vendor": "cross",
+      "family": "leonida",
       "license": "GPL-3.0",
       "combinable": true,
       "featured": true,
@@ -825,6 +831,7 @@
       "tag": "#1 PortWatch Tracker (32k+)",
       "category": "main",
       "vendor": "cross",
+      "family": "leonida",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
@@ -833,6 +840,7 @@
       "tag": "Upstream Core Mainline",
       "category": "main",
       "vendor": "cross",
+      "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
@@ -841,6 +849,7 @@
       "tag": "AMD Mainline (#1 RDNA)",
       "category": "main",
       "vendor": "amd",
+      "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
@@ -849,6 +858,7 @@
       "tag": "Multi-Vendor Xbox2Windows Main",
       "category": "main",
       "vendor": "cross",
+      "family": "independent",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
@@ -856,7 +866,8 @@
       "repo": "stellarr-studio/kelvaroq",
       "tag": "Kelvaroq Playable Mainline",
       "category": "main",
-      "vendor": "nvidia",
+      "vendor": "cross",
+      "family": "independent",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
@@ -865,6 +876,7 @@
       "tag": "Native PC Layer Mainline",
       "category": "main",
       "vendor": "cross",
+      "family": "independent",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
@@ -873,6 +885,7 @@
       "tag": "DXIL & WC-Skip Mainline",
       "category": "main",
       "vendor": "cross",
+      "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
@@ -881,6 +894,7 @@
       "tag": "AMD RDNA / FidelityFX Main",
       "category": "main",
       "vendor": "amd",
+      "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
@@ -889,6 +903,7 @@
       "tag": "Hydra Unified Multi-Fork MegaFork",
       "category": "megafork",
       "vendor": "cross",
+      "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
@@ -897,6 +912,7 @@
       "tag": "NVIDIA 8GB MegaFork",
       "category": "megafork",
       "vendor": "nvidia",
+      "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
@@ -905,6 +921,7 @@
       "tag": "Cross-Vendor United MegaFork",
       "category": "megafork",
       "vendor": "cross",
+      "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
@@ -913,6 +930,7 @@
       "tag": "Omega Combined MegaFork",
       "category": "megafork",
       "vendor": "cross",
+      "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
@@ -921,6 +939,7 @@
       "tag": "Hybrid NVIDIA MegaFork",
       "category": "megafork",
       "vendor": "nvidia",
+      "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
@@ -929,6 +948,7 @@
       "tag": "8GB VRAM Guard Fork",
       "category": "fork",
       "vendor": "nvidia",
+      "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
@@ -937,6 +957,7 @@
       "tag": "NVIDIA Frame Pacing Fork",
       "category": "fork",
       "vendor": "nvidia",
+      "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
@@ -945,6 +966,7 @@
       "tag": "AMD 7900XTX Wave64 Fork",
       "category": "fork",
       "vendor": "amd",
+      "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
@@ -953,6 +975,7 @@
       "tag": "Descriptor Sync Fork",
       "category": "fork",
       "vendor": "nvidia",
+      "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
@@ -961,6 +984,7 @@
       "tag": "NVIDIA Compute & Shader Fork",
       "category": "fork",
       "vendor": "nvidia",
+      "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
@@ -969,6 +993,7 @@
       "tag": "High-End RTX Perf Fork",
       "category": "fork",
       "vendor": "nvidia",
+      "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
@@ -977,6 +1002,7 @@
       "tag": "Core Translation Runtime",
       "category": "fork",
       "vendor": "cross",
+      "family": "independent",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
@@ -985,6 +1011,7 @@
       "tag": "Formats & Porting Fork",
       "category": "fork",
       "vendor": "cross",
+      "family": "independent",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
@@ -993,6 +1020,7 @@
       "tag": "8GB Memory Trim Fork",
       "category": "fork",
       "vendor": "nvidia",
+      "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
@@ -1001,6 +1029,7 @@
       "tag": "RTX 3070 8GB Fork",
       "category": "fork",
       "vendor": "nvidia",
+      "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
@@ -1009,6 +1038,7 @@
       "tag": "Universal Title Support Fork",
       "category": "fork",
       "vendor": "cross",
+      "family": "independent",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
@@ -1017,6 +1047,7 @@
       "tag": "Linux / Vulkan Translation Fork",
       "category": "fork",
       "vendor": "cross",
+      "family": "independent",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
@@ -1025,6 +1056,7 @@
       "tag": "Metal / macOS Port Fork",
       "category": "fork",
       "vendor": "cross",
+      "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
@@ -1033,6 +1065,7 @@
       "tag": "Universal ASI Plugin Proxy",
       "category": "standalone",
       "vendor": "cross",
+      "family": "tool",
       "license": "MIT",
       "combinable": false
     },
@@ -1041,6 +1074,7 @@
       "tag": "Standalone Only (GPL-2.0 Firewall)",
       "category": "standalone",
       "vendor": "standalone",
+      "family": "isolated",
       "license": "GPL-2.0-only",
       "combinable": false
     }

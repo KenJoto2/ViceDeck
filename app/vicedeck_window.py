@@ -3,9 +3,9 @@ import ctypes
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
-import threading
 import time
 import urllib.request
 import webbrowser
@@ -26,12 +26,28 @@ _WATCHDOG_PRESERVE = {
 }
 
 
+_LOCAL_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+SERVER_BOOT_TIMEOUT_S = 25.0
+
+
 def server_up(port: int) -> bool:
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=1.0) as r:
+        with _LOCAL_OPENER.open(f"http://127.0.0.1:{port}/api/health", timeout=1.0) as r:
             return r.status == 200
     except Exception:
         return False
+
+
+def _session_headers(extra: dict[str, str] | None = None) -> dict[str, str]:
+    """Headers for authenticated backend API calls (token is rewritten by the server on every boot)."""
+    headers = dict(extra or {})
+    try:
+        token = (ROOT / ".vicedeck.session").read_text(encoding="utf-8").strip()
+    except OSError:
+        token = ""
+    if token:
+        headers["X-ViceDeck-Token"] = token
+    return headers
 
 
 def _spawn_server_process(port: int, dev: bool) -> subprocess.Popen[bytes]:
@@ -148,7 +164,7 @@ def ensure_server(port: int, dev: bool) -> subprocess.Popen[bytes] | None:
         return None
     pending_update = (ROOT / ".update_pending.json").is_file()
     owned_proc = _spawn_server_process(port, dev)
-    healthy = wait_for_server(port, timeout=12.0, proc=owned_proc)
+    healthy = wait_for_server(port, timeout=SERVER_BOOT_TIMEOUT_S, proc=owned_proc)
     premature_exit = owned_proc.poll() not in (None, 0)
     if pending_update and (not healthy or premature_exit):
         print(
@@ -162,8 +178,76 @@ def ensure_server(port: int, dev: bool) -> subprocess.Popen[bytes] | None:
             file=sys.stderr,
         )
         owned_proc = _spawn_server_process(port, dev)
-        wait_for_server(port, timeout=12.0, proc=owned_proc)
+        wait_for_server(port, timeout=SERVER_BOOT_TIMEOUT_S, proc=owned_proc)
     return owned_proc
+
+
+def _wait_pid_exit(pid: int, timeout: float = 8.0) -> None:
+    if pid <= 0 or pid == os.getpid():
+        return
+    try:
+        if str(APP_DIR) not in sys.path:
+            sys.path.insert(0, str(APP_DIR))
+        import updater  # type: ignore
+
+        updater.wait_for_pid_exit(pid, timeout=timeout)
+        return
+    except Exception:
+        pass
+    time.sleep(min(timeout, 2.0))
+
+
+def run_server_only(port: int, dev: bool, wait_pid: int = 0) -> int:
+    """Headless watchdog: start server.py, health-check it, roll back a pending update
+    that fails to boot (or crashes before it is marked healthy), and live as long as
+    the server does. Used by in-app restarts so they get the same protection as a
+    normal start, without opening a window."""
+    _wait_pid_exit(wait_pid)
+    # Give the previous server a moment to release the port after its process exits.
+    deadline = time.monotonic() + 5.0
+    while server_up(port) and time.monotonic() < deadline:
+        time.sleep(0.2)
+    owned = ensure_server(port, dev)
+    if owned is None:
+        if server_up(port):
+            print(f"[ViceDeck Watchdog] A ViceDeck server is already running on port {port}.", flush=True)
+            return 0
+        return 1
+
+    state = {"proc": owned}
+
+    def _forward_stop(signum: int, _frame: object) -> None:
+        _terminate_proc(state["proc"])
+        raise SystemExit(0)
+
+    for sig_name in ("SIGTERM", "SIGINT", "SIGBREAK"):
+        sig = getattr(signal, sig_name, None)
+        if sig is not None:
+            try:
+                signal.signal(sig, _forward_stop)
+            except (ValueError, OSError):
+                pass
+
+    rolled_back = False
+    try:
+        while True:
+            rc = state["proc"].wait()
+            pending = (ROOT / ".update_pending.json").is_file()
+            if rc != 0 and pending and not rolled_back:
+                print(
+                    f"[ViceDeck Watchdog] Server exited with code {rc} before the pending update was marked healthy. Rolling back...",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                _rollback_pending_update(ROOT, _WATCHDOG_PRESERVE)
+                rolled_back = True
+                state["proc"] = _spawn_server_process(port, dev)
+                wait_for_server(port, timeout=SERVER_BOOT_TIMEOUT_S, proc=state["proc"])
+                continue
+            return int(rc or 0)
+    except KeyboardInterrupt:
+        _terminate_proc(state["proc"])
+        return 0
 
 
 def _apply_win_icon(hwnd: int) -> None:
@@ -214,7 +298,7 @@ def _shutdown_backend(port: int, owned_proc: subprocess.Popen[bytes] | None) -> 
         req = urllib.request.Request(
             f"http://127.0.0.1:{port}/api/shutdown",
             data=b"{}",
-            headers={"Content-Type": "application/json"},
+            headers=_session_headers({"Content-Type": "application/json"}),
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=1.5):
@@ -339,7 +423,7 @@ def launch_tkinter_host(
 
     def _api(path: str, method: str = "GET", payload: dict | None = None) -> dict:
         data = json.dumps(payload).encode("utf-8") if payload is not None else None
-        headers = {"Content-Type": "application/json"} if data is not None else {}
+        headers = _session_headers({"Content-Type": "application/json"} if data is not None else {})
         req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=data, headers=headers, method=method)
         with urllib.request.urlopen(req, timeout=2.0) as resp:
             return json.loads(resp.read().decode("utf-8"))
@@ -439,10 +523,16 @@ def main() -> None:
     parser.add_argument("--dev", action="store_true")
     parser.add_argument("--browser", action="store_true")
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--server-only", action="store_true", help="Run only the server watchdog (no window); exits when the server exits.")
+    parser.add_argument("--wait-pid", type=int, default=0, help="Wait for this process to exit before starting (restart handoff).")
     args = parser.parse_args()
 
     if args.check:
         raise SystemExit(run_check())
+    if args.server_only:
+        raise SystemExit(run_server_only(args.port, args.dev, args.wait_pid))
+    if args.wait_pid:
+        _wait_pid_exit(args.wait_pid)
 
     owned = ensure_server(args.port, args.dev)
     mode = "browser" if args.browser else _configured_window_mode()

@@ -2,6 +2,7 @@ import argparse
 import atexit
 import base64
 import ctypes
+import hashlib
 import hmac
 import html
 import io
@@ -12,6 +13,7 @@ import math
 import os
 import queue
 import re
+import secrets
 import shlex
 import shutil
 import socket
@@ -25,6 +27,7 @@ import urllib.request
 import uuid
 import zipfile
 from http import HTTPStatus
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -221,9 +224,22 @@ def _sanitize_tracker_text(text: str) -> str:
     return out
 
 
+_RUNTIME_EXE_REJECT_TOKENS = ("setup", "install", "unins", "redist", "vc_", "dotnet", "directx", "build-script", "rustc")
+
+
+def _is_rejected_runtime_exe(name: str) -> bool:
+    low = name.lower()
+    return any(tok in low for tok in _RUNTIME_EXE_REJECT_TOKENS)
+
+
 def _find_runtime_exe(rt: dict[str, Any]) -> Path:
+    """Locate the runtime binary. Never guesses arbitrary .exe files (installers etc.).
+
+    Returns the explicit ``exe_path`` (possibly missing) when nothing trustworthy is found,
+    so callers can report "runtime not built/downloaded" instead of launching blindly.
+    """
     explicit = _resolve_path(rt.get("exe_path", ""))
-    if explicit.is_file():
+    if rt.get("exe_path") and explicit.is_file():
         return explicit
 
     preferred = ("victory.exe", "leonida.exe", "kelvaroq.exe", "minivi.exe", "xbox2windows.exe", "xcl.exe", "runtime-host.exe", "standalone-host.exe")
@@ -232,49 +248,75 @@ def _find_runtime_exe(rt: dict[str, Any]) -> Path:
     ws_raw = STATE.config.get("workspace_dir", "./workspace") if "STATE" in globals() else "./workspace"
     ws_dir = _resolve_path(str(ws_raw or "./workspace"))
 
+    raw_cands = rt.get("exe_candidates") if isinstance(rt.get("exe_candidates"), list) else []
+    cand_rel = [str(c).replace("\\", "/").strip() for c in raw_cands if str(c or "").strip()]
+    cand_names = {Path(c).name.lower() for c in cand_rel}
+    if rt.get("exe_path"):
+        cand_names.add(explicit.name.lower())
+    stems: set[str] = set()
+    for raw in (rt.get("id"), str(rt.get("upstream") or rt.get("repo") or "").split("/")[-1], Path(str(rt.get("repo_path") or "")).name):
+        st = str(raw or "").strip().lower()
+        if st:
+            stems.add(st)
+            stems.add(st.replace("_", "-"))
+            stems.add(st.replace("-", "_"))
+    accepted_names = {n.lower() for n in preferred} | cand_names
+
+    def _acceptable(cand: Path) -> bool:
+        low = cand.name.lower()
+        if _is_rejected_runtime_exe(low):
+            return False
+        return low in accepted_names or cand.stem.lower() in stems
+
     rb_candidates: list[Path] = []
     if rt_id:
         rb_candidates.append(ws_dir / "runtimes" / rt_id / "release-bin")
     if rt.get("repo_path"):
         rb_candidates.append(repo_dir / "release-bin")
+
+    # Explicit exe_candidates (relative to repo dir and release-bin dirs) win first.
+    for base in [repo_dir, *rb_candidates] if rt.get("repo_path") else rb_candidates:
+        for rel in cand_rel:
+            cand = (base / rel).resolve()
+            if cand.is_file() and not _is_rejected_runtime_exe(cand.name):
+                return cand
+
     seen_rb: set[Path] = set()
     for rb_dir in rb_candidates:
         rb_res = rb_dir.resolve()
         if rb_res in seen_rb or not rb_res.is_dir():
             continue
         seen_rb.add(rb_res)
-        exes = [
-            cand for cand in rb_res.rglob("*.exe")
-            if cand.is_file() and "build-script" not in cand.name.lower() and not cand.name.lower().startswith(("rustc", "unins"))
-        ]
+        exes = [cand for cand in rb_res.rglob("*.exe") if cand.is_file() and _acceptable(cand)]
         exes.sort(key=lambda p: (len(p.parts), p.name.lower()))
-        for name in preferred:
+        for name in [*preferred, *sorted(cand_names)]:
             for cand in exes:
                 if cand.name.lower() == name:
                     return cand
         if exes:
             return exes[0]
 
-    for sub in (
-        "target/diag",
-        "target/release",
-        "target/x86_64-pc-windows-msvc/release",
-        "target/x86_64-pc-windows-msvc/diag",
-        "build",
-        "build/Release",
-        "build/bin",
-        "build/x64/Release",
-    ):
-        d = repo_dir / sub
-        if not d.is_dir():
-            continue
-        for name in preferred:
-            cand = d / name
-            if cand.is_file():
-                return cand
-        for cand in sorted(d.glob("*.exe")):
-            if "build-script" not in cand.name.lower() and not cand.name.startswith("rustc"):
-                return cand
+    if rt.get("repo_path"):
+        for sub in (
+            "target/diag",
+            "target/release",
+            "target/x86_64-pc-windows-msvc/release",
+            "target/x86_64-pc-windows-msvc/diag",
+            "build",
+            "build/Release",
+            "build/bin",
+            "build/x64/Release",
+        ):
+            d = repo_dir / sub
+            if not d.is_dir():
+                continue
+            for name in [*preferred, *sorted(cand_names)]:
+                cand = d / name
+                if cand.is_file():
+                    return cand
+            for cand in sorted(d.glob("*.exe")):
+                if _acceptable(cand):
+                    return cand
     return explicit
 
 
@@ -309,7 +351,6 @@ def _build_runtime_proc_env(eff_env: dict[str, str], env_prefix: str = "VICTORY_
         "VD_TEXTURE_STREAMING_MB": "VICTORY_TEXTURE_STREAMING_MB",
         "VD_RAYTRACING_MODE": "VICTORY_RAYTRACING_MODE",
         "VD_PIN_P_CORES": "VICTORY_FAST_CORES",
-        "VD_ONLINE_OFFLINE_BYPASS": "VICTORY_ONLINE_OFFLINE_BYPASS",
         "VD_TITLE_STATS": "VICTORY_TITLE_STATS",
         "VD_CRASH_DUMP_DIR": "VICTORY_CRASH_DUMP_DIR",
         "VD_OVERLAY_DIR": "VICTORY_OVERLAY_DIR",
@@ -328,6 +369,15 @@ def _build_runtime_proc_env(eff_env: dict[str, str], env_prefix: str = "VICTORY_
         if prefix != "VICTORY_" and dst_k.startswith("VICTORY_"):
             suffix = dst_k[len("VICTORY_"):]
             proc_env[f"{prefix}{suffix}"] = val
+    # Generic forwarding: every other VD_<X> key also reaches the runtime as <prefix><X>,
+    # so preset/mod/custom keys (VD_D3D12_DRED, VD_MP_*, VD_ASI_DIR, ...) are never dropped.
+    if prefix != "VD_":
+        for src_k, val in eff_env.items():
+            if not src_k.startswith("VD_") or src_k in vd_to_upstream or len(src_k) <= 3:
+                continue
+            twin = f"{prefix}{src_k[3:]}"
+            if twin not in eff_env:
+                proc_env[twin] = str(val)
 
     cache_dir = str(eff_env.get("VD_CACHE_DIR") or "").strip()
     if cache_dir:
@@ -335,6 +385,23 @@ def _build_runtime_proc_env(eff_env: dict[str, str], env_prefix: str = "VICTORY_
         proc_env["__GL_SHADER_DISK_CACHE_PATH"] = cache_dir
         proc_env["XCL_CACHE_DIR"] = cache_dir
     return proc_env
+
+
+class UnknownRuntimeError(ValueError):
+    """Raised when a caller names a runtime id that is not configured."""
+
+
+def _unknown_runtime_in_body(body: Any) -> str:
+    """Route-level guard: return an error string when a request names an unknown runtime id."""
+    if not isinstance(body, dict) or "STATE" not in globals():
+        return ""
+    for key in ("runtime_id", "target_runtime_id"):
+        val = body.get(key)
+        if val in (None, ""):
+            continue
+        if not isinstance(val, str) or not STATE.has_runtime(val):
+            return f"Unknown runtime '{val}'."
+    return ""
 
 
 def _merge_missing_dict(dst: dict[str, Any], src: dict[str, Any]) -> bool:
@@ -347,6 +414,42 @@ def _merge_missing_dict(dst: dict[str, Any], src: dict[str, Any]) -> bool:
             if _merge_missing_dict(dst[k], v):
                 changed = True
     return changed
+
+
+MESH_SIG_MAX_SKEW_S = 300
+
+
+def _is_redacted_placeholder(value: str) -> bool:
+    v = str(value or "").strip()
+    return v.upper() in ("[REDACTED]", "REDACTED", "<REDACTED>", "[SET]", "__SET__") or (len(v) >= 3 and set(v) <= {"*", "\u2022"})
+
+
+def _mesh_signature_headers(secret: str, raw_body: bytes, ts: int | None = None) -> dict[str, str]:
+    """HMAC-SHA256(secret, ts + "." + raw_body) — the secret itself never leaves this machine."""
+    ts_str = str(int(time.time()) if ts is None else int(ts))
+    mac = hmac.new(secret.encode("utf-8"), ts_str.encode("ascii") + b"." + (raw_body or b""), hashlib.sha256)
+    return {"X-ViceDeck-Ts": ts_str, "X-ViceDeck-Sig": mac.hexdigest()}
+
+
+def verify_mesh_signature(headers: Any, raw_body: bytes) -> tuple[bool, str]:
+    """Verify a signed P2P request. Unsigned requests pass only when no mesh secret is configured."""
+    secret = STATE.get_mesh_secret()
+    if not secret:
+        return True, ""
+    ts_raw = str(headers.get("X-ViceDeck-Ts") or "").strip()
+    sig = str(headers.get("X-ViceDeck-Sig") or "").strip().lower()
+    if not ts_raw or not sig:
+        return False, "Missing mesh signature"
+    try:
+        ts = int(ts_raw)
+    except ValueError:
+        return False, "Invalid mesh timestamp"
+    if abs(time.time() - ts) > MESH_SIG_MAX_SKEW_S:
+        return False, "Mesh signature expired (check clocks)"
+    expected = _mesh_signature_headers(secret, raw_body, ts)["X-ViceDeck-Sig"]
+    if not hmac.compare_digest(expected, sig):
+        return False, "Invalid mesh signature"
+    return True, ""
 
 
 class LauncherState:
@@ -432,6 +535,18 @@ class LauncherState:
                 cfg["close_launcher_on_play"] = bool(example["close_launcher_on_play"])
                 changed = True
 
+        # Migrate a legacy plaintext mesh secret out of config.json into .vicedeck.local.json.
+        mp_sec = cfg.get("multiplayer")
+        if isinstance(mp_sec, dict) and str(mp_sec.get("mesh_secret") or "").strip():
+            try:
+                existing_secrets = agents_vault._load_secrets_dict(LOCAL_SECRETS_PATH)
+                if not str(existing_secrets.get("mesh_secret") or "").strip():
+                    agents_vault._save_secrets_dict(LOCAL_SECRETS_PATH, {"mesh_secret": str(mp_sec["mesh_secret"]).strip()[:256]})
+                mp_sec["mesh_secret"] = ""
+                changed = True
+            except Exception:
+                pass
+
         if changed and not copied:
             tmp = CONFIG_PATH.with_suffix(".json.tmp")
             with tmp.open("w", encoding="utf-8") as f:
@@ -483,9 +598,22 @@ class LauncherState:
             return 18430
 
     def get_mesh_secret(self) -> str:
-        with self.lock:
-            mp = self.config.get("multiplayer") or {}
-            return str(mp.get("mesh_secret") or "").strip()
+        """Mesh secret lives in .vicedeck.local.json (never config.json / never on the wire)."""
+        try:
+            data = agents_vault._load_secrets_dict(LOCAL_SECRETS_PATH)
+        except Exception:
+            return ""
+        return str(data.get("mesh_secret") or "").strip()[:256]
+
+    def set_mesh_secret(self, value: str) -> None:
+        agents_vault._save_secrets_dict(LOCAL_SECRETS_PATH, {"mesh_secret": str(value or "").strip()[:256]})
+
+    def mesh_sign_headers(self, raw_body: bytes) -> dict[str, str]:
+        """Return X-ViceDeck-Ts/X-ViceDeck-Sig headers for raw_body (empty when no secret is configured)."""
+        secret = self.get_mesh_secret()
+        if not secret:
+            return {}
+        return _mesh_signature_headers(secret, raw_body)
 
     def normalize_peer_url(self, raw_url: str) -> str:
         clean = (raw_url or "").strip().rstrip("/")
@@ -512,13 +640,10 @@ class LauncherState:
         clean = self.normalize_peer_url(raw_url)
         if not clean:
             return False, None, ""
-        headers = {"User-Agent": "ViceDeck-P2P"}
-        secret = self.get_mesh_secret()
-        if secret:
-            headers["X-ViceDeck-Mesh-Key"] = secret
         t0 = time.time()
         for endpoint in ("/api/chat/ping", "/api/health"):
             try:
+                headers = {"User-Agent": "ViceDeck-P2P", **self.mesh_sign_headers(b"")}
                 req = urllib.request.Request(f"{clean}{endpoint}", headers=headers)
                 with urllib.request.urlopen(req, timeout=2.5) as resp:
                     if resp.status == 200:
@@ -535,11 +660,8 @@ class LauncherState:
         clean = self.normalize_peer_url(raw_url)
         if not clean:
             return False
-        headers = {"Content-Type": "application/json", "User-Agent": "ViceDeck-P2P"}
-        secret = self.get_mesh_secret()
-        if secret:
-            headers["X-ViceDeck-Mesh-Key"] = secret
         data = json.dumps(msg).encode("utf-8")
+        headers = {"Content-Type": "application/json", "User-Agent": "ViceDeck-P2P", **self.mesh_sign_headers(data)}
         try:
             req = urllib.request.Request(f"{clean}/api/chat/p2p-receive", data=data, headers=headers, method="POST")
             with urllib.request.urlopen(req, timeout=2.5) as resp:
@@ -755,9 +877,36 @@ class LauncherState:
                 return {"ok": False, "runtime_id": rid, "asset": asset_name, "path": "", "error": "Invalid release destination path."}
             release_dir.mkdir(parents=True, exist_ok=True)
 
+            import hashlib  # local import keeps the module header untouched
+
+            # Integrity: prefer GitHub's per-asset "digest" ("sha256:<hex>"), else a sibling "<name>.sha256" asset.
+            expected_sha = ""
+            digest_source = ""
+            raw_digest = str(chosen.get("digest") or "").strip()
+            if raw_digest.lower().startswith("sha256:") and re.fullmatch(r"[0-9a-fA-F]{64}", raw_digest[7:]):
+                expected_sha = raw_digest[7:].lower()
+                digest_source = "github-digest"
+            else:
+                sib_names = {f"{asset_name}.sha256".lower(), f"{asset_name}.sha256sum".lower()}
+                sib = next((a for a in assets if isinstance(a, dict) and str(a.get("name") or "").lower() in sib_names), None)
+                if sib and sib.get("browser_download_url"):
+                    try:
+                        sib_url = _safe_url(str(sib["browser_download_url"]), allowed_hosts=_GITHUB_ALLOWED_HOSTS, allow_githubusercontent=True)
+                        sib_req = urllib.request.Request(sib_url, headers={"User-Agent": "ViceDeck/2.1", "Accept": "application/octet-stream"})
+                        with opener.open(sib_req, timeout=20) as sresp:
+                            sib_text = sresp.read(65536).decode("utf-8", errors="replace")
+                        m_sha = re.search(r"\b([0-9a-fA-F]{64})\b", sib_text)
+                        if m_sha:
+                            expected_sha = m_sha.group(1).lower()
+                            digest_source = str(sib.get("name") or "sha256 file")
+                    except Exception as sib_exc:
+                        self.append_log(f"[runtime] Could not fetch checksum file for {asset_name}: {sib_exc}")
+
             max_bytes = 512 * 1024 * 1024
             tmp_download = release_dir / f".dl_{uuid.uuid4().hex[:8]}_{asset_name}"
             total_read = 0
+            hasher = hashlib.sha256()
+            verified = False
             try:
                 dl_req = urllib.request.Request(dl_url, headers={"User-Agent": "ViceDeck/2.1", "Accept": "application/octet-stream"})
                 with opener.open(dl_req, timeout=60) as resp, tmp_download.open("wb") as out_f:
@@ -768,10 +917,20 @@ class LauncherState:
                         total_read += len(chunk)
                         if total_read > max_bytes:
                             raise ValueError("Release asset exceeded 512 MB download limit.")
+                        hasher.update(chunk)
                         out_f.write(chunk)
+                actual_sha = hasher.hexdigest()
+                if expected_sha:
+                    if not hmac.compare_digest(actual_sha, expected_sha):
+                        raise ValueError(f"SHA-256 mismatch for {asset_name} (expected {expected_sha[:16]}…, got {actual_sha[:16]}…). Download discarded.")
+                    verified = True
+                    self.append_log(f"[runtime] Verified {asset_name} SHA-256 via {digest_source}.")
+                else:
+                    self.append_log(f"[runtime] Warning: {asset_name} has no published SHA-256 digest; integrity not verified (sha256 {actual_sha}).")
 
                 extracted_files: list[str] = []
                 low_name = asset_name.lower()
+                unpacked_total = 0
                 if low_name.endswith(".zip"):
                     with zipfile.ZipFile(tmp_download, "r") as zf:
                         for member in zf.infolist():
@@ -786,6 +945,9 @@ class LauncherState:
                             out_p = (release_dir / rel).resolve()
                             if not out_p.is_relative_to(release_dir):
                                 continue
+                            unpacked_total += max(0, int(member.file_size))
+                            if unpacked_total > 2 * max_bytes:
+                                raise ValueError("Release archive expands beyond 1 GB; refusing to extract.")
                             out_p.parent.mkdir(parents=True, exist_ok=True)
                             with zf.open(member, "r") as mf, out_p.open("wb") as wf:
                                 shutil.copyfileobj(mf, wf)
@@ -839,7 +1001,9 @@ class LauncherState:
                 "release_dir": str(release_dir),
                 "exe_path": str(found_exe) if found_exe.is_file() else "",
                 "files": extracted_files[:40],
-                "message": msg,
+                "verified": verified,
+                "sha256": actual_sha,
+                "message": msg + ("" if verified else " (no checksum published — not verified)"),
                 "state": self.snapshot(),
             }
         except Exception as exc:
@@ -927,12 +1091,28 @@ class LauncherState:
                 }
             self.broadcast("telemetry", payload)
 
+    def has_runtime(self, runtime_id: str) -> bool:
+        return any(isinstance(rt, dict) and rt.get("id") == runtime_id for rt in self.config.get("runtimes", []))
+
     def get_runtime(self, runtime_id: str | None = None) -> dict[str, Any]:
-        rid = runtime_id or self.config.get("active_runtime", "nvidia_combined_diag")
-        for rt in self.config.get("runtimes", []):
-            if rt["id"] == rid:
+        """Return a runtime by id. An explicit unknown id raises UnknownRuntimeError;
+        only the *active* runtime falls back to the first entry when its id vanished."""
+        runtimes = [rt for rt in self.config.get("runtimes", []) if isinstance(rt, dict)]
+        if runtime_id:
+            for rt in runtimes:
+                if rt.get("id") == runtime_id:
+                    return rt
+            raise UnknownRuntimeError(f"Unknown runtime '{runtime_id}'.")
+        rid = self.config.get("active_runtime", "nvidia_combined_diag")
+        for rt in runtimes:
+            if rt.get("id") == rid:
                 return rt
-        return self.config["runtimes"][0]
+        if not runtimes:
+            raise UnknownRuntimeError("No runtimes are configured.")
+        if getattr(self, "_warned_missing_active_rt", "") != rid:
+            self._warned_missing_active_rt = rid
+            self.append_log(f"[launcher] Active runtime '{rid}' not found in config; falling back to '{runtimes[0].get('id')}'.")
+        return runtimes[0]
 
     def resolve_effective_env(self, safe_mode: bool = False) -> tuple[dict[str, str], list[str]]:
         cfg = self.config
@@ -977,7 +1157,6 @@ class LauncherState:
         mp = cfg.get("multiplayer") or {}
         if play_mode == "single_player":
             env_map["VD_MP_ENABLED"] = "0"
-            env_map["VD_ONLINE_OFFLINE_BYPASS"] = "1"
         elif mp.get("enabled", True):
             env_map["VD_MP_ENABLED"] = "1"
             env_map["VD_MP_NICKNAME"] = str(mp.get("nickname") or "Pilot")
@@ -987,10 +1166,8 @@ class LauncherState:
             env_map["VD_MP_UPNP"] = "1" if mp.get("nat_upnp", True) else "0"
             if str(mp.get("relay_url") or "").strip():
                 env_map["VD_MP_RELAY_URL"] = str(mp["relay_url"]).strip()
-            env_map["VD_ONLINE_OFFLINE_BYPASS"] = "1"
         else:
             env_map["VD_MP_ENABLED"] = "0"
-            env_map["VD_ONLINE_OFFLINE_BYPASS"] = "1"
 
         active_mods: list[str] = []
         if not safe_mode and cfg.get("master_mods_enabled", True):
@@ -1017,6 +1194,8 @@ class LauncherState:
                     except (TypeError, ValueError):
                         env_map[clamp_k] = "4096"
 
+        # Removed feature: never forward the old online-check bypass, even from legacy configs/mods.
+        env_map.pop("VD_ONLINE_OFFLINE_BYPASS", None)
         return env_map, active_mods
 
     def enrich_runtime(self, rt: dict[str, Any]) -> dict[str, Any]:
@@ -1075,20 +1254,35 @@ class LauncherState:
         return out
 
     def _ui_watch_loop(self) -> None:
-        tracked = {p.name: p.stat().st_mtime for p in UI_DIR.glob("*") if p.is_file()}
-        while not self._stop_event.wait(0.4):
+        """Dev-only hot reload: watch ui/ recursively (incl. assets) every 0.5 s."""
+        if not DEV_MODE:
+            return
+
+        def _scan() -> dict[str, float]:
+            out: dict[str, float] = {}
+            try:
+                for p in UI_DIR.rglob("*"):
+                    try:
+                        if p.is_file():
+                            out[p.relative_to(UI_DIR).as_posix()] = p.stat().st_mtime
+                    except OSError:
+                        continue
+            except OSError:
+                pass
+            return out
+
+        tracked = _scan()
+        while not self._stop_event.wait(0.5):
             with self.lock:
                 running = self.status == "RUNNING"
                 low_overhead = bool((self.config.get("app_prefs") or {}).get("low_overhead_game_mode", True))
             if running and low_overhead:
                 continue
-            for p in UI_DIR.glob("*"):
-                if not p.is_file():
-                    continue
-                m = p.stat().st_mtime
-                if tracked.get(p.name) != m:
-                    tracked[p.name] = m
-                    self.broadcast("hot_reload", {"file": p.name, "ts": m})
+            current = _scan()
+            for rel, m in current.items():
+                if tracked.get(rel) != m:
+                    self.broadcast("hot_reload", {"file": rel, "ts": m})
+            tracked = current
 
     def snapshot(self) -> dict[str, Any]:
         with self.lock:
@@ -1097,8 +1291,11 @@ class LauncherState:
             active_rt = self.get_runtime()
             cache_dir = _resolve_path(active_rt["cache_dir"])
             cur_driver = str((self.hw_stats or {}).get("driver_version") or "")
+            safe_cfg = redact_secrets(self.config)
+            if isinstance(safe_cfg.get("multiplayer"), dict):
+                safe_cfg["multiplayer"]["has_mesh_secret"] = bool(self.get_mesh_secret())
             return {
-                "config": self.config,
+                "config": safe_cfg,
                 "status": self.status,
                 "job_kind": self.job_kind,
                 "dev_mode": DEV_MODE,
@@ -1276,38 +1473,107 @@ def merge_milestone_to_main(milestone_id: str, commit_msg: str) -> dict[str, Any
         return {"ok": False, "error": str(exc)}
 
 
+_SECRET_KEY_RE = re.compile(r"(secret|password|passwd|api_?key|private_?key|(^|_)token$|access_token|auth_token)", re.IGNORECASE)
+
+
+def redact_secrets(value: Any) -> Any:
+    """Deep-copy ``value`` with secret-looking string fields replaced by ``has_<key>: bool`` flags."""
+    if isinstance(value, dict):
+        out: dict[str, Any] = {}
+        for k, v in value.items():
+            ks = str(k)
+            if _SECRET_KEY_RE.search(ks) and (isinstance(v, str) or v is None):
+                out[f"has_{ks}"] = bool(str(v or "").strip())
+                continue
+            out[ks] = redact_secrets(v)
+        return out
+    if isinstance(value, list):
+        return [redact_secrets(v) for v in value]
+    return value
+
+
+PRE_RESTORE_PREFIX = "pre_restore_"
+PRE_RESTORE_KEEP = 10
+
+
+def _sanitize_slot_name(slot_name: str) -> str:
+    """Checkpoint names are plain folder names inside saves_dir (no separators, no dot-only names)."""
+    return re.sub(r"[^A-Za-z0-9._-]+", "_", str(slot_name or "")).strip("._")[:120]
+
+
+def _slot_path(saves_dir: Path, clean_name: str) -> Path:
+    root = saves_dir.resolve()
+    target = (root / clean_name).resolve()
+    if not clean_name or target == root or target.parent != root:
+        raise ValueError(f"Invalid save checkpoint name: {clean_name!r}")
+    return target
+
+
+def _prune_pre_restore_backups(saves_dir: Path) -> None:
+    try:
+        backups = sorted(
+            (d for d in saves_dir.iterdir() if d.is_dir() and not d.is_symlink() and d.name.startswith(PRE_RESTORE_PREFIX)),
+            key=lambda d: d.name,
+            reverse=True,
+        )
+    except OSError:
+        return
+    for old in backups[PRE_RESTORE_KEEP:]:
+        shutil.rmtree(old, ignore_errors=True)
+
+
 def restore_save_slot(slot_name: str) -> str:
+    """Replace the live save folder with a checkpoint. Only called from the explicit Restore action."""
+    # Accept existing checkpoint folder names as listed (they may predate the sanitizer), but never
+    # separators, drive prefixes or dot-only names; _slot_path also requires a direct child of saves_dir.
+    clean_name = str(slot_name or "").strip()
+    if (not clean_name or clean_name.strip(".") == "" or any(c in clean_name for c in '/\\:\x00')
+            or clean_name != Path(clean_name).name):
+        raise ValueError(f"Invalid save checkpoint name: {slot_name!r}")
     saves_dir = _resolve_path(STATE.config["game"]["saves_dir"])
     live_dir = _resolve_path(STATE.config["game"]["live_save_dir"])
-    src = saves_dir / slot_name
+    src = _slot_path(saves_dir, clean_name)
     if not src.is_dir():
         raise FileNotFoundError(f"Save checkpoint not found: {src}")
-    auto_backup = bool((STATE.config.get("app_prefs") or {}).get("auto_backup_before_restore", True))
-    if auto_backup and slot_name != "pre_restore_auto" and live_dir.is_dir() and any(p.is_file() for p in live_dir.rglob("*")):
-        snapshot_live_save("pre_restore_auto")
-    live_dir.mkdir(parents=True, exist_ok=True)
     if (src / "saves").is_dir():
         src = src / "saves"
+    if live_dir.resolve() == src.resolve() or src.resolve().is_relative_to(live_dir.resolve()):
+        raise ValueError("Checkpoint folder overlaps the live save folder.")
+    auto_backup = bool((STATE.config.get("app_prefs") or {}).get("auto_backup_before_restore", True))
+    backup_note = ""
+    if auto_backup and live_dir.is_dir() and any(p.is_file() for p in live_dir.rglob("*")):
+        backup_name = time.strftime(f"{PRE_RESTORE_PREFIX}%Y%m%d_%H%M%S")
+        snapshot_live_save(backup_name)
+        _prune_pre_restore_backups(saves_dir)
+        backup_note = f" Previous live saves backed up as '{backup_name}'."
+    live_dir.mkdir(parents=True, exist_ok=True)
+    # Replace, not merge: clear the live folder first so files absent from the checkpoint do not linger.
+    for item in live_dir.iterdir():
+        if item.is_dir() and not item.is_symlink():
+            shutil.rmtree(item)
+        else:
+            item.unlink()
     copied = 0
     for item in src.iterdir():
         dst = live_dir / item.name
         if item.is_dir():
-            if dst.exists():
-                shutil.rmtree(dst)
             shutil.copytree(item, dst)
         else:
             shutil.copy2(item, dst)
         copied += 1
-    return f"Restored {copied} item(s) from checkpoint '{slot_name}'."
+    return f"Restored {copied} item(s) from checkpoint '{clean_name}'.{backup_note}"
 
 
 def snapshot_live_save(slot_name: str) -> str:
-    clean_name = re.sub(r"[^A-Za-z0-9._-]+", "_", slot_name).strip("_") or time.strftime("manual_%Y%m%d_%H%M%S")
+    clean_name = _sanitize_slot_name(slot_name) or time.strftime("manual_%Y%m%d_%H%M%S")
     saves_dir = _resolve_path(STATE.config["game"]["saves_dir"])
     live_dir = _resolve_path(STATE.config["game"]["live_save_dir"])
     if not live_dir.is_dir():
         raise FileNotFoundError("No live saves directory present yet. Initialize workspace first.")
-    dst = saves_dir / clean_name
+    saves_dir.mkdir(parents=True, exist_ok=True)
+    dst = _slot_path(saves_dir, clean_name)
+    if dst.resolve().is_relative_to(live_dir.resolve()) or live_dir.resolve().is_relative_to(dst.resolve()):
+        raise ValueError("Checkpoint folder overlaps the live save folder.")
     if dst.exists():
         shutil.rmtree(dst)
     shutil.copytree(live_dir, dst)
@@ -1639,6 +1905,23 @@ def _win_priority_flag(priority: str) -> int:
     return 0
 
 
+def _split_launch_args(raw_args: str) -> list[str]:
+    """Split user launch args. posix=False on Windows keeps backslashes; strip leftover quotes."""
+    if not raw_args:
+        return []
+    try:
+        parts = shlex.split(raw_args, posix=(os.name != "nt"))
+    except ValueError:
+        parts = raw_args.split()
+    out: list[str] = []
+    for part in parts:
+        if len(part) >= 2 and part[0] == part[-1] and part[0] in ("'", '"'):
+            part = part[1:-1]
+        if part:
+            out.append(part)
+    return out
+
+
 def build_launch_spec(opts: dict[str, Any] | None = None, stage_files: bool = False) -> dict[str, Any]:
     opts = opts or {}
     safe_mode = bool(opts.get("safe_mode"))
@@ -1656,7 +1939,7 @@ def build_launch_spec(opts: dict[str, Any] | None = None, stage_files: bool = Fa
         game_dir = _resolve_path(STATE.config["game"]["game_dir"])
 
         overlay_files: list[str] = []
-        if stage_files:
+        if stage_files and (runtime_exe.is_file() or rt.get("direct_launch")):
             _resolve_path(rt["cache_dir"]).mkdir(parents=True, exist_ok=True)
             _resolve_path(STATE.config["game"]["data_dir"]).mkdir(parents=True, exist_ok=True)
             overlay_files = stage_overlay_mods(safe_mode=safe_mode)
@@ -1666,49 +1949,75 @@ def build_launch_spec(opts: dict[str, Any] | None = None, stage_files: bool = Fa
         proc_env = _build_runtime_proc_env(eff_env, env_prefix=env_prefix)
 
         cprof = str(eff_env.get("VD_CONSOLE_PROFILE", "profile-s")).replace("profile-x", "series-x").replace("profile-s", "series-s")
-        if runtime_exe.is_file():
-            tmpl = rt.get("launch_template")
-            if not isinstance(tmpl, list) or not tmpl:
-                tmpl = ["{runtime_exe}", "run", "--console", "{console_profile}", "--execute", "{game_exe}"]
+
+        dmode = "windowed" if safe_mode else str(STATE.config.get("display_mode", "windowed"))
+        fullscreen = False if safe_mode else (bool(STATE.config.get("fullscreen", False)) or dmode == "fullscreen")
+        borderless = False if safe_mode else dmode == "borderless"
+        win_sz = "1280x720" if safe_mode else str(STATE.config.get("window_size", "1280x720"))
+        raw_args = str(STATE.config.get("launch_args", "") or "").strip()
+        runtime_args = _split_launch_args(raw_args)
+        if fullscreen:
+            display_flag = "--fullscreen"
+        elif borderless:
+            display_flag = "--borderless"
+        else:
+            display_flag = "--windowed"
+        if not any(a in ("--fullscreen", "--windowed", "--borderless") for a in runtime_args):
+            runtime_args.append(display_flag)
+
+        runtime_ok = runtime_exe.is_file()
+        direct_launch = bool(rt.get("direct_launch"))
+        warnings: list[str] = []
+        error = ""
+        tmpl = rt.get("launch_template")
+        if not isinstance(tmpl, list) or not tmpl:
+            tmpl = ["{runtime_exe}", "run", "--console", "{console_profile}", "--execute", "{game_exe}"]
+        if direct_launch and not runtime_ok:
+            # Runtime entry explicitly opts into running the game exe directly.
+            cmd = [str(game_exe), *runtime_args]
+            launched_name = game_exe.name
+            warnings.append(f"Runtime '{rt.get('name', rt.get('id'))}' uses direct_launch: starting the game executable without a compatibility runtime.")
+        else:
             subs = {
                 "{runtime_exe}": str(runtime_exe),
                 "{console_profile}": cprof,
                 "{game_exe}": str(game_exe),
             }
+            tmpl_tokens = [str(tok) for tok in tmpl]
+            if "{runtime_args}" not in tmpl_tokens:
+                # Display flags and user args belong to the runtime: place them right before the game exe.
+                insert_at = next((i for i, tok in enumerate(tmpl_tokens) if "{game_exe}" in tok), len(tmpl_tokens))
+                # Keep "--execute {game_exe}" pairs intact: an option directly before the game exe takes it as its value.
+                if 0 < insert_at < len(tmpl_tokens) and tmpl_tokens[insert_at - 1].startswith("-") and "=" not in tmpl_tokens[insert_at - 1]:
+                    insert_at -= 1
+                tmpl_tokens = tmpl_tokens[:insert_at] + ["{runtime_args}"] + tmpl_tokens[insert_at:]
             cmd = []
-            for tok in tmpl:
-                s = str(tok)
+            for tok in tmpl_tokens:
+                if tok == "{runtime_args}":
+                    cmd.extend(runtime_args)
+                    continue
                 for tk, tv in subs.items():
-                    s = s.replace(tk, tv)
-                cmd.append(s)
+                    tok = tok.replace(tk, tv)
+                cmd.append(tok)
             launched_name = runtime_exe.name
-        else:
-            cmd = [str(game_exe)]
-            launched_name = game_exe.name
-
-        dmode = "windowed" if safe_mode else str(STATE.config.get("display_mode", "windowed"))
-        fullscreen = False if safe_mode else (bool(STATE.config.get("fullscreen", False)) or dmode == "fullscreen")
-        win_sz = "1280x720" if safe_mode else str(STATE.config.get("window_size", "1280x720"))
-        raw_args = str(STATE.config.get("launch_args", "") or "").strip()
-        extra_args: list[str] = []
-        if raw_args:
-            try:
-                extra_args = shlex.split(raw_args, posix=False)
-            except ValueError:
-                extra_args = raw_args.split()
-        if fullscreen and "--fullscreen" not in extra_args:
-            extra_args.append("--fullscreen")
-        elif dmode == "windowed" and "--windowed" not in extra_args:
-            extra_args.append("--windowed")
-        cmd.extend(extra_args)
+            if not runtime_ok:
+                error = (
+                    f"Runtime '{rt.get('name', rt.get('id'))}' is not built or downloaded yet (expected at '{runtime_exe}'). "
+                    "Download a release or build it from the Runtimes tab first."
+                )
+                warnings.append(error)
 
         return {
-            "ok": True,
+            "ok": not error,
+            "error": error,
+            "needs_runtime": bool(error),
+            "warnings": warnings,
+            "direct_launch": direct_launch and not runtime_ok,
             "safe_mode": safe_mode,
             "runtime": rt,
             "env_prefix": env_prefix,
             "runtime_exe": str(runtime_exe),
-            "runtime_exe_exists": runtime_exe.is_file(),
+            "runtime_exe_exists": runtime_ok,
             "game_exe": str(game_exe),
             "game_exe_exists": game_exe.is_file(),
             "cwd": str(game_dir),
@@ -1721,6 +2030,7 @@ def build_launch_spec(opts: dict[str, Any] | None = None, stage_files: bool = Fa
             "window_size": win_sz,
             "fullscreen": fullscreen,
             "borderless": False if safe_mode else dmode in ("borderless", "fullscreen"),
+            "display_mode": dmode,
             "process_priority": str(STATE.config.get("process_priority", "high")),
         }
 
@@ -1732,6 +2042,15 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
             return {"ok": False, "error": "Session is already running."}
         spec = build_launch_spec(opts, stage_files=True)
         rt = spec["runtime"]
+        if spec.get("needs_runtime"):
+            STATE.append_log(f"[launcher] {spec.get('error')}")
+            return {
+                "ok": False,
+                "error": spec.get("error") or "Runtime is not built or downloaded yet.",
+                "needs_runtime": True,
+                "runtime_id": rt.get("id"),
+                "game_exe_exists": spec.get("game_exe_exists", False),
+            }
         game_exe = Path(spec["game_exe"])
         if not game_exe.is_file():
             return {"ok": False, "error": f"Miami Simulator executable not found at '{game_exe}'. Configure your path via Setup Wizard or Settings -> Workspace & Preflight."}
@@ -1739,13 +2058,6 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
         overlay_files = spec["overlay_files"]
         if overlay_files:
             STATE.append_log(f"[launcher] Staged {len(overlay_files)} living overlay file(s).")
-
-        save_slot = STATE.config.get("save_slot", "").strip()
-        if save_slot:
-            try:
-                STATE.append_log(f"[launcher] {restore_save_slot(save_slot)}")
-            except Exception as exc:
-                STATE.append_log(f"[launcher] Checkpoint warning: {exc}")
 
         eff_env = spec["eff_env"]
         active_mods = spec["active_mods"]
@@ -1777,17 +2089,32 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
 
         cflags = (subprocess.CREATE_NEW_PROCESS_GROUP | _win_priority_flag(spec["process_priority"])) if os.name == "nt" else 0
         log_file = LOGS_DIR / f"session_{time.strftime('%Y%m%d_%H%M%S')}.log"
-        STATE.game_proc = subprocess.Popen(
-            cmd,
-            cwd=spec["cwd"],
-            env=proc_env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            bufsize=1,
-            errors="replace",
-            creationflags=cflags,
-        )
+        power_plan: playability.SessionPowerPlan | None = None
+        try:
+            STATE.game_proc = subprocess.Popen(
+                cmd,
+                cwd=spec["cwd"] if Path(spec["cwd"]).is_dir() else None,
+                env=proc_env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+                errors="replace",
+                creationflags=cflags,
+                start_new_session=(os.name != "nt"),
+            )
+        except Exception as exc:
+            STATE.game_proc = None
+            STATE.game_pid = None
+            STATE.status = "READY"; STATE.job_kind = ""; STATE.started_at = None
+            if STATE.exit_file:
+                STATE.exit_file.unlink(missing_ok=True); STATE.exit_file = None
+            if power_plan is not None:
+                power_plan.restore()
+            err = f"Failed to start {launched_name}: {exc}"
+            STATE.append_log(f"[launcher] {err}")
+            STATE.broadcast("status", {"status": "READY"})
+            return {"ok": False, "error": err}
         STATE.game_pid = STATE.game_proc.pid
 
         if pin_p_cores:
@@ -1797,7 +2124,6 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
                     f"[launcher] Pinned PID {STATE.game_proc.pid} to {aff_res.get('logical_p_cores')} logical P-cores (mask {aff_res.get('mask')})."
                 )
 
-        power_plan: playability.SessionPowerPlan | None = None
         if use_high_perf_plan:
             power_plan = playability.SessionPowerPlan()
             pp_res = power_plan.activate(True)
@@ -1844,7 +2170,11 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
             uptime_s = max(0.0, time.time() - launch_start_ts)
             crash_info = playability.diagnose_exit_code(rc, uptime_s, recent_lines) if rc != 0 else None
             with STATE.lock:
-                STATE.status = "READY"; STATE.job_kind = ""; STATE.started_at = None; STATE.game_pid = None; STATE.game_hwnd = None; STATE.telemetry["window_rect"] = None
+                job_alive = bool(STATE.job_proc and STATE.job_proc.poll() is None)
+                STATE.status = "BUILDING" if job_alive else "READY"
+                if not job_alive or STATE.job_kind == "game":
+                    STATE.job_kind = "job" if job_alive else ""
+                STATE.started_at = None; STATE.game_pid = None; STATE.game_hwnd = None; STATE.telemetry["window_rect"] = None
                 STATE.last_crash = crash_info
                 if STATE.exit_file:
                     STATE.exit_file.unlink(missing_ok=True); STATE.exit_file = None
@@ -1866,7 +2196,8 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
     return {"ok": True, "pid": STATE.game_proc.pid}
 
 
-def stop_active_process() -> dict[str, Any]:
+def stop_active_process(include_jobs: bool = False) -> dict[str, Any]:
+    """Stop the running game session. Build/clone jobs keep running unless include_jobs is True."""
     killed = []
     with STATE.lock:
         if STATE.exit_file:
@@ -1874,7 +2205,8 @@ def stop_active_process() -> dict[str, Any]:
                 STATE.exit_file.write_text("stop", encoding="utf-8")
             except Exception:
                 pass
-        for attr in ("game_proc", "job_proc"):
+        attrs = ("game_proc", "job_proc") if include_jobs else ("game_proc",)
+        for attr in attrs:
             proc = getattr(STATE, attr)
             if proc and proc.poll() is None:
                 try:
@@ -1882,9 +2214,36 @@ def stop_active_process() -> dict[str, Any]:
                 except Exception:
                     pass
                 killed.append(attr)
-        STATE.status = "READY"; STATE.job_kind = ""; STATE.started_at = None; STATE.game_pid = None; STATE.game_hwnd = None; STATE.embedded_in_launcher = False; STATE.telemetry["window_rect"] = None
-    STATE.broadcast("status", {"status": "READY"})
-    return {"ok": True, "killed": killed}
+        job_alive = bool(STATE.job_proc and STATE.job_proc.poll() is None and "job_proc" not in killed)
+        STATE.started_at = None; STATE.game_pid = None; STATE.game_hwnd = None; STATE.embedded_in_launcher = False; STATE.telemetry["window_rect"] = None
+        if job_alive:
+            STATE.status = "BUILDING"
+            STATE.job_kind = STATE.job_kind if STATE.job_kind and STATE.job_kind != "game" else "job"
+        else:
+            STATE.status = "READY"; STATE.job_kind = ""
+        status_now, kind_now = STATE.status, STATE.job_kind
+    STATE.broadcast("status", {"status": status_now, "job_kind": kind_now})
+    return {"ok": True, "killed": killed, "job_running": job_alive}
+
+
+def cancel_background_job() -> dict[str, Any]:
+    """Cancel the running build/clone/warm job without touching the game session."""
+    with STATE.lock:
+        proc = STATE.job_proc
+        if not proc or proc.poll() is not None:
+            return {"ok": False, "error": "No background job is running."}
+        kind = STATE.job_kind
+        try:
+            playability.kill_process_tree(proc.pid)
+        except Exception as exc:
+            return {"ok": False, "error": f"Failed to cancel job: {exc}"}
+        game_alive = bool(STATE.game_proc and STATE.game_proc.poll() is None)
+        STATE.status = "RUNNING" if game_alive else "READY"
+        STATE.job_kind = "game" if game_alive else ""
+        status_now = STATE.status
+    STATE.append_log(f"[job:{kind or 'job'}] Cancelled by user.")
+    STATE.broadcast("status", {"status": status_now, "job_kind": STATE.job_kind})
+    return {"ok": True, "cancelled": kind or "job"}
 
 
 def start_background_job(kind: str, cmd: list[str], cwd: Path, env_extra: dict[str, str] | None = None) -> dict[str, Any]:
@@ -1898,7 +2257,19 @@ def start_background_job(kind: str, cmd: list[str], cwd: Path, env_extra: dict[s
         if env_extra:
             proc_env.update(env_extra)
         STATE.append_log(f"[job:{kind}] $ {' '.join(cmd)}")
-        STATE.job_proc = subprocess.Popen(cmd, cwd=str(cwd), env=proc_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, errors="replace", creationflags=_no_win_flag())
+        try:
+            STATE.job_proc = subprocess.Popen(cmd, cwd=str(cwd), env=proc_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, errors="replace", creationflags=_no_win_flag(), start_new_session=(os.name != "nt"))
+        except Exception as exc:
+            STATE.job_proc = None
+            game_alive = bool(STATE.game_proc and STATE.game_proc.poll() is None)
+            STATE.status = "RUNNING" if game_alive else "READY"
+            STATE.job_kind = "game" if game_alive else ""
+            if not game_alive:
+                STATE.started_at = None
+            err = f"Failed to start {kind} job ({cmd[0] if cmd else '?'}): {exc}"
+            STATE.append_log(f"[job:{kind}] {err}")
+            STATE.broadcast("status", {"status": STATE.status, "job_kind": STATE.job_kind})
+            return {"ok": False, "error": err}
 
     def _pump() -> None:
         proc = STATE.job_proc
@@ -1908,8 +2279,9 @@ def start_background_job(kind: str, cmd: list[str], cwd: Path, env_extra: dict[s
             STATE.append_log(line)
         rc = proc.wait()
         with STATE.lock:
-            STATE.status = "READY" if STATE.game_proc is None or STATE.game_proc.poll() is not None else "RUNNING"
-            STATE.job_kind = ""
+            game_alive = STATE.game_proc is not None and STATE.game_proc.poll() is None
+            STATE.status = "RUNNING" if game_alive else "READY"
+            STATE.job_kind = "game" if game_alive else ""
         STATE.append_log(f"[job:{kind}] Finished (exit {rc}).")
         STATE.broadcast("job_done", {"kind": kind, "exit_code": rc})
 
@@ -1933,7 +2305,7 @@ def _parse_iso_age_days(ts: str) -> float:
 def _infer_repo_meta(slug: str, text: str = "", license_spdx: str = "", gpu_list: list[str] | None = None, tier: str = "") -> dict[str, Any]:
     blob = f"{slug} {text}".lower()
     lic = license_spdx or "GPL-3.0-or-later"
-    if "xcl" in slug.lower() or "gpl-2.0" in lic.lower():
+    if "xcl" in slug.lower() or _license_is_gpl2_only(lic):
         vendor = "standalone"
         category = "standalone"
         combinable = False
@@ -2052,7 +2424,107 @@ def fetch_portwatch_tracker(timeout: int = 8) -> dict[str, Any]:
     }
 
 
-def score_discovered_repo(item: dict[str, Any], query: str = "") -> dict[str, Any]:
+REPO_HISTORY_PATH = CACHE_DIR / "repo_history.jsonl"
+REPO_HISTORY_KEEP_DAYS = 120
+RISING_MIN_STARS = 10
+_REPO_HISTORY_LOCK = threading.Lock()
+
+
+def load_repo_history() -> dict[str, list[dict[str, Any]]]:
+    """Return ``{repo_lower: [snapshot, ...]}`` sorted oldest -> newest."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    try:
+        with _REPO_HISTORY_LOCK:
+            raw = REPO_HISTORY_PATH.read_text(encoding="utf-8") if REPO_HISTORY_PATH.is_file() else ""
+    except OSError:
+        raw = ""
+    for line in raw.splitlines():
+        try:
+            row = json.loads(line)
+        except Exception:
+            continue
+        if isinstance(row, dict) and row.get("repo") and row.get("date"):
+            out.setdefault(str(row["repo"]).lower(), []).append(row)
+    for rows in out.values():
+        rows.sort(key=lambda r: str(r.get("date")))
+    return out
+
+
+def record_repo_snapshots(rows: list[dict[str, Any]]) -> int:
+    """Upsert today's snapshot (date, stars, forks, commits7d, pushed_at) per repo; keep 120 days."""
+    today = time.strftime("%Y-%m-%d")
+    cutoff = time.strftime("%Y-%m-%d", time.localtime(time.time() - REPO_HISTORY_KEEP_DAYS * 86400))
+    fresh: dict[tuple[str, str], dict[str, Any]] = {}
+    for item in rows:
+        repo = str(item.get("repo") or "").strip()
+        stars = int(_num(item.get("stars")))
+        if "/" not in repo or stars <= 0:
+            continue
+        fresh[(repo.lower(), today)] = {
+            "repo": repo,
+            "date": today,
+            "stars": stars,
+            "forks": int(_num(item.get("forks"))),
+            "commits7d": int(_num(item.get("commits7d"))),
+            "pushed_at": str(item.get("pushed_at") or "")[:19],
+        }
+    if not fresh:
+        return 0
+    with _REPO_HISTORY_LOCK:
+        merged: dict[tuple[str, str], dict[str, Any]] = {}
+        try:
+            raw = REPO_HISTORY_PATH.read_text(encoding="utf-8") if REPO_HISTORY_PATH.is_file() else ""
+        except OSError:
+            raw = ""
+        for line in raw.splitlines():
+            try:
+                row = json.loads(line)
+            except Exception:
+                continue
+            if not isinstance(row, dict) or not row.get("repo") or str(row.get("date") or "") < cutoff:
+                continue
+            merged[(str(row["repo"]).lower(), str(row["date"]))] = row
+        for key, row in fresh.items():
+            prev = merged.get(key)
+            if prev:
+                # keep the best-known numbers for the day (sources differ in freshness)
+                row = {**row, "stars": max(row["stars"], int(_num(prev.get("stars")))), "forks": max(row["forks"], int(_num(prev.get("forks")))),
+                       "commits7d": max(row["commits7d"], int(_num(prev.get("commits7d"))))}
+            merged[key] = row
+        body = "".join(json.dumps(r, separators=(",", ":")) + "\n" for _, r in sorted(merged.items(), key=lambda kv: (kv[0][1], kv[0][0])))
+        try:
+            updater._atomic_write_bytes(REPO_HISTORY_PATH, body.encode("utf-8"))
+        except OSError:
+            return 0
+    return len(fresh)
+
+
+def compute_repo_growth(item: dict[str, Any], history: dict[str, list[dict[str, Any]]] | None) -> tuple[float, float]:
+    """Return ``(stars_per_day_7d, rising_score)`` from stored daily snapshots."""
+    stars_now = int(_num(item.get("stars")))
+    rows = (history or {}).get(str(item.get("repo") or "").lower()) or []
+    today = time.strftime("%Y-%m-%d")
+    week_ago = time.strftime("%Y-%m-%d", time.localtime(time.time() - 7 * 86400))
+    past = [r for r in rows if week_ago <= str(r.get("date")) < today]
+    if not past:
+        return 0.0, 0.0
+    oldest = past[0]
+    try:
+        days = max(1.0, (time.mktime(time.strptime(today, "%Y-%m-%d")) - time.mktime(time.strptime(str(oldest["date"]), "%Y-%m-%d"))) / 86400.0)
+    except (ValueError, OverflowError):
+        return 0.0, 0.0
+    stars_then = int(_num(oldest.get("stars")))
+    spd = round((stars_now - stars_then) / days, 2)
+    if stars_now < RISING_MIN_STARS or spd <= 0:
+        return spd, 0.0
+    rel_pct = 100.0 * spd / max(stars_then, RISING_MIN_STARS)
+    commits7d = int(_num(item.get("commits7d")))
+    velocity = 0.5 + 0.5 * min(1.0, commits7d / 20.0)
+    rising = (math.log2(1.0 + spd) * 12.0 + min(40.0, rel_pct * 4.0)) * velocity
+    return spd, round(min(100.0, rising), 1)
+
+
+def score_discovered_repo(item: dict[str, Any], query: str = "", history: dict[str, list[dict[str, Any]]] | None = None) -> dict[str, Any]:
     score = 0.0
     reasons: list[str] = []
     stars = int(item.get("stars") or 0)
@@ -2099,6 +2571,12 @@ def score_discovered_repo(item: dict[str, Any], query: str = "") -> dict[str, An
                 score += 9
                 break
 
+    spd, rising = compute_repo_growth(item, history)
+    item["stars_per_day_7d"] = spd
+    item["rising_score"] = rising
+    if rising > 0:
+        reasons.insert(0, f"Rising +{spd:g}★/day")
+    item["firewall_ok"] = item.get("combinable") is not False and license_compat_verdict(str(item.get("license") or ""))[0]
     item["score"] = min(100, max(5, int(round(score))))
     item["score_reasons"] = reasons[:4]
     return item
@@ -2114,7 +2592,7 @@ def get_curated_catalog() -> dict[str, Any]:
     return {"ok": True, "curated": STATE.config.get("tracked_repos", []), "grouped": by_cat}
 
 
-def discover_repos(query: str = "", vendor_filter: str = "all", category_filter: str = "all", include_forks: bool = True, include_portwatch: bool = True) -> dict[str, Any]:
+def discover_repos(query: str = "", vendor_filter: str = "all", category_filter: str = "all", include_forks: bool = True, include_portwatch: bool = True, sort: str = "score") -> dict[str, Any]:
     headers = _github_headers()
     tracked_map = {r["repo"].lower(): r for r in STATE.config.get("tracked_repos", []) if r.get("repo")}
     merged: dict[str, dict[str, Any]] = {}
@@ -2203,7 +2681,7 @@ def discover_repos(query: str = "", vendor_filter: str = "all", category_filter:
             if meta.get("rate_limited"):
                 rate_limited = True
             for it in (sdata or {}).get("items", []):
-                spdx = (it.get("license") or {}).get("spdx_id") or "GPL-3.0-or-later"
+                spdx = (it.get("license") or {}).get("spdx_id") or "NOASSERTION"
                 _upsert(it.get("full_name", ""), {
                     "repo": it.get("full_name", ""),
                     "tag": (it.get("description") or it.get("name") or "GitHub Repo")[:64],
@@ -2228,7 +2706,7 @@ def discover_repos(query: str = "", vendor_filter: str = "all", category_filter:
                 if meta.get("rate_limited"):
                     rate_limited = True
                 for it in (flist or []):
-                    spdx = (it.get("license") or {}).get("spdx_id") or "GPL-3.0-or-later"
+                    spdx = (it.get("license") or {}).get("spdx_id") or "NOASSERTION"
                     _upsert(it.get("full_name", ""), {
                         "repo": it.get("full_name", ""),
                         "tag": f"Fork of {base_fork.split('/')[1]}",
@@ -2245,7 +2723,9 @@ def discover_repos(query: str = "", vendor_filter: str = "all", category_filter:
             except Exception:
                 pass
 
-    results = [score_discovered_repo(item, clean_q) for item in merged.values()]
+    record_repo_snapshots(list(merged.values()))
+    history = load_repo_history()
+    results = [score_discovered_repo(item, clean_q, history) for item in merged.values()]
     if vendor_filter and vendor_filter != "all":
         results = [r for r in results if r.get("vendor") == vendor_filter]
     if category_filter and category_filter != "all":
@@ -2256,9 +2736,16 @@ def discover_repos(query: str = "", vendor_filter: str = "all", category_filter:
         if filtered:
             results = filtered
 
-    results.sort(key=lambda r: (r.get("score", 0), r.get("stars", 0)), reverse=True)
+    sort_key = (sort or "score").strip().lower()
+    if sort_key == "rising":
+        results.sort(key=lambda r: (r.get("rising_score", 0), r.get("stars_per_day_7d", 0), r.get("score", 0)), reverse=True)
+    else:
+        sort_key = "score"
+        results.sort(key=lambda r: (r.get("score", 0), r.get("stars", 0)), reverse=True)
     return {
         "ok": True,
+        "sort": sort_key,
+        "history_days": len({row.get("date") for rows in history.values() for row in rows}),
         "query": clean_q,
         "count": len(results),
         "rate_limited": rate_limited,
@@ -2332,8 +2819,11 @@ class UpdateSensor:
                                     STATE.launcher_update_info = lu
                                     ready_now = STATE.status == "READY"
                                 STATE.broadcast("launcher_update", lu)
+                                # Auto-apply only for ZIP/release installs; git checkouts are
+                                # developer trees and are never updated behind the user's back.
                                 if (
                                     lu.get("update_available")
+                                    and lu.get("mode") != "git"
                                     and auto_apply
                                     and not lu.get("needs_upstream_config")
                                     and ready_now
@@ -2365,13 +2855,11 @@ class UpdateSensor:
         headers = _github_headers()
         now_str = time.strftime("%Y-%m-%d %H:%M:%S")
         new_found = 0
-        pw_ok = False
         efforts_by_repo: dict[str, dict[str, Any]] = {}
 
         # 1. Sense PortWatch tracker changes + latest pushedAt timestamps
         try:
             pw = fetch_portwatch_tracker(timeout=7)
-            pw_ok = True
             self.tracker_updated = pw.get("updated", "")
             self.portwatch_changes = pw.get("changes", [])
             self.portwatch_candidates = pw.get("candidates", [])[:15]
@@ -2406,6 +2894,9 @@ class UpdateSensor:
         gh_checked = 0
         tracked_list = STATE.config.get("tracked_repos", [])
         local_rt_by_upstream = {str(r.get("upstream", "")).lower(): r for r in STATE.config.get("runtimes", []) if r.get("upstream")}
+        snapshot_rows: list[dict[str, Any]] = []
+        with STATE.lock:
+            ws_stats = {str(r.get("repo", "")).lower(): r for r in (STATE.workshop_cache or []) if isinstance(r, dict)}
 
         for tr in tracked_list:
             slug = str(tr.get("repo") or "").strip()
@@ -2459,7 +2950,7 @@ class UpdateSensor:
             first_pw_hot = bool(pw_eff and not prev and commits7d > 0)
 
             if changed_by_sha or changed_by_local or changed_by_pw or first_pw_hot:
-                fw_ok = bool(tr.get("combinable", True)) and "gpl-2.0" not in str(tr.get("license", "")).lower()
+                fw_ok = bool(tr.get("combinable", True)) and license_compat_verdict(str(tr.get("license") or ""))[0]
                 tag_sha = latest_sha or (latest_pushed[:10] if latest_pushed else "HEAD")
                 subj = latest_msg or (pw_eff or {}).get("summary") or f"Upstream activity ({commits7d} commits/7d)"
                 if self._upsert_update({
@@ -2479,7 +2970,20 @@ class UpdateSensor:
                     new_found += 1
 
             repo_base[k] = {"sha": latest_sha, "subject": latest_msg, "pushed_at": latest_pushed}
+            snap_stars = int(_num((pw_eff or {}).get("stars"))) or int(_num(ws_stats.get(k, {}).get("stars")))
+            if snap_stars > 0:
+                snapshot_rows.append({
+                    "repo": slug,
+                    "stars": snap_stars,
+                    "forks": int(_num((pw_eff or {}).get("forks"))) or int(_num(ws_stats.get(k, {}).get("forks"))),
+                    "commits7d": commits7d or int(_num(ws_stats.get(k, {}).get("commits7d"))),
+                    "pushed_at": latest_pushed,
+                })
 
+        try:
+            record_repo_snapshots(snapshot_rows)
+        except Exception:
+            pass
         self.last_checked = now_str
         self._save()
         if new_found > 0 or not quiet:
@@ -2523,7 +3027,7 @@ class UpdateSensor:
                     r_out = start_background_job(f"pull:{safe}", ["git", "-C", str(dest), "pull", "--ff-only"], dest)
                 else:
                     dest.parent.mkdir(parents=True, exist_ok=True)
-                    r_out = start_background_job(f"clone:{safe}", ["git", "clone", "--depth=50", f"https://github.com/{slug}.git", str(dest)], dest.parent)
+                    r_out = start_background_job(f"clone:{safe}", ["git", "clone", "--filter=blob:none", f"https://github.com/{slug}.git", str(dest)], dest.parent)
                 res_msg = f"Cloning/pulling {slug} into ./workspace/runtimes/{safe}."
         elif strategy == "cherry_pick":
             comb = combine_commit_into_runtime(tgt_rt, slug, c_sha, True)
@@ -2535,7 +3039,7 @@ class UpdateSensor:
             if not agg.get("ok"):
                 return agg
             r0 = (agg.get("results") or [{}])[0]
-            if r0.get("status") in ("blocked", "error", "conflict"):
+            if r0.get("status") in ("blocked", "error", "conflict", "unrelated"):
                 return {"ok": False, "error": r0.get("detail", "MegaFork merge failed.")}
             res_msg = r0.get("detail", f"Merged {slug} into MegaFork branch.")
         else:
@@ -2582,6 +3086,84 @@ class UpdateSensor:
 UPDATE_SENSOR = UpdateSensor()
 
 
+_VICTORY_RUNTIME_DEFAULTS: dict[str, Any] = {
+    "exe_candidates": ["target/release/victory.exe", "target/release/victory"],
+    "launch_template": ["{runtime_exe}", "run", "--console", "{console_profile}", "--execute", "{game_exe}"],
+    "env_prefix": "VICTORY_",
+    "build_profile": "release",
+    "build_args": ["--locked", "--release"],
+    "exe_rel": "target/release/victory.exe",
+    "supports_warm_cache": True,
+}
+
+
+def _ensure_full_history(repo_dir: Path, remote: str = "origin") -> tuple[bool, str]:
+    """Convert a shallow clone into a full-history one (blobs may stay lazy in partial clones)."""
+    rc, out = _run_git(repo_dir, ["rev-parse", "--is-shallow-repository"], timeout=5)
+    if rc == 0 and out.strip() == "true":
+        rc_u, out_u = _run_git(repo_dir, ["fetch", "--unshallow", remote], timeout=300)
+        return rc_u == 0, out_u
+    return True, ""
+
+
+def _git_identity_args(repo_dir: Path) -> list[str]:
+    """``-c user.name/-c user.email`` fallbacks so merges/commits work on a fresh machine."""
+    rc, out = _run_git(repo_dir, ["config", "user.email"], timeout=5)
+    if rc == 0 and out.strip():
+        return []
+    return ["-c", "user.name=ViceDeck", "-c", "user.email=vicedeck@localhost"]
+
+
+def _detect_default_branch(repo_dir: Path, remote: str = "origin") -> str:
+    """Return the remote's default branch name (e.g. 'main')."""
+    rc, out = _run_git(repo_dir, ["symbolic-ref", "--short", f"refs/remotes/{remote}/HEAD"], timeout=5)
+    if rc != 0:
+        _run_git(repo_dir, ["remote", "set-head", remote, "--auto"], timeout=30)
+        rc, out = _run_git(repo_dir, ["symbolic-ref", "--short", f"refs/remotes/{remote}/HEAD"], timeout=5)
+    if rc == 0 and out.strip().startswith(f"{remote}/"):
+        return out.strip()[len(remote) + 1:]
+    rc, out = _run_git(repo_dir, ["remote", "show", remote], timeout=30)
+    if rc == 0:
+        m = re.search(r"HEAD branch:\s*(\S+)", out)
+        if m and m.group(1) != "(unknown)":
+            return m.group(1)
+    for cand in ("main", "master"):
+        if _run_git(repo_dir, ["rev-parse", "--verify", "--quiet", f"refs/remotes/{remote}/{cand}"], timeout=5)[0] == 0:
+            return cand
+    return "main"
+
+
+def _megafork_runtime_template(base: str) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+    """Find the configured runtime whose upstream is *base*; return (runtime, derived fields)."""
+    base_key = (_normalize_upstream_slug(base) or base).strip().lower()
+    base_rt = next(
+        (r for r in STATE.config.get("runtimes", []) if (_normalize_upstream_slug(str(r.get("upstream") or "")) or str(r.get("upstream") or "")).strip().lower() == base_key and base_key),
+        None,
+    )
+    derived = {k: (list(v) if isinstance(v, list) else v) for k, v in _VICTORY_RUNTIME_DEFAULTS.items()}
+    if base_rt is None:
+        return None, derived
+    for key in ("launch_template", "env_prefix", "build_args", "build_profile", "supports_warm_cache", "family"):
+        if base_rt.get(key) not in (None, "", []):
+            val = base_rt[key]
+            derived[key] = list(val) if isinstance(val, list) else val
+    base_repo_path = str(base_rt.get("repo_path") or "").rstrip("/")
+    cands: list[str] = [str(c) for c in (base_rt.get("exe_candidates") or []) if str(c).strip()]
+    exe_rel = ""
+    exe_path = str(base_rt.get("exe_path") or "")
+    if exe_path and base_repo_path and exe_path.startswith(base_repo_path + "/"):
+        exe_rel = exe_path[len(base_repo_path) + 1:]
+    if exe_rel:
+        derived["exe_rel"] = exe_rel
+        if exe_rel not in cands:
+            cands.insert(0, exe_rel)
+    elif cands:
+        derived["exe_rel"] = cands[0]
+    if cands:
+        derived["exe_candidates"] = cands
+    return base_rt, derived
+
+
 def build_megafork(name: str, base_repo: str, source_repos: list[str], vendor: str = "cross", auto_build: bool = False, dry_run: bool = False) -> dict[str, Any]:
     clean_name = name.strip() or "My Custom MegaFork"
     slug = re.sub(r"[^a-z0-9_-]+", "-", clean_name.lower()).strip("-") or f"megafork-{int(time.time())}"
@@ -2589,9 +3171,17 @@ def build_megafork(name: str, base_repo: str, source_repos: list[str], vendor: s
     if "/" not in base and not Path(base).exists():
         return {"ok": False, "error": "Base repository must be owner/repo format."}
 
-    base_fw_ok, base_fw_reason = check_license_firewall("nvidia_combined_diag", base)
+    base_rt, rt_fields = _megafork_runtime_template(base)
+    target_license = "GPL-3.0-or-later"
+    base_entry = next((r for r in STATE.config.get("tracked_repos", []) if str(r.get("repo", "")).lower() == base.lower()), None)
+    base_lic, _base_origin = resolve_repo_license(base, str((base_rt or {}).get("license") or (base_entry or {}).get("license") or ""))
+    base_fw_ok, base_fw_reason = license_compat_verdict(base_lic, target_license)
+    if (base_rt or {}).get("standalone_only"):
+        base_fw_ok, base_fw_reason = False, "Base runtime is standalone-only."
     if not base_fw_ok:
-        return {"ok": False, "error": f"Base repo {base} blocked by GPL-2.0 Firewall: {base_fw_reason}"}
+        return {"ok": False, "error": f"Base repo {base} blocked by License Firewall: {base_fw_reason}"}
+    if _license_is_agpl(base_lic):
+        target_license = str(base_lic)
 
     audit_report: list[dict[str, str]] = []
     allowed_sources: list[str] = []
@@ -2599,7 +3189,7 @@ def build_megafork(name: str, base_repo: str, source_repos: list[str], vendor: s
         s_clean = str(s).strip()
         if not s_clean or s_clean.lower() == base.lower():
             continue
-        fw_ok, fw_reason = check_license_firewall("nvidia_combined_diag", s_clean)
+        fw_ok, fw_reason = check_license_firewall("", s_clean, target_license=target_license)
         if not fw_ok:
             audit_report.append({"repo": s_clean, "status": "blocked", "detail": fw_reason})
         else:
@@ -2626,70 +3216,108 @@ def build_megafork(name: str, base_repo: str, source_repos: list[str], vendor: s
             "runtime_id": f"megafork_{slug.replace('-', '_')}",
             "name": clean_name,
             "base_repo": base,
+            "base_runtime_id": (base_rt or {}).get("id", ""),
             "branch": branch_name,
             "repo_path": rel_repo_path,
             "report": audit_report,
             "message": f"Dry-run MegaFork plan: base {base} + {len(allowed_sources)} firewall-approved fork(s).",
         }
 
-    # Real local git clone & merge pipeline
+    # Real local git clone & merge pipeline (full history, blobs fetched on demand)
     try:
         repo_dir.parent.mkdir(parents=True, exist_ok=True)
         base_url = f"https://github.com/{base}.git" if not base.startswith(("http://", "https://", "file://")) and not Path(base).exists() else base
         if not (repo_dir / ".git").exists():
-            rc_c, out_c = _run_git(repo_dir.parent, ["clone", "--depth=50", base_url, str(repo_dir)], timeout=90)
+            rc_c, out_c = _run_git(repo_dir.parent, ["clone", "--filter=blob:none", "--no-checkout", base_url, str(repo_dir)], timeout=600)
             if rc_c != 0:
                 return {"ok": False, "error": f"Failed to clone base repo {base}: {out_c[:220]}"}
         else:
-            _run_git(repo_dir, ["fetch", "origin", "--depth=30"], timeout=30)
+            ok_u, out_u = _ensure_full_history(repo_dir)
+            if not ok_u:
+                return {"ok": False, "error": f"Failed to unshallow existing MegaFork clone: {out_u[:200]}"}
+            rc_fo, out_fo = _run_git(repo_dir, ["fetch", "origin", "--prune"], timeout=300)
+            if rc_fo != 0:
+                return {"ok": False, "error": f"Failed to fetch base repo {base}: {out_fo[:200]}"}
 
-        rc_b, out_b = _run_git(repo_dir, ["checkout", "-B", branch_name], timeout=10)
+        default_branch = _detect_default_branch(repo_dir)
+        # Always rebuild from a fresh base so re-runs don't stack onto an old MegaFork branch.
+        rc_b, out_b = _run_git(repo_dir, ["checkout", "-B", branch_name, f"origin/{default_branch}"], timeout=300)
         if rc_b != 0:
-            return {"ok": False, "error": f"Failed to create branch {branch_name}: {out_b}"}
+            return {"ok": False, "error": f"Failed to reset branch {branch_name} to origin/{default_branch}: {out_b[:200]}"}
 
         for s_slug in allowed_sources:
-            r_name = re.sub(r"[^A-Za-z0-9_-]+", "-", s_slug.lower())
+            r_name = re.sub(r"[^A-Za-z0-9_-]+", "-", s_slug.lower()).strip("-")[:60] or "donor"
             s_url = f"https://github.com/{s_slug}.git" if not s_slug.startswith(("http://", "https://", "file://")) and not Path(s_slug).exists() else s_slug
             rems = _run_git(repo_dir, ["remote"])[1].splitlines()
             if r_name not in rems:
                 _run_git(repo_dir, ["remote", "add", r_name, s_url])
-            rc_f, out_f = _run_git(repo_dir, ["fetch", r_name, "HEAD", "--depth=30", "--no-tags"], timeout=45)
+            else:
+                _run_git(repo_dir, ["remote", "set-url", r_name, s_url])
+            rc_f, out_f = 1, ""
+            for donor_ref in ("HEAD", "main", "master"):
+                rc_f, out_f = _run_git(repo_dir, ["fetch", r_name, donor_ref, "--no-tags"], timeout=600)
+                if rc_f == 0:
+                    break
             if rc_f != 0:
                 audit_report.append({"repo": s_slug, "status": "fetch_error", "detail": out_f[:140]})
                 continue
-            rc_m, out_m = _run_git(repo_dir, ["merge", "--no-ff", "--allow-unrelated-histories", "-m", f"MegaFork merge {s_slug} via ViceDeck", "FETCH_HEAD"], timeout=25)
+            if _run_git(repo_dir, ["merge-base", "HEAD", "FETCH_HEAD"], timeout=60)[0] != 0:
+                audit_report.append({"repo": s_slug, "status": "unrelated", "detail": "No common history with the base: different code family; combine at runtime level instead."})
+                continue
+            rc_m, out_m = _run_git(repo_dir, [*_git_identity_args(repo_dir), "merge", "--no-ff", "--no-edit", "-m", f"MegaFork merge {s_slug} via ViceDeck", "FETCH_HEAD"], timeout=300)
             if rc_m != 0:
                 _run_git(repo_dir, ["merge", "--abort"])
-                audit_report.append({"repo": s_slug, "status": "conflict", "detail": "Merge conflict rolled back cleanly."})
+                conflict_hint = next((ln for ln in out_m.splitlines() if "CONFLICT" in ln), "") or (out_m.splitlines()[-1] if out_m else "")
+                audit_report.append({"repo": s_slug, "status": "conflict", "detail": f"Merge failed and was rolled back cleanly. {conflict_hint[:140]}".strip()})
             else:
                 audit_report.append({"repo": s_slug, "status": "merged", "detail": out_m.splitlines()[0] if out_m else "Merged cleanly."})
 
         manifest = {
             "name": clean_name,
             "base_repo": base,
+            "base_branch": default_branch,
+            "base_runtime_id": (base_rt or {}).get("id", ""),
+            "family": rt_fields.get("family", ""),
             "vendor": vendor,
             "branch": branch_name,
             "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
             "report": audit_report,
         }
         (repo_dir / "VICEDECK_MEGAFORK.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        git_info_exclude = repo_dir / ".git" / "info" / "exclude"
+        try:
+            excl = git_info_exclude.read_text(encoding="utf-8") if git_info_exclude.is_file() else ""
+            if "VICEDECK_MEGAFORK.json" not in excl:
+                git_info_exclude.parent.mkdir(parents=True, exist_ok=True)
+                git_info_exclude.write_text(excl + ("\n" if excl and not excl.endswith("\n") else "") + "VICEDECK_MEGAFORK.json\n", encoding="utf-8")
+        except OSError:
+            pass
 
         rt_id = f"megafork_{slug.replace('-', '_')}"
+        merged_cnt = sum(1 for r in audit_report if r.get("status") == "merged")
         new_rt = {
             "id": rt_id,
             "name": clean_name,
-            "vendor": vendor or "cross",
+            "vendor": vendor or (base_rt or {}).get("vendor") or "cross",
             "repo_path": rel_repo_path,
             "branch": branch_name,
             "upstream": base,
-            "license": "GPL-3.0-or-later",
+            "license": target_license,
             "standalone_only": False,
-            "exe_path": f"{rel_repo_path}/target/release/victory.exe",
+            "exe_path": f"{rel_repo_path}/{rt_fields['exe_rel']}",
+            "exe_candidates": rt_fields["exe_candidates"],
+            "launch_template": rt_fields["launch_template"],
+            "env_prefix": rt_fields["env_prefix"],
             "cache_dir": rel_cache_path,
-            "build_profile": "release",
-            "build_args": ["--locked", "--release"],
-            "notes": f"Custom MegaFork built from {base} + {len(allowed_sources)} fork(s).",
+            "build_profile": rt_fields["build_profile"],
+            "build_args": rt_fields["build_args"],
+            "supports_warm_cache": bool(rt_fields.get("supports_warm_cache", True)),
+            "notes": f"Custom MegaFork built from {base} ({default_branch}) + {merged_cnt} merged fork(s).",
         }
+        if base_rt is not None:
+            new_rt["base_runtime_id"] = base_rt.get("id", "")
+        if rt_fields.get("family"):
+            new_rt["family"] = rt_fields["family"]
         with STATE.lock:
             rts = [r for r in STATE.config.get("runtimes", []) if r.get("id") != rt_id]
             rts.insert(0, new_rt)
@@ -2700,7 +3328,7 @@ def build_megafork(name: str, base_repo: str, source_repos: list[str], vendor: s
         if auto_build and (repo_dir / "Cargo.toml").is_file():
             start_background_job(f"build:{rt_id}", ["cargo", "build", *new_rt["build_args"]], repo_dir)
 
-        msg = f"Created & activated MegaFork '{clean_name}' on branch {branch_name}."
+        msg = f"Created & activated MegaFork '{clean_name}' on branch {branch_name} (base {base}@{default_branch}, {merged_cnt} fork(s) merged)."
         STATE.append_log(f"[megafork] {msg}")
         return {"ok": True, "dry_run": False, "runtime_id": rt_id, "branch": branch_name, "repo_path": str(repo_dir), "report": audit_report, "message": msg, "state": STATE.snapshot()}
     except Exception as exc:
@@ -2751,7 +3379,7 @@ def scan_workshop_repos() -> dict[str, Any]:
             "latest_sha": prev.get("latest_sha", ""),
             "status": "ok",
         }
-        if "GPL-2.0" in row["license"] or row["vendor"] == "standalone":
+        if not license_compat_verdict(row["license"])[0] or row["vendor"] == "standalone":
             row["combinable"] = False
         if not rate_limited and "/" in repo:
             try:
@@ -2767,7 +3395,7 @@ def scan_workshop_repos() -> dict[str, Any]:
                 row["license"] = spdx
                 row["stars"] = int(data.get("stargazers_count", 0))
                 row["pushed_at"] = (data.get("pushed_at") or "")[:19].replace("T", " ")
-                if "GPL-2.0" in spdx:
+                if not license_compat_verdict(spdx)[0]:
                     row["combinable"] = False
             except urllib.error.HTTPError as he:
                 if he.code in (403, 429):
@@ -2931,6 +3559,8 @@ def _normalize_upstream_slug(raw: str) -> str:
     m = re.search(r"github\.com[:/]([^/\s]+/[^/\s]+)", txt, re.IGNORECASE)
     if m:
         txt = m.group(1)
+    elif re.match(r"^(?:[a-z][a-z0-9+.-]*://|git@)", txt, re.IGNORECASE):
+        return txt  # non-GitHub git URL (file://, self-hosted): keep as-is, including .git
     if txt.lower().endswith(".git"):
         txt = txt[:-4]
     return txt.strip("/")
@@ -2977,6 +3607,16 @@ def check_launcher_update(channel_ovr: str = "") -> dict[str, Any]:
 
     if not upstream:
         check_err = "Standalone local mode (no upstream repo linked yet). Paste your ViceDeck GitHub owner/repo (or URL) above when published, or install a Local Update ZIP."
+    elif not re.match(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$", upstream):
+        # Non-GitHub git URL (file://, self-hosted): ask the remote directly.
+        try:
+            rc_ls, out_ls = _run_git(ROOT if is_git else APP_DIR, ["ls-remote", upstream, f"refs/heads/{branch}"], timeout=30)
+        except Exception as exc:
+            rc_ls, out_ls = 1, str(exc)
+        if rc_ls == 0 and out_ls.strip():
+            remote_sha = out_ls.split()[0]
+        else:
+            check_err = f"Could not query {upstream} ({branch}): {out_ls[:120]}"
     else:
         try:
             rel_info = updater.check_release_channel(upstream, channel, branch, gh_headers, etag_cache)
@@ -3023,6 +3663,7 @@ def check_launcher_update(channel_ovr: str = "") -> dict[str, Any]:
         "update_available": update_avail,
         "changelog": changelog,
         "backups": updater.list_update_backups(ROOT),
+        "git_rollback": updater.read_git_update(ROOT) if is_git else None,
         "rate_limit": updater.get_rate_limit_status(),
         "protected_paths": sorted(PROTECTED_USER_PATHS),
         "check_error": check_err,
@@ -3065,17 +3706,30 @@ def _schedule_launcher_restart() -> None:
             filtered_argv.append(tok)
             idx += 1
 
+        # Relaunch through the window host's watchdog (no window) so a broken update is
+        # health-checked and rolled back exactly like a normal start.
+        relaunch_argv: list[str] = ["--port", str(STATE.port or 18420)]
+        if DEV_MODE or "--dev" in filtered_argv:
+            relaunch_argv.append("--dev")
+        watchdog = APP_DIR / "vicedeck_window.py"
+        if watchdog.is_file():
+            cmd = [sys.executable, str(watchdog), "--server-only", *relaunch_argv, "--wait-pid", str(os.getpid())]
+        else:
+            cmd = [sys.executable, str(APP_DIR / "server.py"), *filtered_argv, "--wait-pid", str(os.getpid())]
         try:
-            subprocess.Popen(
-                [sys.executable, str(APP_DIR / "server.py"), *filtered_argv, "--wait-pid", str(os.getpid())],
-                cwd=str(ROOT),
-                creationflags=(subprocess.CREATE_NEW_PROCESS_GROUP | _no_win_flag()) if os.name == "nt" else 0,
-            )
+            popen_kwargs: dict[str, Any] = {"cwd": str(ROOT)}
+            if os.name == "nt":
+                popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP | _no_win_flag()
+            else:
+                popen_kwargs["start_new_session"] = True
+            subprocess.Popen(cmd, **popen_kwargs)
         except Exception:
             pass
         os._exit(0)
 
-    threading.Thread(target=_restart_soon, daemon=True).start()
+    # Non-daemon: when shutdown() makes serve_forever() return, main() must not exit the
+    # interpreter before this thread has spawned the replacement process.
+    threading.Thread(target=_restart_soon, name="ViceDeck-Restart", daemon=False).start()
 
 
 def apply_launcher_zip_upload(filename: str, content_b64: str, restart: bool = True) -> dict[str, Any]:
@@ -3152,37 +3806,75 @@ def apply_launcher_self_update(upstream_ovr: str = "", branch_ovr: str = "", res
     updated_files: list[str] = []
     backup_id = ""
     if mode == "git":
-        url = f"https://github.com/{upstream}.git" if "/" in upstream and not upstream.startswith(("http://", "https://")) else upstream
-        rc_s, st_out = _run_git(ROOT, ["status", "--short"], timeout=5)
-        stashed = False
-        if rc_s == 0 and st_out.strip():
-            rc_st, _ = _run_git(ROOT, ["stash", "push", "-u", "-m", "vicedeck-autoupdate"], timeout=10)
-            stashed = (rc_st == 0)
+        is_url = upstream.startswith(("http://", "https://", "file://", "git@", "ssh://"))
+        url = f"https://github.com/{upstream}.git" if "/" in upstream and not is_url else upstream
+        rc_s, st_out = _run_git(ROOT, ["status", "--porcelain", "--untracked-files=no"], timeout=10)
+        if rc_s != 0:
+            return {"ok": False, "error": f"git status failed: {st_out[:160]}"}
+        if st_out.strip():
+            return {
+                "ok": False,
+                "error": "ViceDeck's own checkout has uncommitted changes to tracked files. Commit or stash them (git stash), then update again. Nothing was changed.",
+                "dirty_files": [ln[3:] for ln in st_out.splitlines()][:20],
+            }
+        rc_h, old_head = _run_git(ROOT, ["rev-parse", "HEAD"], timeout=5)
+        if rc_h != 0 or not re.match(r"^[0-9a-f]{40}$", old_head.strip()):
+            return {"ok": False, "error": f"Could not read the current HEAD: {old_head[:120]}"}
+        old_head = old_head.strip()
         fetch_ref = f"refs/tags/{info['tag_name']}" if (channel == "release" and info.get("tag_name")) else branch
-        rc_f, out_f = _run_git(ROOT, ["fetch", url, fetch_ref, "--depth=30"], timeout=45)
+        fetch_args = ["fetch", "--no-tags", url, fetch_ref]
+        if _run_git(ROOT, ["rev-parse", "--is-shallow-repository"], timeout=5)[1].strip() == "true":
+            fetch_args.insert(1, "--unshallow")  # repair clones made shallow by older versions
+        rc_f, out_f = _run_git(ROOT, fetch_args, timeout=300)
         if rc_f != 0:
-            if stashed:
-                _run_git(ROOT, ["stash", "pop"], timeout=10)
             low_err = out_f.lower()
             if "repository not found" in low_err or "not found" in low_err:
                 return {
                     "ok": False,
                     "needs_upstream_config": True,
-                    "error": f"Repository '{upstream}' was not found on GitHub. Check the owner/repo spelling (or set a PAT for private repos), or use 'Install Local Update ZIP'.",
+                    "error": f"Repository '{upstream}' was not found. Check the owner/repo spelling (or set a PAT for private repos), or use 'Install Local Update ZIP'.",
                 }
             return {"ok": False, "error": f"Failed fetching {upstream} ({fetch_ref}): {out_f[:180]}"}
-        rc_m, out_m = _run_git(ROOT, ["merge", "--ff-only", "FETCH_HEAD"], timeout=15)
+        rc_r, fetched = _run_git(ROOT, ["rev-parse", "FETCH_HEAD"], timeout=5)
+        fetched = fetched.strip()
+        if rc_r != 0 or not fetched:
+            return {"ok": False, "error": "Fetch succeeded but FETCH_HEAD is missing."}
+        if fetched == old_head or _run_git(ROOT, ["merge-base", "--is-ancestor", "FETCH_HEAD", "HEAD"], timeout=20)[0] == 0:
+            return {
+                "ok": True,
+                "restarting": False,
+                "mode": mode,
+                "channel": channel,
+                "upstream": upstream,
+                "branch": branch,
+                "updated_files": [],
+                "message": f"Already up to date with {upstream} ({fetch_ref}).",
+            }
+        rc_m, out_m = _run_git(ROOT, ["merge", "--ff-only", "FETCH_HEAD"], timeout=60)
         if rc_m != 0:
-            rc_m2, out_m2 = _run_git(ROOT, ["merge", "--no-edit", "FETCH_HEAD"], timeout=15)
-            if rc_m2 != 0:
-                _run_git(ROOT, ["merge", "--abort"], timeout=5)
-                if stashed:
-                    _run_git(ROOT, ["stash", "pop"], timeout=10)
-                return {"ok": False, "error": f"Update merge conflict (aborted cleanly): {out_m2[:180]}"}
-        if stashed:
-            _run_git(ROOT, ["stash", "pop"], timeout=10)
-        _, diff_out = _run_git(ROOT, ["diff", "--name-only", "HEAD@{1}..HEAD"], timeout=5)
-        updated_files = diff_out.splitlines()[:40] or ["git fast-forward complete"]
+            _run_git(ROOT, ["merge", "--abort"], timeout=10)
+            return {
+                "ok": False,
+                "error": f"Your local ViceDeck history has diverged from {upstream} ({fetch_ref}), so a fast-forward update is impossible. No merge was made. Rebase or reset your checkout manually, or install a release ZIP. ({out_m[:120]})",
+            }
+        new_head = _run_git(ROOT, ["rev-parse", "HEAD"], timeout=5)[1].strip()
+        _, diff_out = _run_git(ROOT, ["diff", "--name-only", old_head, new_head], timeout=20)
+        changed = [ln.strip() for ln in diff_out.splitlines() if ln.strip()]
+        compile_err = updater.compile_check_files(ROOT, changed)
+        if compile_err:
+            rc_back, out_back = _run_git(ROOT, ["reset", "--keep", old_head], timeout=30)
+            back_note = "reverted to the previous version" if rc_back == 0 else f"REVERT FAILED ({out_back[:100]}); run: git reset --keep {old_head[:12]}"
+            return {"ok": False, "error": f"Update failed the Python syntax check ({compile_err[:200]}); {back_note}."}
+        updater.record_git_update(ROOT, old_head, new_head, branch)
+        try:
+            (ROOT / ".update_pending.json").write_text(
+                json.dumps({"mode": "git", "old_head": old_head, "new_head": new_head, "ts": time.time()}),
+                encoding="utf-8",
+            )
+        except OSError:
+            pass
+        backup_id = f"git:{old_head[:10]}"
+        updated_files = changed[:40] or ["git fast-forward complete"]
     else:
         zip_url = info.get("zip_url") or f"https://github.com/{upstream}/archive/refs/heads/{branch}.zip"
         try:
@@ -3235,8 +3927,12 @@ def fetch_source_commits(repo_slug: str, count: int = 8) -> dict[str, Any]:
     entry = next((r for r in STATE.config["tracked_repos"] if r["repo"] == repo_slug), None)
     if not entry:
         return {"ok": False, "error": f"Unknown repository: {repo_slug}"}
-    if not entry.get("combinable") or "GPL-2.0" in entry.get("license", ""):
-        return {"ok": False, "error": "BLOCKED BY LICENSE FIREWALL: GPL-2.0-only / standalone repos cannot be cherry-picked into GPL-3.0 branches."}
+    if entry.get("combinable") is False:
+        return {"ok": False, "error": "BLOCKED BY LICENSE FIREWALL: standalone repos cannot be cherry-picked into GPL-3.0 branches."}
+    lic_spdx, _lic_origin = resolve_repo_license(repo_slug, str(entry.get("license") or ""))
+    lic_ok, lic_reason = license_compat_verdict(lic_spdx)
+    if not lic_ok:
+        return {"ok": False, "error": f"BLOCKED BY LICENSE FIREWALL: {lic_reason}"}
     data, _ = updater.github_get_json(
         f"https://api.github.com/repos/{repo_slug}/commits?per_page={count}",
         _github_headers(),
@@ -3253,16 +3949,187 @@ def fetch_source_commits(repo_slug: str, count: int = 8) -> dict[str, Any]:
     return {"ok": True, "repo": repo_slug, "commits": commits, "source": "api"}
 
 
-def check_license_firewall(runtime_id: str, source_repo: str) -> tuple[bool, str]:
-    rt = STATE.get_runtime(runtime_id)
-    if rt.get("standalone_only") or "GPL-2.0" in rt.get("license", ""):
-        return False, "Target runtime is GPL-2.0 standalone and isolated from cross-branch combines."
-    entry = next((r for r in STATE.config.get("tracked_repos", []) if r["repo"] == source_repo), None)
-    if not entry:
-        return True, "Custom source repository (manual review advised)."
-    if not entry.get("combinable") or "GPL-2.0" in entry.get("license", ""):
-        return False, f"Blocked by GPL-2.0 License Firewall ({source_repo} is {entry.get('license', 'standalone')})."
-    return True, f"Compatible GPL-3.0 firewall pass ({entry.get('vendor', 'cross').upper()})."
+# SPDX ids that may be combined into a GPL-3.0(-or-later) runtime.
+_GPL3_COMPATIBLE_SPDX = frozenset({
+    "GPL-3.0", "GPL-3.0-ONLY", "GPL-3.0-OR-LATER", "GPL-3.0+",
+    "GPL-2.0-OR-LATER", "GPL-2.0+",
+    "LGPL-2.1-OR-LATER", "LGPL-2.1+",
+    "LGPL-3.0", "LGPL-3.0-ONLY", "LGPL-3.0-OR-LATER", "LGPL-3.0+",
+    "MIT", "BSD-2-CLAUSE", "BSD-3-CLAUSE", "APACHE-2.0", "ISC", "ZLIB",
+    "MPL-2.0", "UNLICENSE", "0BSD",
+})
+_NO_LICENSE_SPDX = frozenset({"", "NONE", "NOASSERTION", "OTHER", "UNKNOWN", "PROPRIETARY", "STANDALONE"})
+_LICENSE_CACHE: dict[str, dict[str, Any]] = {}
+_LICENSE_CACHE_LOCK = threading.Lock()
+_LICENSE_CACHE_TTL = 6 * 3600.0
+_LICENSE_OFFLINE_UNTIL = [0.0]
+
+
+def _normalize_spdx(raw: Any) -> str:
+    """Upper-cased, trimmed SPDX id ('' when missing)."""
+    return str(raw or "").strip().upper().replace(" ", "-")
+
+
+def _license_is_gpl2_only(spdx: str) -> bool:
+    norm = _normalize_spdx(spdx)
+    return norm in ("GPL-2.0", "GPL-2.0-ONLY", "GPL-2")
+
+
+def _license_is_agpl(spdx: str) -> bool:
+    return _normalize_spdx(spdx).startswith("AGPL")
+
+
+def license_compat_verdict(source_license: str, target_license: str = "GPL-3.0-or-later") -> tuple[bool, str]:
+    """Decide whether code under *source_license* may be merged into a *target_license* tree."""
+    src = _normalize_spdx(source_license)
+    tgt = _normalize_spdx(target_license) or "GPL-3.0-OR-LATER"
+    shown = str(source_license or "").strip() or "no license"
+    if _license_is_gpl2_only(tgt):
+        return False, "Target runtime is GPL-2.0-only and stays isolated from cross-branch combines."
+    if src in _NO_LICENSE_SPDX:
+        return False, "No license detected -> cannot redistribute combined code; review manually."
+    if _license_is_gpl2_only(src):
+        return False, f"{shown} is GPL-2.0-only (bare GPL-2.0 counts as -only) and is incompatible with GPL-3.0."
+    if _license_is_agpl(src):
+        if _license_is_agpl(tgt):
+            return True, f"{shown} may be combined into an AGPL target."
+        return False, f"{shown} is AGPL; combining it would force the target to AGPL. Blocked."
+    if src in _GPL3_COMPATIBLE_SPDX:
+        return True, f"{shown} is compatible with {target_license or 'GPL-3.0-or-later'}."
+    return False, f"License '{shown}' is not on the GPL-3.0 compatibility allow-list; review manually."
+
+
+def _local_repo_license(repo_ref: str) -> str:
+    """Best-effort SPDX detection for a local path / file:// repository (LICENSE file text)."""
+    raw = repo_ref[7:] if repo_ref.startswith("file://") else repo_ref
+    path = Path(raw)
+    if not path.exists():
+        return ""
+    text = ""
+    rev = "HEAD"
+    try:
+        if _run_git(path, ["rev-parse", "--verify", "--quiet", "HEAD"], timeout=5)[0] != 0:
+            rc_ref, first_ref = _run_git(path, ["for-each-ref", "--count=1", "--format=%(refname)", "refs/heads"], timeout=5)
+            rev = first_ref.strip() if rc_ref == 0 and first_ref.strip() else "HEAD"
+    except Exception:
+        pass
+    for name in ("LICENSE", "LICENSE.md", "LICENSE.txt", "COPYING"):
+        cand = path / name
+        if cand.is_file():
+            try:
+                text = cand.read_text(encoding="utf-8", errors="replace")[:20000]
+            except OSError:
+                text = ""
+            break
+        try:
+            rc, out = _run_git(path, ["show", f"{rev}:{name}"], timeout=5)
+        except Exception:
+            rc, out = 1, ""
+        if rc == 0 and out:
+            text = out[:20000]
+            break
+    if not text:
+        return ""
+    m = re.search(r"SPDX-License-Identifier:\s*([A-Za-z0-9.+-]+)", text)
+    if m:
+        return m.group(1)
+    low = text.lower()
+    if "gnu affero general public license" in low:
+        return "AGPL-3.0"
+    if "gnu lesser general public license" in low:
+        return "LGPL-3.0" if "version 3" in low else "LGPL-2.1"
+    if "gnu general public license" in low:
+        if "version 3" in low:
+            return "GPL-3.0"
+        if "version 2" in low:
+            return "GPL-2.0-or-later" if "any later version" in low else "GPL-2.0"
+    if "permission is hereby granted, free of charge" in low:
+        return "MIT"
+    if "apache license" in low and "version 2.0" in low:
+        return "Apache-2.0"
+    if "mozilla public license" in low and "2.0" in low:
+        return "MPL-2.0"
+    if "this is free and unencumbered software released into the public domain" in low:
+        return "Unlicense"
+    if "redistribution and use in source and binary forms" in low:
+        return "BSD-3-Clause" if "neither the name" in low else "BSD-2-Clause"
+    return ""
+
+
+def resolve_repo_license(source_repo: str, config_license: str = "", allow_network: bool = True) -> tuple[str, str]:
+    """Return ``(spdx_id, origin)`` for *source_repo*.
+
+    Prefers GitHub's ``license.spdx_id`` (ETag-cached) when reachable, falling back
+    to the tracked-repo config value. Results are cached in memory.
+    """
+    ref = str(source_repo or "").strip()
+    key = ref.lower()
+    now = time.time()
+    with _LICENSE_CACHE_LOCK:
+        hit = _LICENSE_CACHE.get(key)
+        if hit:
+            ttl = _LICENSE_CACHE_TTL if hit.get("origin") != "config" else 1800.0
+            fresh = now - float(hit.get("ts", 0)) < ttl
+            if fresh and (hit.get("spdx") or not config_license) and (hit.get("cfg") == config_license or hit.get("origin") in ("github", "local")):
+                return str(hit.get("spdx") or ""), str(hit.get("origin") or "cache")
+    if ref.startswith("file://") or (ref and Path(ref).exists() and not re.match(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$", ref)):
+        spdx = _local_repo_license(ref) or config_license
+        origin = "local" if spdx and spdx != config_license else "config"
+        with _LICENSE_CACHE_LOCK:
+            _LICENSE_CACHE[key] = {"spdx": spdx, "origin": origin, "cfg": config_license, "ts": now}
+        return spdx, origin
+    slug = _normalize_github_slug(ref) if "github.com" in ref.lower() else ref.strip("/")
+    api_spdx = ""
+    if allow_network and re.match(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$", slug) and now >= _LICENSE_OFFLINE_UNTIL[0]:
+        try:
+            data, _meta = updater.github_get_json(
+                f"https://api.github.com/repos/{slug}",
+                _github_headers(),
+                CACHE_DIR / "github_etag_cache.json",
+                timeout=4,
+            )
+            if isinstance(data, dict):
+                api_spdx = str((data.get("license") or {}).get("spdx_id") or "")
+        except urllib.error.HTTPError:
+            pass
+        except Exception:
+            _LICENSE_OFFLINE_UNTIL[0] = now + 300.0
+    cfg_norm = _normalize_spdx(config_license)
+    api_norm = _normalize_spdx(api_spdx)
+    if api_norm and api_norm not in _NO_LICENSE_SPDX:
+        # GitHub reports bare ids (GPL-2.0, GPL-3.0, LGPL-2.1, ...) without -only/-or-later;
+        # keep the more specific curated config value when it names the same license.
+        if cfg_norm.startswith(api_norm + "-") and cfg_norm[len(api_norm) + 1:] in ("ONLY", "OR-LATER"):
+            spdx, origin = config_license, "config+github"
+        else:
+            spdx, origin = api_spdx, "github"
+    else:
+        spdx, origin = config_license, "config"
+    with _LICENSE_CACHE_LOCK:
+        _LICENSE_CACHE[key] = {"spdx": spdx, "origin": origin, "cfg": config_license, "ts": now}
+    return spdx, origin
+
+
+def check_license_firewall(runtime_id: str, source_repo: str, target_license: str | None = None, allow_network: bool = True) -> tuple[bool, str]:
+    """SPDX-based firewall: may *source_repo* be combined into runtime *runtime_id*?
+
+    *target_license* overrides the runtime's license (used by MegaFork, whose
+    target does not exist in config yet).
+    """
+    if target_license is None:
+        rt = STATE.get_runtime(runtime_id)
+        if rt.get("standalone_only"):
+            return False, "Target runtime is standalone-only and isolated from cross-branch combines."
+        target_license = str(rt.get("license") or "GPL-3.0-or-later")
+    entry = next((r for r in STATE.config.get("tracked_repos", []) if str(r.get("repo", "")).lower() == str(source_repo).strip().lower()), None)
+    if entry is not None and entry.get("combinable") is False:
+        return False, f"{source_repo} is marked standalone (not combinable) in the catalog."
+    spdx, origin = resolve_repo_license(source_repo, str((entry or {}).get("license") or ""), allow_network=allow_network)
+    ok, reason = license_compat_verdict(spdx, target_license)
+    src_label = f" [license via {origin}]" if spdx else ""
+    if ok:
+        return True, f"License firewall pass: {reason}{src_label}"
+    return False, f"Blocked by License Firewall ({source_repo}): {reason}{src_label}"
 
 
 def combine_commit_into_runtime(runtime_id: str, source_repo: str, commit_sha: str, apply_commit: bool = True) -> dict[str, Any]:
@@ -3273,21 +4140,44 @@ def combine_commit_into_runtime(runtime_id: str, source_repo: str, commit_sha: s
     repo_dir = _resolve_path(rt["repo_path"])
     if not (repo_dir / ".git").exists():
         return {"ok": False, "error": f"Runtime repo is not cloned yet at {repo_dir}."}
-    remote_name = re.sub(r"[^A-Za-z0-9_-]+", "-", source_repo.lower())
-    url = f"https://github.com/{source_repo}.git"
+    sha = str(commit_sha or "").strip()
+    if not re.match(r"^[0-9a-fA-F]{4,40}$", sha):
+        return {"ok": False, "error": f"Invalid commit sha '{sha[:40]}'."}
+    remote_name = re.sub(r"[^A-Za-z0-9_-]+", "-", source_repo.lower()).strip("-")[:60] or "donor"
+    if source_repo.startswith(("http://", "https://", "file://")) or (Path(source_repo).exists() and not re.match(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$", source_repo)):
+        url = source_repo
+    else:
+        url = f"https://github.com/{source_repo}.git"
     try:
-        remotes = subprocess.check_output(["git", "-C", str(repo_dir), "remote"], text=True, creationflags=_no_win_flag()).splitlines()
+        rc_st, st_out = _run_git(repo_dir, ["status", "--porcelain"], timeout=20)
+        if rc_st != 0:
+            return {"ok": False, "error": f"git status failed in {repo_dir}: {st_out[:160]}"}
+        if st_out.strip():
+            return {"ok": False, "error": f"Runtime repo {repo_dir} has uncommitted changes; commit or stash them before combining (nothing was changed)."}
+        remotes = _run_git(repo_dir, ["remote"])[1].splitlines()
         if remote_name not in remotes:
-            subprocess.check_call(["git", "-C", str(repo_dir), "remote", "add", remote_name, url], creationflags=_no_win_flag())
-        subprocess.check_call(["git", "-C", str(repo_dir), "fetch", remote_name, "--depth=40", "--no-tags"], creationflags=_no_win_flag())
-        cp = subprocess.run(["git", "-C", str(repo_dir), "cherry-pick", "--no-commit", commit_sha], capture_output=True, text=True, creationflags=_no_win_flag())
-        if cp.returncode != 0:
-            subprocess.run(["git", "-C", str(repo_dir), "cherry-pick", "--abort"], capture_output=True, creationflags=_no_win_flag())
-            subprocess.run(["git", "-C", str(repo_dir), "reset", "--hard", "HEAD"], capture_output=True, creationflags=_no_win_flag())
-            return {"ok": False, "error": f"Merge conflict (rolled back cleanly): {cp.stderr.strip()[:220]}"}
+            _run_git(repo_dir, ["remote", "add", remote_name, url])
+        _ensure_full_history(repo_dir)
+        rc_f, out_f = _run_git(repo_dir, ["fetch", remote_name, "--no-tags"], timeout=600)
+        if rc_f != 0:
+            return {"ok": False, "error": f"Failed fetching {source_repo}: {out_f[:200]}"}
+        if _run_git(repo_dir, ["cat-file", "-e", f"{sha}^{{commit}}"], timeout=10)[0] != 0:
+            return {"ok": False, "error": f"Commit {sha[:12]} was not found in {source_repo} after fetching (it may be on a branch that was not fetched or was force-pushed away)."}
+        rc_cp, out_cp = _run_git(repo_dir, [*_git_identity_args(repo_dir), "cherry-pick", "--no-commit", sha], timeout=120)
+        if rc_cp != 0:
+            _run_git(repo_dir, ["cherry-pick", "--abort"], timeout=30)
+            # --no-commit may leave no sequencer state for --abort; the tree was clean before we
+            # started, so `reset --merge` only touches what the cherry-pick itself changed.
+            if _run_git(repo_dir, ["status", "--porcelain"], timeout=20)[1].strip():
+                _run_git(repo_dir, ["reset", "--merge"], timeout=30)
+            return {"ok": False, "error": f"Cherry-pick conflict (aborted, working tree unchanged): {out_cp[:220]}"}
         if apply_commit:
-            subprocess.check_call(["git", "-C", str(repo_dir), "commit", "-m", f"Combine ({source_repo} {commit_sha[:8]}) via ViceDeck"], creationflags=_no_win_flag())
-        msg = f"Applied {commit_sha[:8]} from {source_repo} onto {rt['name']}."
+            rc_c, out_c = _run_git(repo_dir, [*_git_identity_args(repo_dir), "commit", "--no-verify", "-m", f"Combine ({source_repo} {sha[:8]}) via ViceDeck"], timeout=60)
+            if rc_c != 0:
+                if "nothing to commit" in out_c.lower() or "nothing added" in out_c.lower():
+                    return {"ok": True, "message": f"Commit {sha[:8]} from {source_repo} is already contained in {rt['name']} (no changes)."}
+                return {"ok": False, "error": f"Commit failed after a clean cherry-pick (changes left staged): {out_c[:200]}"}
+        msg = f"Applied {sha[:8]} from {source_repo} onto {rt['name']}."
         STATE.append_log(f"[combiner] {msg}")
         return {"ok": True, "message": msg}
     except Exception as exc:
@@ -3801,7 +4691,6 @@ AGENT_TOOLS = [
     {"tool": "install_runtime", "description": "Clone or pull an upstream runtime fork into ./workspace/runtimes.", "args_schema": {"runtime_id": "string"}},
     {"tool": "aggregate_forks", "description": "Audit and queue/combine multiple GPL-3.0 forks onto a runtime target.", "args_schema": {"target_runtime_id": "string", "repos": ["owner/repo"], "mode": "approval_queue|combine_branch"}},
     {"tool": "submit_approval", "description": "Submit a fork commit to the GPL-2.0 Firewall & Commit Approvals Queue.", "args_schema": {"runtime_id": "string", "source_repo": "string", "sha": "string", "subject": "string"}},
-    {"tool": "approve_commit", "description": "Approve a pending commit approval request by ID.", "args_schema": {"id": "string"}},
     {"tool": "install_warehouse_mod", "description": "Install and activate a Multiplayer or Community package from the Mods Warehouse by ID.", "args_schema": {"id": "string", "clone_repo": "boolean"}},
     {"tool": "run_preflight", "description": "Verify workspace folders, executable path, runtime binary, staged mods, and GPU readiness.", "args_schema": {}},
     {"tool": "download_runtime_release", "description": "Download a prebuilt runtime binary from GitHub Releases into ./workspace/runtimes/<id>/release-bin.", "args_schema": {"runtime_id": "string"}},
@@ -3835,6 +4724,89 @@ def _pick_os_path(kind: str, title: str, filetypes: str = "all") -> dict[str, An
         return {"ok": False, "error": f"Picker unavailable: {exc}"}
 
 
+MOD_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+REPO_SLUG_RE = re.compile(r"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$")
+MOD_ARCHIVE_MAX_UNCOMPRESSED = 512 * 1024 * 1024
+MOD_ARCHIVE_MAX_ENTRIES = 20000
+
+
+def is_valid_mod_id(mod_id: Any) -> bool:
+    return isinstance(mod_id, str) and bool(MOD_ID_RE.match(mod_id))
+
+
+def is_valid_repo_slug(slug: Any) -> bool:
+    if not isinstance(slug, str) or not REPO_SLUG_RE.match(slug):
+        return False
+    return all(part not in (".", "..") for part in slug.split("/"))
+
+
+def _mods_overlay_root() -> Path:
+    return (_resolve_path(STATE.config["game"]["mods_dir"]) / "overlay").resolve()
+
+
+def _mod_overlay_dir(mod_id: str) -> Path | None:
+    """Return the overlay folder for a valid mod id, or None when the id/path is unsafe."""
+    if not is_valid_mod_id(mod_id):
+        return None
+    root = _mods_overlay_root()
+    target = (root / mod_id).resolve()
+    if target == root or not target.is_relative_to(root):
+        return None
+    return target
+
+
+def _slugify_mod_id(text: str, fallback_prefix: str = "mod") -> str:
+    slug = re.sub(r"[^a-z0-9_]+", "_", str(text or "").lower()).strip("_")[:64].strip("_")
+    return slug if is_valid_mod_id(slug) else f"{fallback_prefix}_{int(time.time())}"
+
+
+def _unique_mod_id(base: str, taken: set[str]) -> str:
+    if base not in taken:
+        return base
+    n = 2
+    while True:
+        suffix = f"_{n}"
+        cand = base[: 64 - len(suffix)] + suffix
+        if cand not in taken:
+            return cand
+        n += 1
+
+
+def _sanitize_imported_mod(m: Any) -> dict[str, Any] | None:
+    if not isinstance(m, dict) or not is_valid_mod_id(m.get("id")):
+        return None
+    out = dict(m)
+    env = out.get("env_overrides")
+    out["env_overrides"] = {str(k): str(v) for k, v in env.items()} if isinstance(env, dict) else {}
+    if "overlay_files" in out and not isinstance(out["overlay_files"], dict):
+        out.pop("overlay_files", None)
+    if not isinstance(out.get("config_fields", []), list):
+        out["config_fields"] = []
+    return out
+
+
+def _sanitize_imported_presets(presets: Any) -> dict[str, Any]:
+    clean: dict[str, Any] = {}
+    if not isinstance(presets, dict):
+        return clean
+    for key, val in presets.items():
+        if not isinstance(key, str) or not key.strip() or len(key) > 64 or not isinstance(val, dict):
+            continue
+        item = dict(val)
+        if not isinstance(item.get("label"), str) or not item["label"].strip():
+            item["label"] = key
+        env = item.get("env")
+        item["env"] = {str(k): str(v) for k, v in env.items()} if isinstance(env, dict) else {}
+        clean[key] = item
+    return clean
+
+
+def _sanitize_imported_repos(repos: Any) -> list[dict[str, Any]]:
+    if not isinstance(repos, list):
+        return []
+    return [dict(r) for r in repos if isinstance(r, dict) and is_valid_repo_slug(r.get("repo"))]
+
+
 def install_mod_archive(body: dict[str, Any]) -> dict[str, Any]:
     src_path_raw = str(body.get("source_path", "")).strip()
     filename = str(body.get("filename", "")).strip()
@@ -3849,7 +4821,12 @@ def install_mod_archive(body: dict[str, Any]) -> dict[str, Any]:
             return {"ok": False, "error": f"File not found: {src}"}
         filename = src.name
     elif filename and content_b64:
-        raw_bytes = base64.b64decode(content_b64)
+        if "," in content_b64[:100] and content_b64.startswith("data:"):
+            content_b64 = content_b64.split(",", 1)[1]
+        try:
+            raw_bytes = base64.b64decode(content_b64, validate=True)
+        except (ValueError, TypeError):
+            return {"ok": False, "error": "Uploaded mod archive is not valid base64 data."}
         tmp_file = LOGS_DIR / f"upload_{uuid.uuid4().hex[:8]}_{Path(filename).name}"
         tmp_file.write_bytes(raw_bytes)
         src = tmp_file
@@ -3857,34 +4834,76 @@ def install_mod_archive(body: dict[str, Any]) -> dict[str, Any]:
         return {"ok": False, "error": "Provide either a local file path or uploaded mod archive."}
 
     mod_title = raw_name or Path(filename).stem.replace("_", " ").replace("-", " ").strip() or "Installed Mod"
-    mod_slug = re.sub(r"[^a-z0-9_]+", "_", mod_title.lower()).strip("_") or f"mod_{int(time.time())}"
-    dest_dir = _resolve_path(STATE.config["game"]["mods_dir"]) / "overlay" / mod_slug
-    dest_dir.mkdir(parents=True, exist_ok=True)
+    base_slug = _slugify_mod_id(mod_title)
+    with STATE.lock:
+        existing = {str(m.get("id")): m for m in STATE.config.get("mods", []) if isinstance(m, dict) and m.get("id")}
+    # Reinstalling the same pack (same id, same title, installed from an archive) replaces it in place;
+    # any other mod that already owns the slug keeps it and the new pack gets a suffixed id.
+    taken = {mid for mid, m in existing.items() if not (m.get("author") == "Installed Pack" and m.get("name") == mod_title)}
+    mod_slug = _unique_mod_id(base_slug, taken)
+    overlay_root = _mods_overlay_root()
+    overlay_root.mkdir(parents=True, exist_ok=True)
+    dest_dir = _mod_overlay_dir(mod_slug)
+    if dest_dir is None:
+        if tmp_file:
+            tmp_file.unlink(missing_ok=True)
+        return {"ok": False, "error": f"Could not derive a safe mod id from '{mod_title}'."}
+    stage_dir = overlay_root / f".vd_install_{uuid.uuid4().hex[:8]}"
+    stage_dir.mkdir(parents=True, exist_ok=True)
     installed_files: list[str] = []
 
     try:
         if src.suffix.lower() == ".zip":
-            with zipfile.ZipFile(src, "r") as zf:
-                for member in zf.infolist():
+            try:
+                zf = zipfile.ZipFile(src, "r")
+            except (zipfile.BadZipFile, OSError) as exc:
+                return {"ok": False, "error": f"Not a valid ZIP archive: {exc}"}
+            with zf:
+                members = zf.infolist()
+                if len(members) > MOD_ARCHIVE_MAX_ENTRIES:
+                    return {"ok": False, "error": f"Archive has too many entries ({len(members)} > {MOD_ARCHIVE_MAX_ENTRIES})."}
+                declared = sum(max(0, int(m.file_size)) for m in members)
+                if declared > MOD_ARCHIVE_MAX_UNCOMPRESSED:
+                    return {"ok": False, "error": "Archive is too large when extracted (limit 512 MB)."}
+                stage_resolved = stage_dir.resolve()
+                written = 0
+                for member in members:
                     if member.is_dir():
                         continue
-                    rel = Path(member.filename)
-                    if rel.is_absolute() or ".." in rel.parts:
+                    rel = Path(member.filename.replace("\\", "/"))
+                    if rel.is_absolute() or ".." in rel.parts or (rel.parts and rel.parts[0].endswith(":")):
                         continue
-                    out_p = (dest_dir / rel).resolve()
-                    if not str(out_p).startswith(str(dest_dir.resolve())):
+                    out_p = (stage_dir / rel).resolve()
+                    if not out_p.is_relative_to(stage_resolved):
                         continue
                     out_p.parent.mkdir(parents=True, exist_ok=True)
                     with zf.open(member, "r") as mf, out_p.open("wb") as wf:
-                        shutil.copyfileobj(mf, wf)
-                    installed_files.append(str(rel))
+                        while True:
+                            chunk = mf.read(1024 * 1024)
+                            if not chunk:
+                                break
+                            written += len(chunk)
+                            if written > MOD_ARCHIVE_MAX_UNCOMPRESSED:
+                                raise ValueError("Archive is too large when extracted (limit 512 MB).")
+                            wf.write(chunk)
+                    installed_files.append(rel.as_posix())
         else:
-            out_p = dest_dir / Path(filename).name
+            if src.stat().st_size > MOD_ARCHIVE_MAX_UNCOMPRESSED:
+                return {"ok": False, "error": "File is too large (limit 512 MB)."}
+            out_p = stage_dir / Path(filename).name
             shutil.copy2(src, out_p)
             installed_files.append(out_p.name)
+        # Replace (not merge) any previous install of this mod id so stale files do not linger.
+        if dest_dir.exists():
+            shutil.rmtree(dest_dir)
+        stage_dir.rename(dest_dir)
+    except (ValueError, zipfile.BadZipFile, OSError) as exc:
+        return {"ok": False, "error": f"Mod install failed: {exc}"}
     finally:
         if tmp_file and tmp_file.exists():
             tmp_file.unlink(missing_ok=True)
+        if stage_dir.exists():
+            shutil.rmtree(stage_dir, ignore_errors=True)
 
     new_mod = {
         "id": mod_slug,
@@ -3956,16 +4975,20 @@ def list_mods_warehouse() -> dict[str, Any]:
 
 def install_warehouse_mod(mod_id: str, clone_repo: bool = False) -> dict[str, Any]:
     target_id = (mod_id or "").strip()
+    if not is_valid_mod_id(target_id):
+        return {"ok": False, "error": "Invalid warehouse package id."}
     entry = next((w for w in _default_warehouse_catalog() if w.get("id") == target_id), None)
     if not entry:
         return {"ok": False, "error": f"Warehouse package '{target_id}' not found."}
 
-    overlay_root = _resolve_path(STATE.config["game"]["mods_dir"]) / "overlay" / target_id
+    overlay_root = _mod_overlay_dir(target_id)
+    if overlay_root is None:
+        return {"ok": False, "error": "Invalid warehouse package id."}
     overlay_root.mkdir(parents=True, exist_ok=True)
     staged_files: list[str] = []
     for rel_name, body in (entry.get("overlay_files") or {}).items():
         p = (overlay_root / Path(str(rel_name))).resolve()
-        if str(p).startswith(str(overlay_root.resolve())):
+        if p.is_relative_to(overlay_root) and p != overlay_root:
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(str(body), encoding="utf-8")
             staged_files.append(str(rel_name))
@@ -4035,9 +5058,12 @@ def delete_installed_mod(mod_id: str) -> dict[str, Any]:
         if STATE.config.get("selected_mod_id") == target_id:
             STATE.config["selected_mod_id"] = STATE.config["mods"][0]["id"] if STATE.config["mods"] else ""
         STATE.save_config()
-    overlay_dir = _resolve_path(STATE.config["game"]["mods_dir"]) / "overlay" / target_id
-    if overlay_dir.is_dir():
+    # Only ever delete a folder directly inside the overlay root, and only for a well-formed id.
+    overlay_dir = _mod_overlay_dir(target_id)
+    if overlay_dir is not None and overlay_dir.is_dir() and not overlay_dir.is_symlink():
         shutil.rmtree(overlay_dir, ignore_errors=True)
+    elif overlay_dir is None:
+        STATE.append_log(f"[mods] Refused to delete files for unsafe mod id {target_id!r}; removed config entry only.")
     stage_overlay_mods()
     STATE.append_log(f"[mods] Removed '{target_id}'.")
     return {"ok": True, "removed_id": target_id, "state": STATE.snapshot()}
@@ -4092,7 +5118,7 @@ def run_preflight() -> dict[str, Any]:
 
 
 def _portable_preview_path(raw: str) -> str:
-    if not raw or raw.startswith("-") or "://" in raw:
+    if not raw or raw.startswith("-") or "://" in raw or not Path(raw).is_absolute():
         return raw
     try:
         rel = Path(raw).resolve().relative_to(ROOT.resolve())
@@ -4110,6 +5136,10 @@ def preview_launch(opts: dict[str, Any] | None = None) -> dict[str, Any]:
     disp_cwd = _portable_preview_path(spec["cwd"])
     return {
         "ok": True,
+        "needs_runtime": bool(spec.get("needs_runtime")),
+        "warnings": list(spec.get("warnings") or []),
+        "warning": " ".join(spec.get("warnings") or []),
+        "display_mode": spec.get("display_mode"),
         "cmd": disp_cmd,
         "cmd_str": " ".join(disp_cmd),
         "cwd": disp_cwd,
@@ -4121,6 +5151,7 @@ def preview_launch(opts: dict[str, Any] | None = None) -> dict[str, Any]:
         "staged_overlay": staged_preview,
         "env": eff,
         "env_count": len(eff),
+        "runtime_env": {k: v for k, v in sorted(spec["proc_env"].items()) if os.environ.get(k) != v},
     }
 
 
@@ -4153,7 +5184,7 @@ def install_runtime_repo(runtime_id: str) -> dict[str, Any]:
         return start_background_job(f"pull:{rt['id']}", ["git", "-C", str(repo_dir), "pull", "--ff-only"], repo_dir)
     repo_dir.parent.mkdir(parents=True, exist_ok=True)
     url = f"https://github.com/{upstream}.git"
-    return start_background_job(f"clone:{rt['id']}", ["git", "clone", "--depth=50", url, str(repo_dir)], repo_dir.parent)
+    return start_background_job(f"clone:{rt['id']}", ["git", "clone", "--filter=blob:none", url, str(repo_dir)], repo_dir.parent)
 
 
 def aggregate_repos(target_runtime_id: str, repos: list[str], mode: str = "approval_queue") -> dict[str, Any]:
@@ -4165,8 +5196,8 @@ def aggregate_repos(target_runtime_id: str, repos: list[str], mode: str = "appro
     repo_dir = _resolve_path(rt["repo_path"])
 
     if mode == "combine_branch":
-        if rt.get("standalone_only") or "GPL-2.0" in rt.get("license", ""):
-            return {"ok": False, "error": "Target runtime is GPL-2.0 standalone and cannot be combined."}
+        if rt.get("standalone_only") or _license_is_gpl2_only(str(rt.get("license") or "")):
+            return {"ok": False, "error": "Target runtime is GPL-2.0-only / standalone and cannot be combined."}
         if not (repo_dir / ".git").exists():
             return {"ok": False, "error": f"Target runtime repo is not cloned yet at {repo_dir}. Click Install / Clone first."}
         _run_git(repo_dir, ["checkout", "-B", "aggregated-stack"])
@@ -4200,11 +5231,19 @@ def aggregate_repos(target_runtime_id: str, repos: list[str], mode: str = "appro
             remotes = _run_git(repo_dir, ["remote"])[1].splitlines()
             if remote_name not in remotes:
                 _run_git(repo_dir, ["remote", "add", remote_name, url])
-            rc_f, out_f = _run_git(repo_dir, ["fetch", remote_name, "--depth=20", "--no-tags"], timeout=20)
+            _ensure_full_history(repo_dir)
+            rc_f, out_f = 1, ""
+            for donor_ref in ("HEAD", "main", "master"):
+                rc_f, out_f = _run_git(repo_dir, ["fetch", remote_name, donor_ref, "--no-tags"], timeout=300)
+                if rc_f == 0:
+                    break
             if rc_f != 0:
                 results.append({"repo": slug, "status": "error", "detail": out_f[:140]})
                 continue
-            rc_m, out_m = _run_git(repo_dir, ["merge", "--no-ff", "-m", f"Aggregate {slug} via ViceDeck", "FETCH_HEAD"], timeout=15)
+            if _run_git(repo_dir, ["merge-base", "HEAD", "FETCH_HEAD"], timeout=20)[0] != 0:
+                results.append({"repo": slug, "status": "unrelated", "detail": f"{slug} shares no history with {rt.get('name', target_runtime_id)}: different code family; combine at runtime level instead."})
+                continue
+            rc_m, out_m = _run_git(repo_dir, [*_git_identity_args(repo_dir), "merge", "--no-ff", "-m", f"Aggregate {slug} via ViceDeck", "FETCH_HEAD"], timeout=60)
             if rc_m != 0:
                 _run_git(repo_dir, ["merge", "--abort"])
                 results.append({"repo": slug, "status": "conflict", "detail": "Merge conflict rolled back cleanly."})
@@ -4348,14 +5387,6 @@ def generate_agent_plan(goal: str, use_llm: bool = False) -> dict[str, Any]:
                     "args": {"target_runtime_id": cfg.get("active_runtime", "nvidia_combined_diag"), "repos": comb, "mode": "approval_queue"},
                     "rationale": "Runs the GPL-2.0 License Firewall and prepares peer review items safely.",
                 })
-
-    if pending_ok and any(w in g_low for w in ("approv", "audit", "commit", "review")):
-        steps.append({
-            "tool": "approve_commit",
-            "title": f"Approve top firewall-verified commit #{pending_ok[0]['id']}",
-            "args": {"id": pending_ok[0]["id"]},
-            "rationale": f"{pending_ok[0]['source_repo']} passed GPL-3.0 compatibility validation.",
-        })
 
     if not steps:
         steps.append({
@@ -4505,6 +5536,48 @@ def _maybe_track_saved_repo(repo_raw: str) -> None:
         STATE.save_config()
 
 
+AGENT_PLAN_TTL_SEC = 3600
+AGENT_PLAN_MAX = 32
+_AGENT_PLANS: dict[str, dict[str, Any]] = {}
+_AGENT_PLANS_LOCK = threading.Lock()
+
+
+def store_agent_plan(steps: list[dict[str, Any]]) -> str:
+    """Keep a generated plan server-side so execution can only run steps the backend proposed."""
+    allowed = {t["tool"] for t in AGENT_TOOLS}
+    clean = [dict(st) for st in steps if isinstance(st, dict) and str(st.get("tool", "")) in allowed]
+    plan_id = uuid.uuid4().hex
+    now = time.time()
+    with _AGENT_PLANS_LOCK:
+        for pid in [k for k, v in _AGENT_PLANS.items() if now - v["created"] > AGENT_PLAN_TTL_SEC]:
+            _AGENT_PLANS.pop(pid, None)
+        while len(_AGENT_PLANS) >= AGENT_PLAN_MAX:
+            _AGENT_PLANS.pop(min(_AGENT_PLANS, key=lambda k: _AGENT_PLANS[k]["created"]), None)
+        _AGENT_PLANS[plan_id] = {"created": now, "steps": clean}
+    return plan_id
+
+
+def take_agent_plan_steps(plan_id: str, step_indexes: Any = None) -> tuple[list[dict[str, Any]] | None, str]:
+    """Pop a stored plan (single use) and return the approved subset of its steps."""
+    with _AGENT_PLANS_LOCK:
+        plan = _AGENT_PLANS.pop(str(plan_id or ""), None)
+    if not plan or time.time() - plan["created"] > AGENT_PLAN_TTL_SEC:
+        return None, "Unknown, expired or already executed plan. Generate a new plan first."
+    steps = plan["steps"]
+    if step_indexes is None:
+        return steps, ""
+    if not isinstance(step_indexes, list):
+        return None, "step_indexes must be a list of integers."
+    picked: list[dict[str, Any]] = []
+    seen: set[int] = set()
+    for raw in step_indexes:
+        if isinstance(raw, bool) or not isinstance(raw, int) or not (0 <= raw < len(steps)) or raw in seen:
+            return None, f"Invalid step index: {raw!r}"
+        seen.add(raw)
+        picked.append(steps[raw])
+    return picked, ""
+
+
 def execute_agent_plan(steps: list[dict[str, Any]]) -> dict[str, Any]:
     results: list[dict[str, Any]] = []
     for step in steps:
@@ -4567,18 +5640,6 @@ def execute_agent_plan(steps: list[dict[str, Any]]) -> dict[str, Any]:
             elif tool == "aggregate_forks":
                 r = aggregate_repos(str(args.get("target_runtime_id", STATE.config.get("active_runtime"))), list(args.get("repos") or []), str(args.get("mode", "approval_queue")))
                 results.append({"tool": tool, "ok": bool(r.get("ok")), "detail": f"Processed {len(r.get('results', []))} repo(s)."})
-            elif tool == "approve_commit":
-                aid = str(args.get("id", ""))
-                items = load_approvals()
-                tgt = next((x for x in items if x.get("id") == aid), None)
-                if tgt and check_license_firewall(tgt["runtime_id"], tgt["source_repo"])[0]:
-                    tgt["status"] = "approved"
-                    tgt["reviewer"] = "ViceDeck-Agent"
-                    tgt["resolution"] = "Approved via Agent Plan"
-                    save_approvals(items)
-                    results.append({"tool": tool, "ok": True, "detail": f"Approved #{aid}."})
-                else:
-                    results.append({"tool": tool, "ok": False, "detail": f"Approval #{aid} missing or blocked."})
             elif tool == "install_warehouse_mod":
                 r = install_warehouse_mod(str(args.get("id", "mp_p2p_coop_bridge")), bool(args.get("clone_repo", False)))
                 results.append({"tool": tool, "ok": bool(r.get("ok")), "detail": f"Installed warehouse package '{args.get('id', '')}'." if r.get("ok") else r.get("error", "")})
@@ -4625,7 +5686,7 @@ def execute_agent_plan(steps: list[dict[str, Any]]) -> dict[str, Any]:
 def _resolve_dev_repo(repo_key: str) -> tuple[Path, str]:
     key = str(repo_key or "launcher").strip() or "launcher"
     rt = STATE.get_runtime()
-    rt_isolated = bool("GPL-2.0" in rt.get("license", "") or rt.get("standalone_only"))
+    rt_isolated = bool(_license_is_gpl2_only(str(rt.get("license") or "")) or rt.get("standalone_only"))
     rt_path = _resolve_path(rt["repo_path"]) if rt.get("repo_path") else None
     return agents_vault.resolve_repo_path(
         key,
@@ -4645,7 +5706,7 @@ def _run_git(repo_dir: Path, args: list[str], timeout: int = 12) -> tuple[int, s
 def dev_git_details(repo_key: str) -> dict[str, Any]:
     repo_dir, label = _resolve_dev_repo(repo_key)
     if not (repo_dir / ".git").exists():
-        return {"ok": False, "error": f"Not a git repository yet: {repo_dir}"}
+        return {"ok": False, "not_git": True, "error": f"Not a git repository yet: {repo_dir}"}
     _, branch = _run_git(repo_dir, ["rev-parse", "--abbrev-ref", "HEAD"])
     _, status_out = _run_git(repo_dir, ["status", "--short"])
     rc_log, log_out = _run_git(repo_dir, ["log", "-n", "8", "--oneline"])
@@ -4833,6 +5894,9 @@ def _get_local_ip() -> str:
 
 
 class ChatHub:
+    MAX_ROOMS = 32
+    MAX_DISCOVERED_PEERS = 64
+
     def __init__(self) -> None:
         self.lock = threading.RLock()
         self.store: dict[str, Any] = self._load()
@@ -4927,11 +5991,17 @@ class ChatHub:
                     peer_port = int(info.get("p2p_port") or info.get("port") or p2p_port)
                     if not (1024 <= peer_port <= 65535):
                         peer_port = p2p_port
-                    self.discovered_peers[pid] = {
-                        "id": pid, "name": str(info.get("handle") or pid)[:32],
-                        "url": f"http://{addr[0]}:{peer_port}",
-                        "online": True, "latency_ms": 1, "discovered": True, "seen_at": now,
-                    }
+                    pid = re.sub(r"[^A-Za-z0-9._-]+", "", pid)[:32] or "peer"
+                    with self.lock:
+                        self.discovered_peers.pop(pid, None)
+                        self.discovered_peers[pid] = {
+                            "id": pid, "name": str(info.get("handle") or pid)[:32],
+                            "url": f"http://{addr[0]}:{peer_port}",
+                            "online": True, "latency_ms": 1, "discovered": True, "trusted": False, "seen_at": now,
+                        }
+                        # Cap discovered peers (dicts keep insertion order; refreshed peers move to the end).
+                        while len(self.discovered_peers) > self.MAX_DISCOVERED_PEERS:
+                            self.discovered_peers.pop(next(iter(self.discovered_peers)))
             except socket.timeout:
                 pass
             except Exception:
@@ -4946,9 +6016,9 @@ class ChatHub:
         with self.lock:
             now = time.time()
             live = [p for p in self.discovered_peers.values() if now - p.get("seen_at", 0) < 45]
-            by_url = {p["url"]: p for p in self.store.get("peers", [])}
+            by_url = {p["url"]: {**p, "trusted": True} for p in self.store.get("peers", []) if p.get("url")}
             for lp in live:
-                by_url.setdefault(lp["url"], lp)
+                by_url.setdefault(lp["url"], dict(lp))
             p2p_port = STATE.get_p2p_port()
             return {
                 "ok": True,
@@ -4959,6 +6029,7 @@ class ChatHub:
                 "rooms": self.store.get("rooms", []),
                 "peers": list(by_url.values()),
                 "messages_by_room": self.store.get("messages_by_room", {}),
+                "has_mesh_secret": bool(STATE.get_mesh_secret()),
             }
 
     def set_handle(self, handle: str) -> dict[str, Any]:
@@ -4976,6 +6047,8 @@ class ChatHub:
             return {"ok": False, "error": "Channel name required."}
         with self.lock:
             if not any(r["id"] == rid for r in self.store["rooms"]):
+                if len(self.store["rooms"]) >= self.MAX_ROOMS:
+                    return {"ok": False, "error": f"Channel limit reached ({self.MAX_ROOMS})."}
                 self.store["rooms"].append({"id": rid, "name": rid, "topic": (topic or "Community P2P channel").strip()[:120], "server_url": ""})
                 self._save()
         return self.snapshot()
@@ -4991,12 +6064,29 @@ class ChatHub:
             self._save()
         return self.snapshot()
 
+    def approve_peer(self, url: str, name: str = "") -> dict[str, Any]:
+        """Promote a UDP-discovered peer (or any URL) into the trusted peer list used for relaying."""
+        clean = STATE.normalize_peer_url(url)
+        if not clean:
+            return {"ok": False, "error": "Peer URL must be a valid http:// or https:// address or LAN host."}
+        with self.lock:
+            disc = next((p for p in self.discovered_peers.values() if p.get("url") == clean), None)
+        return self.add_peer(name or (disc or {}).get("name") or clean, clean)
+
+    def remove_peer(self, url: str = "", peer_id: str = "") -> dict[str, Any]:
+        clean = STATE.normalize_peer_url(url) if url else ""
+        with self.lock:
+            peers = self.store.get("peers", [])
+            kept = [p for p in peers if not ((clean and p.get("url") == clean) or (peer_id and p.get("id") == peer_id))]
+            if len(kept) != len(peers):
+                self.store["peers"] = kept
+                self._save()
+        return self.snapshot()
+
     def _relay_message(self, msg: dict[str, Any]) -> None:
+        # Relay only to trusted peers (added manually or approved). UDP-discovered peers are display-only.
         with self.lock:
             urls = [p["url"] for p in self.store.get("peers", []) if p.get("url")]
-            for lp in self.discovered_peers.values():
-                if lp.get("url") and lp["url"] not in urls:
-                    urls.append(lp["url"])
         if not urls:
             return
 
@@ -5047,16 +6137,22 @@ class ChatHub:
                 pass
         return clean
 
-    def receive_message(self, msg: dict[str, Any], relay: bool = False) -> tuple[bool, dict[str, Any]]:
+    def receive_message(self, msg: dict[str, Any], relay: bool = False, remote: bool = False) -> tuple[bool, dict[str, Any]]:
         clean = self._sanitize_message(msg if isinstance(msg, dict) else {})
         mid = clean["id"]
-        rid = clean["room_id"]
         with self.lock:
             if mid in self._seen_ids:
                 return False, clean
             self._seen_ids.add(mid)
-            if not any(r["id"] == rid for r in self.store["rooms"]):
-                self.store["rooms"].append({"id": rid, "name": rid, "topic": "P2P channel", "server_url": ""})
+            if not any(r["id"] == clean["room_id"] for r in self.store["rooms"]):
+                # Remote peers cannot create rooms; local sends may (up to MAX_ROOMS).
+                if remote or len(self.store["rooms"]) >= self.MAX_ROOMS:
+                    clean["room_id"] = "general-lobby"
+                    if not any(r["id"] == "general-lobby" for r in self.store["rooms"]):
+                        self.store["rooms"].insert(0, {"id": "general-lobby", "name": "general-lobby", "topic": "P2P channel", "server_url": ""})
+                else:
+                    self.store["rooms"].append({"id": clean["room_id"], "name": clean["room_id"], "topic": "P2P channel", "server_url": ""})
+            rid = clean["room_id"]
             arr = self.store.setdefault("messages_by_room", {}).setdefault(rid, [])
             arr.append(clean)
             if len(arr) > 150:
@@ -5097,8 +6193,9 @@ class ChatHub:
         try:
             repo_dir, _ = _resolve_dev_repo(repo_key)
             _, remote_url = _run_git(repo_dir, ["remote", "get-url", "origin"])
+            remote_url = agents_vault._sanitize_remote_url_display(str(remote_url or "").strip())
         except Exception:
-            pass
+            remote_url = ""
         msg = {
             "id": uuid.uuid4().hex[:12],
             "room_id": room_id or "fork-approvals",
@@ -5120,6 +6217,24 @@ STATE.chat_hub = CHAT_HUB
 class P2PHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     MAX_BODY_BYTES = 65536
+    RATE_LIMIT_MAX = 20
+    RATE_LIMIT_WINDOW_S = 10.0
+    _rate_lock = threading.Lock()
+    _rate_hits: dict[str, list[float]] = {}
+
+    @classmethod
+    def _rate_limited(cls, ip: str) -> bool:
+        now = time.time()
+        with cls._rate_lock:
+            hits = [t for t in cls._rate_hits.get(ip, []) if now - t < cls.RATE_LIMIT_WINDOW_S]
+            limited = len(hits) >= cls.RATE_LIMIT_MAX
+            if not limited:
+                hits.append(now)
+            cls._rate_hits[ip] = hits
+            if len(cls._rate_hits) > 1024:
+                for k in [k for k, v in cls._rate_hits.items() if not v or now - v[-1] >= cls.RATE_LIMIT_WINDOW_S]:
+                    cls._rate_hits.pop(k, None)
+            return limited
 
     def log_message(self, format: str, *args: Any) -> None:
         return
@@ -5139,6 +6254,9 @@ class P2PHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         path = urlparse(self.path).path
         if path == "/api/chat/ping":
+            ok_sig, sig_err = verify_mesh_signature(self.headers, b"")
+            if not ok_sig:
+                return self._send_json(403, {"ok": False, "error": sig_err})
             return self._send_json(200, {
                 "ok": True,
                 "peer": CHAT_HUB.store.get("handle") or "Pilot",
@@ -5151,6 +6269,10 @@ class P2PHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path != "/api/chat/p2p-receive":
             return self._reject_404()
+        client_ip = self.client_address[0] if self.client_address else ""
+        if self._rate_limited(client_ip):
+            self.close_connection = True
+            return self._send_json(429, {"ok": False, "error": "Rate limit exceeded"})
 
         raw_len = self.headers.get("Content-Length", "").strip()
         if raw_len:
@@ -5178,14 +6300,11 @@ class P2PHandler(BaseHTTPRequestHandler):
         if not isinstance(body, dict):
             return self._send_json(400, {"ok": False, "error": "JSON object expected"})
 
-        mesh_secret = STATE.get_mesh_secret()
-        if mesh_secret:
-            hdr_key = str(self.headers.get("X-ViceDeck-Mesh-Key") or "").strip()
-            body_key = str(body.get("mesh_secret") or "").strip()
-            if not (hmac.compare_digest(hdr_key, mesh_secret) or hmac.compare_digest(body_key, mesh_secret)):
-                return self._send_json(403, {"ok": False, "error": "Invalid mesh secret"})
+        ok_sig, sig_err = verify_mesh_signature(self.headers, raw_bytes)
+        if not ok_sig:
+            return self._send_json(403, {"ok": False, "error": sig_err})
 
-        accepted, msg = CHAT_HUB.receive_message(body, relay=False)
+        accepted, msg = CHAT_HUB.receive_message(body, relay=False, remote=True)
         return self._send_json(200, {"ok": True, "accepted": accepted, "id": msg.get("id")})
 
     do_PUT = do_DELETE = do_PATCH = do_OPTIONS = do_HEAD = _reject_404
@@ -5309,11 +6428,52 @@ class TrayController:
 TRAY = TrayController()
 
 
+SESSION_TOKEN_PATH = ROOT / ".vicedeck.session"
+SESSION_COOKIE_NAME = "vd_session"
+SESSION_HEADER_NAME = "X-ViceDeck-Token"
+MAX_API_BODY_BYTES = 32 * 1024 * 1024  # mod / update ZIPs arrive base64-encoded inside JSON
+_SESSION_TOKEN_LOCK = threading.Lock()
+_SESSION_TOKEN: dict[str, str] = {"value": ""}
+
+
+def _write_session_token_file(token: str) -> None:
+    try:
+        try:
+            SESSION_TOKEN_PATH.unlink()
+        except FileNotFoundError:
+            pass
+        fd = os.open(str(SESSION_TOKEN_PATH), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(token)
+        if os.name != "nt":
+            os.chmod(SESSION_TOKEN_PATH, 0o600)
+    except OSError as exc:
+        print(f"Warning: could not write session token file {SESSION_TOKEN_PATH}: {exc}", file=sys.stderr, flush=True)
+
+
+def init_session_token() -> str:
+    """Generate a fresh per-boot API token and persist it for local helpers (window host)."""
+    with _SESSION_TOKEN_LOCK:
+        token = secrets.token_urlsafe(32)
+        _SESSION_TOKEN["value"] = token
+        _write_session_token_file(token)
+        return token
+
+
+def get_session_token() -> str:
+    tok = _SESSION_TOKEN["value"]
+    return tok or init_session_token()
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def log_message(self, format: str, *args: Any) -> None:
         return
+
+    def send_response(self, code: int, message: str | None = None) -> None:
+        self._vd_response_started = True
+        super().send_response(code, message)
 
     def _send_json(self, code: int, data: Any) -> None:
         body = json.dumps(data).encode("utf-8")
@@ -5324,11 +6484,134 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _reject(self, code: int, error: str) -> None:
+        # The request body (if any) is left unread, so never reuse this connection.
+        self.close_connection = True
+        self._send_json(code, {"ok": False, "error": error})
+
+    def _allowed_hosts(self) -> set[str]:
+        port = self.server.server_address[1]
+        return {f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"}
+
+    def _check_host_origin(self) -> bool:
+        """Block DNS rebinding (foreign Host) and cross-site requests (foreign Origin)."""
+        allowed = self._allowed_hosts()
+        host = str(self.headers.get("Host") or "").strip().lower()
+        if host not in allowed:
+            self._reject(403, "Forbidden host header.")
+            return False
+        origin = self.headers.get("Origin")
+        if origin is not None and origin.strip().lower() not in {f"http://{h}" for h in allowed}:
+            self._reject(403, "Cross-origin requests are not allowed.")
+            return False
+        return True
+
+    def _has_session(self) -> bool:
+        token = get_session_token()
+        hdr = str(self.headers.get(SESSION_HEADER_NAME) or "").strip()
+        if hdr and hmac.compare_digest(hdr.encode("utf-8"), token.encode("utf-8")):
+            return True
+        raw_cookie = self.headers.get("Cookie")
+        if raw_cookie:
+            try:
+                jar = SimpleCookie()
+                jar.load(raw_cookie)
+            except CookieError:
+                return False
+            morsel = jar.get(SESSION_COOKIE_NAME)
+            if morsel is not None and hmac.compare_digest(morsel.value.encode("utf-8"), token.encode("utf-8")):
+                return True
+        return False
+
+    def _session_cookie_header(self) -> str:
+        return f"{SESSION_COOKIE_NAME}={get_session_token()}; Path=/; HttpOnly; SameSite=Strict"
+
+    def _dispatch(self, route: Any) -> None:
+        self._vd_response_started = False
+        try:
+            route()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            self.close_connection = True
+        except Exception as exc:
+            path = urlparse(self.path).path
+            try:
+                STATE.append_log(f"[http] {self.command} {path} failed: {type(exc).__name__}: {exc}")
+            except Exception:
+                pass
+            if self._vd_response_started:
+                self.close_connection = True
+                return
+            try:
+                self._reject(500, f"Internal error: {type(exc).__name__}: {str(exc)[:200]}")
+            except Exception:
+                self.close_connection = True
+
     def _read_json(self) -> dict[str, Any]:
-        length = int(self.headers.get("Content-Length", "0"))
-        return json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
+        body = getattr(self, "_vd_json_body", None)
+        return body if isinstance(body, dict) else {}
+
+    def _load_request_body(self) -> bool:
+        """Parse and validate the JSON request body. Sends an error reply and returns False on failure."""
+        self._vd_json_body = {}
+        self._raw_body = b""
+        if self.headers.get("Transfer-Encoding"):
+            self._reject(411, "Chunked request bodies are not supported; send Content-Length.")
+            return False
+        raw_len = str(self.headers.get("Content-Length") or "0").strip()
+        try:
+            length = int(raw_len)
+        except ValueError:
+            self._reject(400, "Invalid Content-Length header.")
+            return False
+        if length < 0:
+            self._reject(400, "Invalid Content-Length header.")
+            return False
+        if length > MAX_API_BODY_BYTES:
+            self._reject(413, f"Request body too large (max {MAX_API_BODY_BYTES // (1024 * 1024)} MB).")
+            return False
+        ctype = str(self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+        if ctype != "application/json":
+            self._reject(415, "API requests must use Content-Type: application/json.")
+            return False
+        if length == 0:
+            return True
+        raw = self.rfile.read(length)
+        self._raw_body = raw  # exact bytes, for routes that verify an HMAC over the body
+        if len(raw) != length:
+            self._reject(400, "Truncated request body.")
+            return False
+        try:
+            parsed = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError) as exc:
+            self._send_json(400, {"ok": False, "error": f"Invalid JSON body: {exc}"})
+            return False
+        if not isinstance(parsed, dict):
+            self._send_json(400, {"ok": False, "error": "JSON body must be an object."})
+            return False
+        self._vd_json_body = parsed
+        return True
 
     def do_GET(self) -> None:
+        if not self._check_host_origin():
+            return
+        path = urlparse(self.path).path
+        if path.startswith("/api/") and path != "/api/health" and not self._has_session():
+            return self._reject(401, "Missing or invalid ViceDeck session token.")
+        self._dispatch(self._route_get)
+
+    def do_POST(self) -> None:
+        if not self._check_host_origin():
+            return
+        path = urlparse(self.path).path
+        if not path.startswith("/api/"):
+            return self._reject(404, f"Unknown endpoint {path}")
+        if not self._has_session():
+            return self._reject(401, "Missing or invalid ViceDeck session token.")
+        if not self._load_request_body():
+            return
+        self._dispatch(self._route_post)
+
+    def _route_get(self) -> None:
         parsed = urlparse(self.path)
         path = parsed.path
         if path == "/api/health":
@@ -5358,7 +6641,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/diagnostics/bundle":
             preflight = run_preflight()
             with STATE.lock:
-                cfg_snap = json.loads(json.dumps(STATE.config))
+                cfg_snap = redact_secrets(json.loads(json.dumps(STATE.config)))
                 hw_snap = dict(STATE.hw_stats)
                 crash_snap = dict(STATE.last_crash) if isinstance(STATE.last_crash, dict) else STATE.last_crash
             zbytes = playability.build_diagnostic_bundle_zip(
@@ -5400,7 +6683,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json(200, {"ok": True, "repos": agents_vault.list_local_repos(LOCAL_REPOS_DIR)})
         if path == "/api/repos/export-zip":
             qs = parse_qs(parsed.query)
-            repo_key = (qs.get("repo_key") or qs.get("repo") or [""])[0].strip()
+            repo_key = (qs.get("repo_key") or qs.get("repo") or qs.get("slug") or [""])[0].strip()
             if not repo_key:
                 return self._send_json(400, {"ok": False, "error": "repo_key query parameter is required."})
             try:
@@ -5435,7 +6718,7 @@ class Handler(BaseHTTPRequestHandler):
                 "tracker_url": STATE.config.get("tracker_url", ""),
                 "peers": CHAT_HUB.store.get("peers", []),
             }
-            return self._send_json(200, {"ok": True, "bundle": bundle})
+            return self._send_json(200, {"ok": True, "bundle": redact_secrets(bundle)})
         if path == "/api/dev/live-frame":
             jpg = capture_live_frame_jpeg()
             if not jpg:
@@ -5446,7 +6729,7 @@ class Handler(BaseHTTPRequestHandler):
             repo_key = (qs.get("repo_key") or qs.get("repo") or ["launcher"])[0]
             try:
                 res = dev_git_details(repo_key)
-                return self._send_json(200 if res.get("ok") else 400, res)
+                return self._send_json(200 if (res.get("ok") or res.get("not_git")) else 400, res)
             except Exception as exc:
                 return self._send_json(400, {"ok": False, "error": str(exc)})
         if path == "/api/events":
@@ -5467,17 +6750,23 @@ class Handler(BaseHTTPRequestHandler):
 
         rel = "index.html" if path == "/" else path.lstrip("/")
         target = (UI_DIR / rel).resolve()
-        if not str(target).startswith(str(UI_DIR.resolve())) or not target.is_file():
+        if not target.is_relative_to(UI_DIR.resolve()) or not target.is_file():
             self.send_error(HTTPStatus.NOT_FOUND, "Not found"); return
         data = target.read_bytes()
         if rel == "index.html":
             data = data.replace(b'name="vicedeck-backend" content="static"', b'name="vicedeck-backend" content="live"')
-        self.send_response(200); self.send_header("Content-Type", MIME_TYPES.get(target.suffix.lower(), "application/octet-stream")); self.send_header("Content-Length", str(len(data))); self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(data)
+        self.send_response(200); self.send_header("Content-Type", MIME_TYPES.get(target.suffix.lower(), "application/octet-stream")); self.send_header("Content-Length", str(len(data))); self.send_header("Cache-Control", "no-store")
+        if rel == "index.html":
+            self.send_header("Set-Cookie", self._session_cookie_header())
+        self.end_headers(); self.wfile.write(data)
 
-    def do_POST(self) -> None:
+    def _route_post(self) -> None:
         path = urlparse(self.path).path
         body = self._read_json()
 
+        rt_err = _unknown_runtime_in_body(body)
+        if rt_err:
+            return self._send_json(400, {"ok": False, "error": rt_err})
         if path == "/api/play":
             res = launch_game(body)
             if res.get("ok"):
@@ -5486,9 +6775,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/launch/preview":
             return self._send_json(200, preview_launch(body))
         if path == "/api/stop":
-            res = stop_active_process()
+            res = stop_active_process(include_jobs=bool(body.get("include_jobs")) if isinstance(body, dict) else False)
             TRAY.set_tip("ViceDeck — Ready")
             return self._send_json(200, res)
+        if path == "/api/jobs/cancel":
+            res = cancel_background_job()
+            return self._send_json(200 if res.get("ok") else 409, res)
         if path == "/api/focus-game":
             return self._send_json(200, focus_game_window())
         if path == "/api/dev/dock-game":
@@ -5541,34 +6833,41 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/config/import":
             b = body.get("bundle") if isinstance(body.get("bundle"), dict) else body
             merge = bool(body.get("merge", True))
+            skipped = 0
             with STATE.lock:
                 if isinstance(b.get("tracked_repos"), list):
+                    clean_repos = _sanitize_imported_repos(b["tracked_repos"])
+                    skipped += len(b["tracked_repos"]) - len(clean_repos)
                     if merge:
-                        cur_r = {r["repo"]: r for r in STATE.config.get("tracked_repos", []) if r.get("repo")}
-                        for r in b["tracked_repos"]:
-                            if isinstance(r, dict) and r.get("repo"):
-                                cur_r[r["repo"]] = r
+                        cur_r = {r["repo"]: r for r in STATE.config.get("tracked_repos", []) if isinstance(r, dict) and r.get("repo")}
+                        for r in clean_repos:
+                            cur_r[r["repo"]] = r
                         STATE.config["tracked_repos"] = list(cur_r.values())
                     else:
-                        STATE.config["tracked_repos"] = b["tracked_repos"]
+                        STATE.config["tracked_repos"] = clean_repos
                 if isinstance(b.get("presets"), dict):
+                    clean_presets = _sanitize_imported_presets(b["presets"])
+                    skipped += len(b["presets"]) - len(clean_presets)
                     if merge:
-                        STATE.config.setdefault("presets", {}).update(b["presets"])
+                        STATE.config.setdefault("presets", {}).update(clean_presets)
                     else:
-                        STATE.config["presets"] = b["presets"]
+                        STATE.config["presets"] = clean_presets
                 if isinstance(b.get("mods"), list):
+                    clean_mods = [cm for cm in (_sanitize_imported_mod(m) for m in b["mods"]) if cm is not None]
+                    skipped += len(b["mods"]) - len(clean_mods)
                     if merge:
-                        cur_m = {m["id"]: m for m in STATE.config.get("mods", []) if m.get("id")}
-                        for m in b["mods"]:
-                            if isinstance(m, dict) and m.get("id"):
-                                cur_m[m["id"]] = m
+                        cur_m = {m["id"]: m for m in STATE.config.get("mods", []) if isinstance(m, dict) and m.get("id")}
+                        for m in clean_mods:
+                            cur_m[m["id"]] = m
                         STATE.config["mods"] = list(cur_m.values())
                     else:
-                        STATE.config["mods"] = b["mods"]
+                        STATE.config["mods"] = clean_mods
                 if b.get("tracker_url"):
                     STATE.config["tracker_url"] = str(b["tracker_url"]).strip()
                 STATE.save_config()
-            return self._send_json(200, {"ok": True, "state": STATE.snapshot()})
+            if skipped:
+                STATE.append_log(f"[config] Import skipped {skipped} invalid entr{'y' if skipped == 1 else 'ies'}.")
+            return self._send_json(200, {"ok": True, "skipped": skipped, "state": STATE.snapshot()})
 
         if path == "/api/dialog/pick-file":
             return self._send_json(200, _pick_os_path("file", str(body.get("title", "Select File")), str(body.get("filetypes", "all"))))
@@ -5670,6 +6969,7 @@ class Handler(BaseHTTPRequestHandler):
                 str(body.get("category", "all")),
                 bool(body.get("include_forks", True)),
                 bool(body.get("include_portwatch", True)),
+                str(body.get("sort", "score")),
             )
             return self._send_json(200, res)
         if path == "/api/updates/check":
@@ -5709,7 +7009,7 @@ class Handler(BaseHTTPRequestHandler):
             dest.parent.mkdir(parents=True, exist_ok=True)
             if (dest / ".git").exists():
                 return self._send_json(200, start_background_job(f"pull:{safe}", ["git", "-C", str(dest), "pull", "--ff-only"], dest))
-            return self._send_json(200, start_background_job(f"clone:{safe}", ["git", "clone", "--depth=50", f"https://github.com/{slug}.git", str(dest)], dest.parent))
+            return self._send_json(200, start_background_job(f"clone:{safe}", ["git", "clone", "--filter=blob:none", f"https://github.com/{slug}.git", str(dest)], dest.parent))
         if path == "/api/workshop/aggregate":
             res = aggregate_repos(str(body.get("target_runtime_id", STATE.config.get("active_runtime"))), list(body.get("repos") or []), str(body.get("mode", "approval_queue")))
             return self._send_json(200 if res.get("ok") else 400, res)
@@ -5818,9 +7118,16 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/ai/analyze":
             return self._send_json(200, run_ai_analysis(str(body.get("mode", "logs")), str(body.get("prompt", ""))))
         if path == "/api/ai/agent":
-            return self._send_json(200, generate_agent_plan(str(body.get("goal", "")), bool(body.get("use_llm", False))))
+            plan = generate_agent_plan(str(body.get("goal", "")), bool(body.get("use_llm", False)))
+            if plan.get("ok"):
+                plan["plan_id"] = store_agent_plan(list(plan.get("steps") or []))
+            return self._send_json(200, plan)
         if path == "/api/ai/execute-plan":
-            return self._send_json(200, execute_agent_plan(list(body.get("steps") or [])))
+            # Only steps from a plan this backend generated may run, each plan at most once.
+            steps, err = take_agent_plan_steps(str(body.get("plan_id", "")), body.get("step_indexes"))
+            if steps is None:
+                return self._send_json(400, {"ok": False, "error": err})
+            return self._send_json(200, execute_agent_plan(steps))
         if path == "/api/dev/prompt-bundle":
             return self._send_json(200, build_dev_prompt_bundle())
 
@@ -5831,7 +7138,13 @@ class Handler(BaseHTTPRequestHandler):
             res = CHAT_HUB.add_room(str(body.get("name", "")), str(body.get("topic", "")))
             return self._send_json(200 if res.get("ok") else 400, res)
         if path == "/api/chat/peers":
-            res = CHAT_HUB.add_peer(str(body.get("name", "")), str(body.get("url", "")))
+            peer_action = str(body.get("action") or "add").strip().lower()
+            if peer_action == "approve":
+                res = CHAT_HUB.approve_peer(str(body.get("url", "")), str(body.get("name", "")))
+            elif peer_action == "remove" or body.get("remove_id"):
+                res = CHAT_HUB.remove_peer(str(body.get("url", "")), str(body.get("remove_id") or body.get("id") or ""))
+            else:
+                res = CHAT_HUB.add_peer(str(body.get("name", "")), str(body.get("url", "")))
             return self._send_json(200 if res.get("ok") else 400, res)
         if path == "/api/chat/send":
             res = CHAT_HUB.send_text(str(body.get("room_id", "general-lobby")), str(body.get("text", "")))
@@ -5840,19 +7153,18 @@ class Handler(BaseHTTPRequestHandler):
             res = CHAT_HUB.push_fork(str(body.get("room_id", "fork-approvals")), str(body.get("repo_key", "launcher")), str(body.get("note", "")))
             return self._send_json(200 if res.get("ok") else 400, res)
         if path == "/api/chat/p2p-receive":
-            mesh_secret = STATE.get_mesh_secret()
-            if mesh_secret:
-                hdr_key = str(self.headers.get("X-ViceDeck-Mesh-Key") or "").strip()
-                body_key = str(body.get("mesh_secret") or "").strip()
-                if not (hmac.compare_digest(hdr_key, mesh_secret) or hmac.compare_digest(body_key, mesh_secret)):
-                    return self._send_json(403, {"ok": False, "error": "Invalid mesh secret"})
-            accepted, msg = CHAT_HUB.receive_message(body, relay=False)
+            # Prefer the exact raw bytes if the body reader kept them; otherwise re-serialize
+            # (json.loads -> json.dumps round-trips the sender's json.dumps output byte-for-byte).
+            raw_sig_body = getattr(self, "_raw_body", None)
+            if not isinstance(raw_sig_body, (bytes, bytearray)):
+                raw_sig_body = json.dumps(body).encode("utf-8") if body else b""
+            ok_sig, sig_err = verify_mesh_signature(self.headers, bytes(raw_sig_body))
+            if not ok_sig:
+                return self._send_json(403, {"ok": False, "error": sig_err})
+            accepted, msg = CHAT_HUB.receive_message(body, relay=False, remote=True)
             return self._send_json(200, {"ok": True, "accepted": accepted, "id": msg.get("id")})
 
         if path == "/api/shutdown":
-            client_ip = self.client_address[0] if self.client_address else ""
-            if client_ip not in ("127.0.0.1", "::1"):
-                return self._send_json(403, {"ok": False, "error": "Shutdown is strictly restricted to loopback clients."})
             self._send_json(200, {"ok": True, "shutting_down": True})
             try:
                 self.wfile.flush()
@@ -6089,7 +7401,13 @@ class Handler(BaseHTTPRequestHandler):
                                 mp["p2p_port"] = 18430
                             continue
                         if k_str == "mesh_secret":
-                            mp["mesh_secret"] = str(mv if mv is not None else "").strip()[:256]
+                            # Stored only in .vicedeck.local.json; "__KEEP__"/redacted placeholders keep the current value.
+                            sv = str(mv if mv is not None else "").strip()
+                            if sv == "__CLEAR__":
+                                STATE.set_mesh_secret("")
+                            elif sv and sv != "__KEEP__" and not _is_redacted_placeholder(sv):
+                                STATE.set_mesh_secret(sv[:256])
+                            mp["mesh_secret"] = ""
                         else:
                             mp[k_str] = mv
                 if "app_prefs" in body and isinstance(body["app_prefs"], dict):
@@ -6207,7 +7525,9 @@ class Handler(BaseHTTPRequestHandler):
             env_v = str(body.get("env_val", "")).strip()
             if not name:
                 return self._send_json(400, {"ok": False, "error": "Mod name is required."})
-            mid = re.sub(r"[^a-z0-9_]+", "_", name.lower()).strip("_") or f"mod_{int(time.time())}"
+            with STATE.lock:
+                taken_ids = {str(m.get("id")) for m in STATE.config.get("mods", []) if isinstance(m, dict)}
+            mid = _unique_mod_id(_slugify_mod_id(name), taken_ids)
             new_mod = {
                 "id": mid, "name": name, "game_label": "Miami Simulator", "version": "v1.0", "rating": 5.0,
                 "author": "Custom User Module", "enabled": True, "icon": "assets/mod-fps.png",
@@ -6237,9 +7557,12 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/saves/restore":
             try:
-                msg = restore_save_slot(str(body.get("slot", STATE.config.get("save_slot", ""))))
+                slot = str(body.get("slot") or STATE.config.get("save_slot", "") or "").strip()
+                if not slot:
+                    return self._send_json(400, {"ok": False, "error": "Choose a save checkpoint to restore."})
+                msg = restore_save_slot(slot)
                 with STATE.lock:
-                    STATE.config["save_slot"] = str(body.get("slot", "")); STATE.save_config()
+                    STATE.config["save_slot"] = slot; STATE.save_config()
                 return self._send_json(200, {"ok": True, "message": msg})
             except Exception as exc:
                 return self._send_json(400, {"ok": False, "error": str(exc)})
@@ -6262,15 +7585,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json(200, start_background_job(f"build:{rt['id']}", ["cargo", "build", *rt.get("build_args", [])], _resolve_path(rt["repo_path"])))
         if path == "/api/runtime/warm-shaders":
             rt = STATE.get_runtime(body.get("runtime_id"))
-            exe = _resolve_path(rt["exe_path"])
+            exe = _find_runtime_exe(rt)
             if not exe.is_file():
-                return self._send_json(400, {"ok": False, "error": f"Runtime binary not found at {exe}."})
+                return self._send_json(400, {"ok": False, "needs_runtime": True, "error": f"Runtime '{rt.get('name', rt['id'])}' is not built or downloaded yet (expected at {exe})."})
             return self._send_json(200, start_background_job(f"shaders:{rt['id']}", [str(exe), "shaders", str(_resolve_path(STATE.config["game"]["game_dir"]))], _resolve_path(STATE.config["game"]["game_dir"])))
         if path == "/api/runtime/warm-psos":
             rt = STATE.get_runtime(body.get("runtime_id"))
-            exe = _resolve_path(rt["exe_path"])
+            exe = _find_runtime_exe(rt)
             if not exe.is_file():
-                return self._send_json(400, {"ok": False, "error": f"Runtime binary not found at {exe}."})
+                return self._send_json(400, {"ok": False, "needs_runtime": True, "error": f"Runtime '{rt.get('name', rt['id'])}' is not built or downloaded yet (expected at {exe})."})
             return self._send_json(200, start_background_job(f"warm:{rt['id']}", [str(exe), "warm", "--used"], _resolve_path(STATE.config["game"]["game_dir"])))
 
         if path == "/api/milestones/status":
@@ -6290,6 +7613,38 @@ class Handler(BaseHTTPRequestHandler):
         return self._send_json(404, {"ok": False, "error": f"Unknown endpoint {path}"})
 
 
+BOOT_HEALTHY_MIN_UPTIME_S = 15.0
+
+
+def _start_boot_health_marker(port: int, min_uptime: float = BOOT_HEALTHY_MIN_UPTIME_S) -> None:
+    """Clear the pending-update marker only once the server really serves requests.
+
+    Waits until a self-request to /api/health succeeds AND *min_uptime* seconds
+    have passed, so an update that crashes shortly after binding still gets
+    rolled back by the watchdog.
+    """
+    started = time.monotonic()
+    local_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    def _wait_then_mark() -> None:
+        served = False
+        while not STATE._stop_event.is_set():
+            if not served:
+                try:
+                    with local_opener.open(f"http://127.0.0.1:{port}/api/health", timeout=2.0) as resp:
+                        served = getattr(resp, "status", 200) == 200
+                except Exception:
+                    served = False
+            if served and time.monotonic() - started >= min_uptime:
+                if updater.mark_boot_healthy(ROOT):
+                    STATE.append_log("[self-update] Boot health confirmed; pending update marked healthy.")
+                return
+            if STATE._stop_event.wait(0.5):
+                return
+
+    threading.Thread(target=_wait_then_mark, name="ViceDeck-BootHealth", daemon=True).start()
+
+
 def main() -> None:
     if os.name == "nt":
         try:
@@ -6307,6 +7662,7 @@ def main() -> None:
     if args.wait_pid and args.wait_pid > 0:
         updater.wait_for_pid_exit(args.wait_pid, timeout=6.0)
     STATE.port = args.port
+    init_session_token()
     TRAY.start()
     UPDATE_SENSOR.start()
     threading.Thread(target=STATE._ui_watch_loop, daemon=True).start()
@@ -6314,7 +7670,7 @@ def main() -> None:
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     STATE.http_server = server
     _SERVER_REFS["http_server"] = server
-    updater.mark_boot_healthy(ROOT)
+    _start_boot_health_marker(args.port)
 
     p2p_port = STATE.get_p2p_port()
     STATE.p2p_port = p2p_port

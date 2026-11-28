@@ -41,6 +41,7 @@ Switch any hardware module on or off (`NVIDIA 8GB VRAM Guard`, `AMD RDNA Wave64`
 
 - **Multiplayer Ready:** Install `MiamiNet P2P Co-Op Bridge`, `ViceRP Dedicated Lobby Helper`, `Vicinity Voice Chat Config`, or `Dual-Pad & Co-Op Input Enabler` in one click.
 - **ASI Loader & Archive Tools:** Stage `ThirteenAG/Ultimate-ASI-Loader` (`scripts/` + `asi_loader.ini`), `breadbbbb/rpf9-explorer`, and `nullbrik/RageForge` bridges directly, with optional one-click GitHub tool cloning.
+- **Honest labels:** Warehouse packages are config templates (`.ini`/`.json` + `VD_*` hints) that only take effect if your runtime reads them; ViceDeck never patches game files or bypasses online checks.
 - **Safe Overlay Staging:** Every warehouse install or dropped `.zip` / `.ini` writes strictly to `./workspace/mods/overlay/<mod-id>/` and stages `vicedeck_active_mods.json` + `vicedeck_mp.json` (`VICTORY_OVERLAY_DIR`) at launch so base game files stay clean.
 
 <img src="docs/screenshots/02-mods.png" alt="Mods and Multiplayer Warehouse" width="100%" />
@@ -106,9 +107,9 @@ Skip third-party chat servers: ViceDeck runs an HTTP + **UDP `18429`** beacon fo
 
 ### 8. 6-Tab Settings Control Center, Customizer & Auto-Update
 
-Full command over your installation across six focused tabs: **Graphics & Launch** (Shader Backend, DLSS/FSR, Raytracing, FPS Cap, Texture Streaming Pool, Low-Overhead Game Mode, P-Core Affinity, Power Plan, Custom `shlex` CLI Flags), **Multiplayer & P2P** (Nickname, Role, Isolated P2P Port `18430` + Mesh Passphrase, Bind Port `18435`, UDP `18429` toggle), **Workspace & Preflight** (`Browse...` pickers, Shader Cache Hygiene, Diagnostic ZIP export, 12-point checks), **App, Updates & Edition** (5-stage **Atomic Restart-to-Update** with rollback, branch/release channels, Auto-Check / Auto-Apply toggles), **Environment & CLI**, and **Customize & Theme** (live accent swatches, custom colors, compact density, font scale, personal edition branding, sidebar tab visibility, and pinned Home shortcuts).
+Full command over your installation across six focused tabs: **Graphics & Launch** (Shader Backend, DLSS/FSR, Raytracing, FPS Cap, Texture Streaming Pool, Low-Overhead Game Mode, P-Core Affinity, Power Plan, Custom `shlex` CLI Flags), **Multiplayer & P2P** (Nickname, Role, Isolated P2P Port `18430` + Mesh Passphrase, Bind Port `18435`, UDP `18429` toggle), **Workspace & Preflight** (`Browse...` pickers, Shader Cache Hygiene, Diagnostic ZIP export, 12-point checks), **App, Updates & Edition** (**Restart-to-Update**: ZIP/release installs are staged, `py_compile`-checked, backed up and rolled back on a failed boot; git installs fast-forward only — branch/release channels, Auto-Check / Auto-Apply toggles), **Environment & CLI**, and **Customize & Theme** (live accent swatches, custom colors, compact density, font scale, personal edition branding, sidebar tab visibility, and pinned Home shortcuts).
 
-<img src="docs/screenshots/07-settings.png" alt="5-Tab Settings Control Center" width="100%" />
+<img src="docs/screenshots/07-settings.png" alt="6-Tab Settings Control Center" width="100%" />
 
 ---
 
@@ -122,7 +123,16 @@ Follow `@handles`, `#topics`, or public RSS/Nitter feeds right from **News**. Vi
 
 ## Quick Start
 
-### 1. Download ZIP or Clone & Launch
+### 1. Fresh Install
+
+| Download | What you get | Run |
+|---|---|---|
+| **Release ZIP** (`ViceDeck-<version>.zip` on the Releases page, or `ViceDeck-Standalone.zip` on Pages) | Light ~1 MB `ViceDeck/` folder: launcher, `app/`, `ui/`, docs, `release-manifest.json` (SHA-256 per file) + a `.sha256` for the archive | Extract, double-click `Launch-ViceDeck.bat` (or `bash app/launch.sh`) |
+| **Repo ZIP** (**Code → Download ZIP**) | Full source in `ViceDeck-main/` incl. `desktop/`, `tools/`, `tests/`, screenshots | Same |
+
+Neither ZIP contains user state: `config.json` is created from `app/config.example.json` on first run, and `./workspace/`, `logs/` and secrets stay local.
+
+### 2. Clone & Launch
 
 ```powershell
 git clone https://github.com/your-org/vicedeck.git
@@ -134,7 +144,7 @@ Launch-ViceDeck.bat
 
 Or simply **Download ZIP** from GitHub, extract anywhere, and double-click **`Launch-ViceDeck.bat`** (complete step-by-step manual in [`GUIDE.md`](GUIDE.md)). Runs cleanly with **Python 3.10+ stdlib** via the built-in Edge-free `tkinter` host + system browser.
 
-### 2. Optional Embedded Desktop Window
+### 3. Optional Embedded Desktop Window
 
 ```powershell
 # Optional: enables frameless pywebview embedded window + PrintWindow viewport streaming
@@ -147,6 +157,25 @@ cargo build --release
 
 Verify the Edge-free window host anytime with `python app/vicedeck_window.py --check`.
 
+### 4. Build & Verify a Release (maintainers)
+
+```bash
+python -m pytest -q                                   # unit tests (stdlib-only code under test)
+python tools/build_release.py                         # -> dist/ViceDeck-<version>.zip + .sha256
+python tools/make_repo_zip.py                         # -> dist/ViceDeck-main.zip (GitHub "Download ZIP" layout)
+python tools/fresh_install_check.py dist/*.zip        # extract, boot, exercise the API, shut down; PASS/FAIL per step
+```
+
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs these on Windows + Ubuntu with Python 3.10 and 3.13; pushing a `v*` tag publishes the release ZIP via [`release.yml`](.github/workflows/release.yml).
+
+---
+
+## Security Model
+
+- **Control API** (`127.0.0.1:18420`) is loopback-only and every `/api` request must carry the per-session token cookie the launcher sets when it opens the UI, so other websites in your browser cannot change settings, launch programs, or trigger updates.
+- **P2P listener** (`18430`) only accepts chat (ping + message receive, 64 KB cap). With a **Mesh Passphrase** set, messages are HMAC-signed and unsigned peers are rejected; the passphrase is never transmitted.
+- **Secrets** (GitHub token, agent keys, mesh passphrase) live in gitignored `.vicedeck.local.json` / `config.json` and are excluded from release ZIPs and diagnostic bundles.
+
 ---
 
 ## GitHub Pages Interactive Preview & Direct ZIP Download
@@ -154,14 +183,14 @@ Verify the Edge-free window host anytime with `python app/vicedeck_window.py --c
 ViceDeck runs interactively right in your browser (`PAGES PREVIEW`) backed by `localStorage` and includes one-click **`⬇ Download This Launcher`** buttons in the topbar and Hero:
 
 1. Enable **Settings → Pages** using **GitHub Actions** ([`.github/workflows/pages.yml`](.github/workflows/pages.yml)) or **Deploy from branch** (`main` / `/`, where [`index.html`](index.html) redirects cleanly to `./ui/`).
-2. During deployment, GitHub Actions automatically bundles the standalone `ViceDeck-Standalone.zip` package into `./downloads/` so visitors can click **`⬇ Download This Launcher`** right on the Pages screen, follow the 3-step launch guide (`Extract ZIP` → `Launch-ViceDeck.bat` → `Setup Wizard & PLAY`), and explore **Mods Warehouse**, **Discovery Algo**, **MegaFork Studio**, **X / Twitter Sentiment**, and **5-Tab Settings** live beforehand.
+2. During deployment, GitHub Actions automatically bundles the standalone `ViceDeck-Standalone.zip` package into `./downloads/` so visitors can click **`⬇ Download This Launcher`** right on the Pages screen, follow the 3-step launch guide (`Extract ZIP` → `Launch-ViceDeck.bat` → `Setup Wizard & PLAY`), and explore **Mods Warehouse**, **Discovery Algo**, **MegaFork Studio**, **X / Twitter Sentiment**, and **6-Tab Settings** live beforehand.
 
 ---
 
 ## P2P Mesh, Shared Living Folders & AI Setup
 
 - **LAN & VPN P2P:** Keep ViceDeck running on port `18420` (with **UDP `18429`** discovery enabled or disabled inside **Settings → Multiplayer & P2P**) or add any remote friend URL (`http://100.x.y.z:18420`) manually in **Messages**.
-- **Restart-to-Update:** Click **`↻ Update`** in the top bar to pull code updates from upstream via Git or ZIP without touching your `config.json`, `./workspace/`, `.vicedeck.local.json`, chat, or approvals.
+- **Restart-to-Update:** Click **`↻ Update`** in the top bar. ZIP/release installs download the new version, stage and `py_compile`-check it, back up the files being replaced to `.update_backup/`, and roll back automatically if the new version fails to boot. Git installs update with a fast-forward-only pull (no merge commits; a diverged checkout is left alone). Neither touches your `config.json`, `./workspace/`, `.vicedeck.local.json`, chat, or approvals.
 - **Portable `./workspace/` Layout:** All downloaded runtimes, shader caches, game targets, mod overlays, telemetry runs, and checkpoints live inside gitignored `./workspace/`.
 
 ```text
@@ -171,12 +200,14 @@ ViceDeck/
 ├── README.md               # Visual feature tour and quick-start documentation
 ├── index.html              # GitHub Pages entry redirect -> ./ui/
 ├── LICENSE                 # GPL-3.0-or-later license
-├── .github/workflows/      # GitHub Pages static deployment workflow (pages.yml)
+├── .github/workflows/      # CI (ci.yml), GitHub Pages deploy (pages.yml), tagged releases (release.yml)
+├── tools/                  # build_release.py, make_repo_zip.py, fresh_install_check.py
+├── tests/                  # pytest suite for the stdlib helpers and release tooling
 ├── app/                    # Engine internals (cleanly tucked out of root for zero-clutter ZIPs)
 │   ├── server.py           # Python 3.10+ HTTP/SSE backend, Warehouse, Combinator, Preflight & AI
 │   ├── vicedeck_window.py  # Edge-free native window wrapper (pywebview + stdlib tkinter)
 │   ├── dev.py              # Zero-compile dev runner with automatic hot-reload
-│   ├── config.example.json # Default AMD + NVIDIA presets, 28 PortWatch repos, 12 Warehouse mods
+│   ├── config.example.json # Default AMD + NVIDIA presets, 29 PortWatch repos, 12 Warehouse mods
 │   ├── milestones.json     # Release stage checklist
 │   ├── DESIGN.md           # UI & twilight design system specification
 │   └── requirements.txt    # Optional dependencies (Pillow, pywebview)
@@ -190,3 +221,5 @@ ViceDeck/
 ## Contributing & License
 
 Contributions across **AMD RDNA** and **NVIDIA** tuning, **Multiplayer/ASI Mods**, UI polish, and P2P tooling are welcome via fork + pull request. Released under **`GPL-3.0-or-later`** — see [`LICENSE`](LICENSE) for details.
+
+**License isolation policy:** compatible GPL-3.0(-or-later) community forks may be reviewed, approved, and cherry-picked across runtime branches inside ViceDeck; GPL-2.0-only or standalone-only components stay isolated in their own runtimes and the built-in License Firewall blocks mixing them into GPL-3.0 builds.

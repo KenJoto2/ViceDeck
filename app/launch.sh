@@ -59,11 +59,27 @@ while [ "$#" -gt 0 ]; do
             VD_PORT="$2"
             shift 2
             ;;
+        --port=*)
+            VD_PORT="${1#--port=}"
+            shift
+            ;;
         *)
+            printf '%s\n' "[ViceDeck] Ignoring unknown option: $1" >&2
             shift
             ;;
     esac
 done
+
+case "$VD_PORT" in
+    ''|*[!0-9]*)
+        printf '%s\n' "[ViceDeck] Invalid --port value '$VD_PORT'. Use a number between 1 and 65535, e.g. --port 18420." >&2
+        exit 1
+        ;;
+esac
+if [ "$VD_PORT" -lt 1 ] || [ "$VD_PORT" -gt 65535 ]; then
+    printf '%s\n' "[ViceDeck] Invalid --port value '$VD_PORT'. Use a number between 1 and 65535." >&2
+    exit 1
+fi
 
 if [ ! -f "$ROOT_DIR/app/server.py" ] || [ ! -f "$ROOT_DIR/app/vicedeck_window.py" ]; then
     printf '%s\n' "[ViceDeck] Missing app/server.py or app/vicedeck_window.py in $ROOT_DIR." >&2

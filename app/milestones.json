@@ -39,6 +39,21 @@
       ]
     },
     {
+      "id": "m5_hardening_honest_controls",
+      "title": "M5: Hardening & Honest Controls",
+      "status": "ready",
+      "branch": "main",
+      "description": "Locked-down control API, signed P2P mesh, safe git operations, an honest launch guard, honest Warehouse labels, and a tested release pipeline.",
+      "checks": [
+        "Per-session auth token required on every /api call (loopback-only control API)",
+        "P2P mesh accepts chat only; HMAC-signed messages when a passphrase is set, secret never transmitted",
+        "Safe git: full (non-shallow) fetches, fast-forward-only self-update, no hard resets over uncommitted work",
+        "PLAY refuses to start when the selected runtime is not built (no direct game-exe fallback)",
+        "Warehouse packages labelled as config templates; online-check bypass removed",
+        "pytest + ruff + fresh-install ZIP check green in CI (Windows + Ubuntu, Python 3.10/3.13)"
+      ]
+    },
+    {
       "id": "m4_release_exe_freeze",
       "title": "M4: Freeze Native WebView2 Executable",
       "status": "pending",

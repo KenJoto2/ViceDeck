@@ -1,0 +1,9 @@
+# Lint config for CI: catch real bugs (pyflakes F + syntax E9) without style noise.
+line-length = 160
+target-version = "py310"
+extend-exclude = ["desktop", "workspace", "dist"]
+
+[lint]
+select = ["F", "E9"]
+# F841 (unused local) is noise in long UI-handler functions; real dead code is caught in review.
+ignore = ["F841"]
