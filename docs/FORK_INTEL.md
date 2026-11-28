@@ -8,7 +8,7 @@ GitHub removed **avatarmanz/VIctory-7900XTX** and **Belobug/VIctory-Belobug-AMD*
 
 - **cool_fox** says it continues codec-d/cool_fox, "which is avatarmanz/VIctory-7900XTX with work for NVIDIA". That puts the same risk on everything built on cool_fox, **including VIctory-Hydra** (it credits AvatarManz and Belobug directly).
 - These also credit or port code from one or both: victory-sley-fork, VIctory_sm86, eikkapine/victory-amd, SlaktarnVI, VInAMD.
-- **VIctory-LITE** says it is built on **crossducking/RAZDA4A-XEN** (leaked files). It is excluded and on the rejected list.
+- **VIctory-LITE** says it is built on **crossducking/RAZDA4A-XEN** (leaked files). VIctory-LITE stays record-only. RAZDA4A-XEN itself is now on the watched list by the maintainer's choice (28 Nov 2026), after a tester reported a steady 30 fps at 1080p on a lower-end rig; ViceDeck never copies its code.
 
 Forks with a clean lineage, going by their READMEs: Marvisak/VIctory → trustno1 VIctory-NVIDIA → fxceless/victory-fork → soldsawn 8 GB, Kemerd RT, pepezin. myokex/victory-amd follows upstream main and only *used* XCL as a reference. DexNom RayTime forks Marvisak directly. KLBF Lab builds on fxceless and Op-lite's victory-scarlett, and credits avatarmanz only as a tester.
 

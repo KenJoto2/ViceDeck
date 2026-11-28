@@ -99,6 +99,17 @@
       "status": "accepted"
     },
     {
+      "repo": "crossducking/RAZDA4A-XEN",
+      "url": "https://github.com/crossducking/RAZDA4A-XEN",
+      "submitted_by": "Campton (community tip, 28 Nov)",
+      "note": "Aimed at lower-end rigs; fixes much of the foliage pop-in. A tester reports a steady 30 fps at 1080p (1080p only for now). Its README says it is built on leaked files.",
+      "family": "independent",
+      "vendor": "cross",
+      "category": "fork",
+      "added": "2026-11-28",
+      "status": "accepted"
+    },
+    {
       "repo": "darksidexc/Dark-Victory-RX6600-I714700KF-VI",
       "url": "https://github.com/darksidexc/Dark-Victory-RX6600-I714700KF-VI",
       "submitted_by": "ViceDeck repo refresh (live check)",

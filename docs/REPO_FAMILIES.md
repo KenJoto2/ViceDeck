@@ -80,7 +80,7 @@ A live check on 2026-11-28 removed these from the curated list. Their runtimes a
 | avatarmanz/VIctory-7900XTX | Removed by GitHub on 2026-11-27 (Terms of Service). |
 | Zettrox/ztrx | Account and repo gone since 2026-11-25. |
 
-Re-uploads of these, and repos built on them or on leaked files (for example crossducking/RAZDA4A-XEN), are on the discovery `rejected` list and are not tracked.
+Re-uploads of these, and repos built on them, are on the discovery `rejected` list and are not tracked. Exception: crossducking/RAZDA4A-XEN (its README says it is built on leaked files) is watched by the maintainer's choice (28 Nov 2026); ViceDeck never copies its code.
 
 ## Corrections made to `config.example.json`
 
