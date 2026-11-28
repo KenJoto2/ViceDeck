@@ -50,6 +50,8 @@ import runtime_caps  # noqa: E402
 import runtime_adapters  # noqa: E402
 import gpu_features  # noqa: E402
 import user_data  # noqa: E402
+import session_flow  # noqa: E402
+import runtime_versions  # noqa: E402
 import updater  # noqa: E402
 import p2p_mesh  # noqa: E402
 import setup_guide  # noqa: E402
@@ -1152,7 +1154,15 @@ class LauncherState:
                     if old_dir.exists() and not release_dir.exists():
                         old_dir.rename(release_dir)
                     raise
-                shutil.rmtree(old_dir, ignore_errors=True)
+                runtime_versions.write_meta(release_dir, tag_name, asset_name, actual_sha, owner_repo)
+                try:
+                    # Keep the build that was replaced so it can be rolled back (last runtime_versions.KEEP).
+                    kept = runtime_versions.keep_previous(rt_root, old_dir) if old_dir.exists() else ""
+                    if kept:
+                        self.append_log(f"[runtime] Kept the previous build as {kept}; roll back from the runtime's Builds list.")
+                except Exception as keep_exc:
+                    self.append_log(f"[runtime] Could not keep the previous build ({keep_exc}); removing it.")
+                    shutil.rmtree(old_dir, ignore_errors=True)
             finally:
                 tmp_download.unlink(missing_ok=True)
                 if staging.exists():
@@ -1257,6 +1267,10 @@ class LauncherState:
                 self.telemetry["draws"] = draws
                 self.telemetry["frames"] += 1
                 samples = getattr(self, "fps_samples", None)
+                tl_live = getattr(self, "launch_timeline", None)
+                if tl_live and not tl_live.get("done"):
+                    session_flow.first_frame(tl_live, fps)
+                    self.broadcast("launch_timeline", tl_live)
                 if isinstance(samples, list):
                     samples.append((time.time(), fps, ms))
                     if len(samples) > 20000:
@@ -1516,6 +1530,8 @@ class LauncherState:
                 "play_ready": _play_readiness(self.config, active_rt),
                 "active_launch_mode": runtime_adapters.launch_mode(active_rt, self.config) if active_rt else "custom",
                 "mod_reach": _mod_reach(self.config.get("mods") or [], active_rt),
+                "launch_timeline": getattr(self, "launch_timeline", None),
+                "last_session": _last_session(),
                 "runtimes_info": [self.enrich_runtime(r) for r in self.config.get("runtimes", [])],
                 "saves": self.list_saves(),
                 "effective_env": eff_env,
@@ -2421,15 +2437,25 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
                 "game_exe_exists": spec.get("game_exe_exists", False),
             }
 
+        tl = session_flow.new_timeline(True)
+        STATE.launch_timeline = tl
+        session_flow.set_step(tl, "backup", "active")
         bk = backup_saves_before_play()
         if bk.get("backup") and not bk.get("skipped"):
             STATE.append_log(f"[saves] Backed up live saves as '{bk['backup']}' before launch.")
+            session_flow.set_step(tl, "backup", "done", f"Saved as {bk['backup']}")
         elif not bk.get("ok"):
             STATE.append_log(f"[saves] {bk.get('error')} (launching anyway)")
+            session_flow.set_step(tl, "backup", "failed", f"{bk.get('error')} (launching anyway)")
+        else:
+            session_flow.set_step(tl, "backup", "skipped", "Nothing changed since the last backup." if bk.get("skipped") else "Save backup is off.")
 
         overlay_files = spec["overlay_files"]
         if overlay_files:
             STATE.append_log(f"[launcher] Staged {len(overlay_files)} living overlay file(s).")
+            session_flow.set_step(tl, "stage", "done", f"{len(overlay_files)} mod file(s) staged")
+        else:
+            session_flow.set_step(tl, "stage", "skipped", "No mod files to stage.")
 
         eff_env = spec["eff_env"]
         active_mods = spec["active_mods"]
@@ -2467,6 +2493,14 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
                               "start": time.time(), "build": _runtime_build_id(Path(spec["runtime_exe"])) if spec.get("runtime_exe") else "",
                               "env_digest": hashlib.sha256(json.dumps(sorted(spec["eff_env"].items())).encode()).hexdigest()[:10]}
         STATE.session_meta["cold_cache"] = _is_first_run(str(rt.get("id")), str(STATE.session_meta.get("build") or ""))
+        # What "Launch same again" replays.
+        STATE.session_meta["launch"] = {"runtime_id": str(rt.get("id") or ""), "mode": spec.get("launch_mode") or "custom",
+                                        "preset": str(STATE.config.get("active_preset") or ""),
+                                        "overrides": dict((STATE.config.get("runtime_overrides") or {}).get(str(rt.get("id")), {}) or {}),
+                                        "display_mode": str(STATE.config.get("display_mode") or "windowed")}
+        if not STATE.session_meta["cold_cache"]:
+            session_flow.set_step(tl, "shaders", "skipped", "Shaders for this runtime build are already compiled.")
+        session_flow.set_step(tl, "start", "active", f"Starting {launched_name}")
         first_run_note = ("First start of this runtime build: it compiles shaders while you play, so fps is low for the first minutes "
                           "and then rises. Pre-Warm (Settings > Workspace) can do this ahead of time.") if STATE.session_meta["cold_cache"] else ""
         if first_run_note:
@@ -2504,10 +2538,14 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
             if power_plan is not None:
                 power_plan.restore()
             err = f"Failed to start {launched_name}: {exc}"
+            session_flow.set_step(tl, "start", "failed", err)
+            session_flow.end_timeline(tl, 1, err)
             STATE.append_log(f"[launcher] {err}")
             STATE.broadcast("status", {"status": "READY"})
             return {"ok": False, "error": err}
         STATE.game_pid = STATE.game_proc.pid
+        session_flow.set_step(tl, "start", "done", f"{launched_name} started (PID {STATE.game_pid})")
+        session_flow.set_step(tl, "in_game", "active", "Waiting for the runtime's first frame...")
 
         if pin_p_cores:
             aff_res = playability.apply_p_core_affinity(STATE.game_proc.pid)
@@ -2580,10 +2618,15 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
                 if STATE.exit_file:
                     STATE.exit_file.unlink(missing_ok=True); STATE.exit_file = None
             STATE.append_log(f"[launcher] Session exited with code {rc}.")
+            session_flow.end_timeline(getattr(STATE, "launch_timeline", None), rc, str((crash_info or {}).get("title") or ""))
             try:
                 record_session_result(rc)
             except Exception as exc:  # results are a bonus; never break session teardown
                 STATE.append_log(f"[bench] Could not record session stats: {exc}")
+            try:
+                record_session_history(rc, crash_info)
+            except Exception as exc:
+                STATE.append_log(f"[launcher] Could not add the session to history: {exc}")
             STATE.broadcast("status", {"status": "READY", "exit_code": rc})
             if crash_info:
                 STATE.broadcast("crash_triage", crash_info)
@@ -6520,6 +6563,51 @@ def set_ffx_dir(raw: str) -> dict[str, Any]:
     return {**gpu_features_info(), "message": f"Using AMD FidelityFX from {found['dir']}.{extra}"}
 
 
+def _runtime_root(rt: dict[str, Any]) -> Path:
+    ws_dir = _resolve_path(str(STATE.config.get("workspace_dir") or "./workspace"))
+    safe_rid = re.sub(r"[^A-Za-z0-9._-]+", "_", str(rt.get("id") or "")).strip("._") or "runtime"
+    return (ws_dir / "runtimes" / safe_rid).resolve()
+
+
+def runtime_builds(runtime_id: str = "") -> dict[str, Any]:
+    """Downloaded builds of a runtime: the one in use and the kept previous ones (roll back / remove)."""
+    rt = STATE.get_runtime(runtime_id or None)
+    root = _runtime_root(rt)
+    builds = runtime_versions.list_builds(root)
+    exe = _find_runtime_exe(rt)
+    try:
+        uses_release = exe.is_file() and (root / runtime_versions.CURRENT).resolve() in exe.resolve().parents
+    except OSError:
+        uses_release = False
+    return {"ok": True, "runtime_id": rt.get("id"), "builds": builds, "uses_release": uses_release, "keep": runtime_versions.KEEP,
+            "note": "" if builds else "No downloaded builds yet. Download a release to start keeping versions."}
+
+
+def runtime_build_action(runtime_id: str, action: str, build_id: str) -> dict[str, Any]:
+    with STATE.lock:
+        if STATE.game_proc and STATE.game_proc.poll() is None:
+            return {"ok": False, "error": "Stop the game first."}
+    rt = STATE.get_runtime(runtime_id or None)
+    root = _runtime_root(rt)
+    if action == "rollback":
+        res = runtime_versions.rollback(root, build_id)
+        if res.get("ok"):
+            with STATE.lock:
+                for r in STATE.config.get("runtimes", []):
+                    if r.get("id") == rt.get("id"):
+                        r["release_tag"] = res.get("tag") or r.get("release_tag", "")
+                STATE.save_config()
+            STATE.append_log(f"[runtime] {rt.get('name', rt.get('id'))}: switched to build {res.get('tag') or build_id}; the previous one is kept.")
+            res["message"] = f"Now using {res.get('tag') or build_id}. The build you had is kept and can be switched back."
+    elif action == "remove":
+        res = runtime_versions.remove(root, build_id)
+        if res.get("ok"):
+            res["message"] = f"Removed kept build {build_id}."
+    else:
+        return {"ok": False, "error": "Unknown action."}
+    return {**runtime_builds(str(rt.get("id"))), **res}
+
+
 def runtime_launch_info(runtime_id: str = "") -> dict[str, Any]:
     """Adapter, launch mode and supported overrides of a runtime, for the Graphics page."""
     rt = STATE.get_runtime(runtime_id or None)
@@ -6924,6 +7012,68 @@ def record_session_result(exit_code: int) -> dict[str, Any] | None:
     if summary.get("valid"):
         STATE.append_log(f"[bench] Session: {summary['avg_fps']} fps avg, {summary['low1_fps']} 1% low, {summary['freezes']} freeze(s) over {int(summary['duration_s'])} s.")
     return row
+
+
+SESSION_HISTORY_PATH = CACHE_DIR / "session_history.json"
+
+
+_LAST_SESSION_CACHE: dict[str, Any] = {"mtime": None, "row": None}
+
+
+def _last_session() -> dict[str, Any] | None:
+    """Newest history row, re-read only when the file changes (snapshots are frequent)."""
+    try:
+        mt = SESSION_HISTORY_PATH.stat().st_mtime
+    except OSError:
+        return None
+    if _LAST_SESSION_CACHE["mtime"] != mt:
+        _LAST_SESSION_CACHE.update(mtime=mt, row=(session_flow.load_history(SESSION_HISTORY_PATH) or [None])[0])
+    return _LAST_SESSION_CACHE["row"]
+
+
+def record_session_history(exit_code: int, crash: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    """Every session that started, for the Home card and "Launch same again" (benchmarks included)."""
+    meta = getattr(STATE, "session_meta", None) or {}
+    if not meta or meta.get("history_recorded"):
+        return None
+    meta["history_recorded"] = True
+    summary = benchmark.summarize(list(getattr(STATE, "fps_samples", None) or []), float(meta.get("start") or 0) + SESSION_WARMUP_S, time.time())
+    row = session_flow.history_row(meta, summary, exit_code, crash)
+    session_flow.add_history(SESSION_HISTORY_PATH, row)
+    STATE.broadcast("session_history", row)
+    return row
+
+
+def session_history() -> dict[str, Any]:
+    with STATE.lock:
+        known = {str(r.get("id")) for r in STATE.config.get("runtimes", [])}
+    rows = session_flow.load_history(SESSION_HISTORY_PATH)
+    for r in rows:
+        r["can_replay"] = r.get("runtime_id") in known
+    return {"ok": True, "sessions": rows}
+
+
+def replay_session(index: int) -> dict[str, Any]:
+    """Launch same again: restore the runtime, launch mode, preset and overrides a past session used, then PLAY."""
+    rows = session_flow.load_history(SESSION_HISTORY_PATH)
+    if not 0 <= index < len(rows):
+        return {"ok": False, "error": "That session is no longer in the history."}
+    launch = rows[index].get("launch") or {}
+    rid = str(launch.get("runtime_id") or rows[index].get("runtime_id") or "")
+    with STATE.lock:
+        if not any(r.get("id") == rid for r in STATE.config.get("runtimes", [])):
+            return {"ok": False, "error": f"Runtime '{rid}' is not in your list any more."}
+        STATE.config["active_runtime"] = rid
+        if launch.get("mode") in runtime_adapters.MODES:
+            STATE.config.setdefault("runtime_launch_modes", {})[rid] = launch["mode"]
+        if isinstance(launch.get("overrides"), dict):
+            STATE.config.setdefault("runtime_overrides", {})[rid] = dict(launch["overrides"])
+        if launch.get("preset") in (STATE.config.get("presets") or {}):
+            STATE.config["active_preset"] = launch["preset"]
+        if launch.get("display_mode") in ("windowed", "borderless", "fullscreen"):
+            STATE.config["display_mode"] = launch["display_mode"]
+        STATE.save_config()
+    return launch_game({})
 
 
 def start_benchmark(duration_s: int = 180, auto_stop: bool = True) -> dict[str, Any]:
@@ -9188,6 +9338,26 @@ class Handler(BaseHTTPRequestHandler):
             if res.get("ok"):
                 TRAY.set_tip("ViceDeck — Playing")
             return self._send_json(200, res)
+        if path == "/api/sessions/history":
+            return self._send_json(200, session_history())
+        if path == "/api/sessions/replay":
+            try:
+                idx = int(body.get("index") or 0)
+            except (TypeError, ValueError):
+                idx = -1
+            res = replay_session(idx)
+            if res.get("ok"):
+                TRAY.set_tip("ViceDeck — Playing")
+            return self._send_json(200 if res.get("ok") else 400, {**res, "state": STATE.snapshot()})
+        if path in ("/api/runtime/builds", "/api/runtime/builds/action"):
+            try:
+                if path.endswith("/action"):
+                    res = runtime_build_action(str(body.get("runtime_id") or ""), str(body.get("action") or ""), str(body.get("build_id") or ""))
+                else:
+                    res = runtime_builds(str(body.get("runtime_id") or ""))
+            except UnknownRuntimeError as e:
+                return self._send_json(400, {"ok": False, "error": str(e)})
+            return self._send_json(200 if res.get("ok") else 400, res)
         if path == "/api/gpu/features":
             try:
                 return self._send_json(200, gpu_features_info(str(body.get("runtime_id") or "")))

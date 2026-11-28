@@ -608,6 +608,9 @@ async function mockPagesApi(path, method, body) {
       ],
     };
   }
+  if (path === "/api/sessions/history") return { ok: true, sessions: [] };
+  if (path === "/api/sessions/replay") return { ok: false, error: "Run ViceDeck on your PC to launch the game." };
+  if (path === "/api/runtime/builds" || path === "/api/runtime/builds/action") return { ok: true, builds: [], keep: 2, note: "Preview: run ViceDeck on your PC to manage downloaded builds." };
   if (path === "/api/gpu/features") {
     return { ok: true, runtime_id: db.config.active_runtime, mode: "native", vram: { tier: "", label: "unknown" }, suggest: {}, ffx: { ok: false, need: "" } };
   }
@@ -1545,6 +1548,7 @@ function renderStatusControls(status, hw, tel) {
   }
   renderPlayReadiness();
   renderNativeTruth();
+  window.vdSessions?.render();
   $("hudFps").textContent = tel.fps > 0 ? tel.fps.toFixed(1) : "--";
   $("hudMs").textContent = tel.ms > 0 ? `${tel.ms.toFixed(1)} ms · ${tel.draws || 0}d` : "-- ms";
   $("hudWin").textContent = tel.window_rect ? `${tel.window_rect.w}×${tel.window_rect.h}` : winTxt;
@@ -1780,7 +1784,8 @@ function renderTopHeroAndFooter() {
 
   const rtInfo = STATE.active_runtime_info;
   const presetInfo = cfg.presets[cfg.active_preset];
-  $("heroStackSubtitle").textContent = `${rtInfo ? rtInfo.name : "NVIDIA 8GB Stack"} · ${presetInfo ? presetInfo.label : "NVIDIA 8GB Speed"}`;
+  const heroSetting = STATE?.active_launch_mode === "native" ? "Runtime's own settings" : (presetInfo ? presetInfo.label : "NVIDIA 8GB Speed");
+  $("heroStackSubtitle").textContent = `${rtInfo ? rtInfo.name : "NVIDIA 8GB Stack"} · ${heroSetting}`;
 
   const gSel = $("footerGameSelect"); gSel.innerHTML = "";
   (cfg.games || [{ id: "miami_sim", name: "Miami Simulator" }]).forEach((g) => {
@@ -2128,6 +2133,7 @@ function renderDevRuntimesAndMilestones() {
         <button class="raised-btn raised-sm" data-install-rt="${esc(rt.id)}">${rt.repo_exists ? "Pull Latest" : "Install / Clone"}</button>
         <button class="raised-btn raised-sm" data-build-rt="${esc(rt.id)}">Build</button>
         <button class="raised-btn raised-sm" data-download-rt="${esc(rt.id)}">⬇ Download Release</button>
+        <button class="raised-btn raised-xs" data-builds-rt="${esc(rt.id)}" title="Downloaded builds: switch back to an earlier one">Versions</button>
       </div>`;
     rtGrid.appendChild(card);
   });
@@ -4423,6 +4429,7 @@ function bindEvents() {
 function connectSSE() {
   if (PAGES_MODE) return;
   const es = new EventSource("/api/events");
+  window.VD_EVENTS = es; // additive scripts (sessions.js) subscribe to their own events
   let sseOpenedOnce = false;
   es.onopen = async () => {
     // EventSource auto-reconnects; anything broadcast while disconnected was missed, so resync.

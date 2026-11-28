@@ -9,7 +9,8 @@ The same list lives in `app/milestones.json`, which the app shows under Mileston
 | 2 | Crash-proof shader pre-build & save safety | ✅ ready |
 | 3 | Native runtime launches, benchmark & evolving profiles | ✅ ready |
 | 4 | Upscaler, frame gen & VRAM auto-tier + launcher truth | ✅ ready |
-| 5 | Readiness-first Home, runtime versions & launch timeline | planned |
+| 5 | Readiness-first Home, runtime versions & launch timeline | ✅ ready |
+| 6 | Compatibility verdicts, fps from runtime logs, command palette | planned |
 
 ## Phase 1: Local repos & files + KLBF quick wins
 - **Add local repo / files** (Repositories card, Mods tab, setup wizard): a runtime checkout or build folder, a `.zip`,
@@ -49,11 +50,17 @@ Method credited to KLBF Lab's BM-v1.
   before downloads; native mode dims controls that have no effect; mod cards show per-runtime reach; sample posts
   never count as live sentiment; one default window size; GPU question when detection fails; "Find it for me".
 
-## Phase 5: Readiness-first Home, runtime versions & launch timeline (planned)
-From the UX review (L1–L12) and the launcher study: a Home game card driven by readiness, a runtime version
-manager with rollback, a launch timeline (backup → stage → start → shaders → in game), compatibility verdicts
-from your benchmark runs, runtime fps output parsed from logs (KLBF/Hydra bench lines), session history with
-"launch same again", Ctrl+K actions and deep links, and a lighter navigation.
+## Phase 5: Readiness-first Home, runtime versions & launch timeline
+- A Home game card: what PLAY still needs, the live launch timeline, or your last session with "Launch same again".
+- Launch timeline: back up saves → stage mods → start runtime → compile shaders (first run) → in game.
+- Session history (last 30) with fps and how each session ended.
+- Runtime versions: the previous downloads are kept (last 2) and can be switched back to in one click.
+- Deep links for every page and sub-page.
+
+## Phase 6: Compatibility verdicts, fps from runtime logs, command palette (planned)
+From the UX review (L3, L7, L8, L9, L11) and the launcher study: per-runtime × GPU tier verdicts from your runs,
+fps read from runtimes' own benchmark lines (KLBF BM-v1 JSON, Hydra BENCH_RESULT), Ctrl+K actions (Play, switch
+runtime, logs), mod profiles with drag-to-reorder, a lighter navigation and motion that respects reduced motion.
 
 ## Not planned
 Code or binaries from repos that claim to use leaked console files are not added or copied.

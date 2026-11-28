@@ -5,6 +5,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for `launcher_version` (in `app/config.example.json`).
 Release tags (`vX.Y.Z`) trigger `.github/workflows/release.yml`.
 
+## [Unreleased] — Phase 5: Home game card, launch timeline, session history and runtime versions
+
+### Added
+- **Home game card** (on the hero): the active runtime, its launch mode and build tag, and either what PLAY still needs (one button per missing step), the live launch timeline, or your last session (when, how long, fps, how it ended) with **Launch same again** and a **History** list.
+- **Launch timeline** (`app/session_flow.py`): PLAY shows each step as it happens: back up saves → stage mods → start runtime → compile shaders (first start of a build only) → in game (the runtime's first fps line). A crash marks the step it stopped at with the decoded reason.
+- **Session history** (`workspace/cache/session_history.json`, last 30): every session with duration, runtime, launch mode, preset/overrides, average fps and exit. **Launch same again** restores that runtime, launch mode, preset, overrides and display mode, then plays. `/api/sessions/history`, `/api/sessions/replay`.
+- **Runtime versions** (`app/runtime_versions.py`, **Versions** on each runtime card): downloading a new release keeps the previous build (last 2) under `workspace/runtimes/<id>/builds/`, with tag, date and size. **Use this build** switches back (the current one is kept, so you can switch forward again); **Remove** deletes only a kept build. `/api/runtime/builds`, `/api/runtime/builds/action`.
+- **Deep links:** the address keeps the page and sub-page (`#settings/graphics`, `#dev/runtimes`), so Back works and links can open a page directly.
+
+### Changed
+- The hero subtitle says "Runtime's own settings" instead of a preset name while the runtime starts natively.
+
 ## [Unreleased] — Phase 4: upscaling, frame generation, VRAM tiers and launcher truth
 
 ### Added

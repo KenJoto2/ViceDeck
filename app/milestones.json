@@ -124,15 +124,29 @@
     {
       "id": "p5_home_timeline",
       "title": "Phase 5: Readiness-first Home, runtime versions & launch timeline",
-      "status": "pending",
+      "status": "ready",
       "branch": "main",
       "phase": 5,
-      "description": "A Home game card driven by readiness, runtime version manager with rollback, launch timeline, compatibility verdicts from your runs, fps from runtime logs, session history.",
+      "description": "A Home game card driven by readiness, the launch timeline, session history with Launch same again, kept runtime builds with roll back, and deep links.",
       "checks": [
         "Home card shows what PLAY needs inline",
         "Installed runtime builds listed with roll back",
         "Launch timeline instead of a toast",
         "Session history with launch same again"
+      ]
+    },
+    {
+      "id": "p6_compat_palette",
+      "title": "Phase 6: Compatibility verdicts, fps from runtime logs, command palette",
+      "status": "pending",
+      "branch": "main",
+      "phase": 6,
+      "description": "Per-runtime and GPU-tier verdicts from your runs, fps from runtimes' own bench output, Ctrl+K actions, mod profiles and a lighter navigation.",
+      "checks": [
+        "Verdict badge per runtime and GPU tier",
+        "KLBF / Hydra bench lines parsed",
+        "Ctrl+K runs Play, switch runtime, open logs",
+        "Mod profiles with load order"
       ]
     }
   ]
