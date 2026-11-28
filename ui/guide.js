@@ -392,7 +392,10 @@
             <button type="button" class="raised-btn raised-xs" data-gw-dl="${h(rt.id)}">⬇ Download release</button>
             <button type="button" class="raised-btn raised-xs" data-gw-build="${h(rt.id)}" ${tools.git ? "" : "disabled title=\"Install Git first\""}>${rt.has_build ? "Clone &amp; build" : "Clone source"}</button>
           </div></div>`;
-      }).join("")}</fieldset>`).join("");
+      }).join("")}</fieldset>`).join("") + `
+      <div class="gw-local-line">Already have a runtime repo, build folder or .zip on this PC (VIctory, KLBF Lab, Mandy, any fork)?
+        <button type="button" class="raised-btn raised-xs" data-gw-local="1">📁 Use a folder I already have</button>
+        <button type="button" class="raised-btn raised-xs" data-gw-local="find">🔎 Find them for me</button></div>`;
   }
 
   function jobUI(show) {
@@ -428,8 +431,16 @@
       await api("/api/settings", "POST", { active_runtime: rid });
       await loadSetupGuide(); renderRuntimeStep();
     } else {
-      setJobTitle("Download failed", "error");
+      setJobTitle("No download for this runtime", "error");
       jobLog(r.error || "Unknown error");
+      if (window.vdOfferDownloadAlternative && ["no_release", "no_windows_asset", "no_exe", "no_repo"].includes(r.kind)) {
+        jobLog("Checking the other runtimes for one with a ready-made download...");
+        if (await window.vdOfferDownloadAlternative(rid, r)) {
+          setJobTitle("Switched to a runtime with a download.", "ok");
+          await loadSetupGuide(); renderRuntimeStep();
+          return;
+        }
+      }
       jobLog(r.hint ? `Next step: ${r.hint}` : "Tip: if this runtime publishes no releases, use \"Clone & build\" instead, or skip for now.");
     }
   }
@@ -583,6 +594,11 @@
       if (e.target.name === "gwRuntime") { WZ.selectedRuntime = e.target.value; byId("gwRuntimeList").querySelectorAll(".gw-rt").forEach((row) => row.classList.toggle("selected", row.querySelector("input")?.value === WZ.selectedRuntime)); }
     });
     byId("gwRuntimeList").addEventListener("click", (e) => {
+      const loc = e.target.closest("[data-gw-local]");
+      if (loc && window.VDLocal) {
+        window.VDLocal.open({ kind: "runtime", discover: loc.dataset.gwLocal === "find", onDone: async (r) => { if (r.runtime_id) WZ.selectedRuntime = r.runtime_id; await loadSetupGuide(); renderRuntimeStep(); } });
+        return;
+      }
       const dl = e.target.closest("[data-gw-dl]"); const bd = e.target.closest("[data-gw-build]");
       if (WZ.job && (dl || bd)) { toast("A clone/build is already running. Cancel it first."); return; }
       if (dl) startDownload(dl.dataset.gwDl);

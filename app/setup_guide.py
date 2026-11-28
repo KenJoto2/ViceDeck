@@ -135,8 +135,8 @@ def runtime_choices(runtimes: list[dict[str, Any]], user_vendor: str = "unknown"
     """
     families: dict[str, list[dict[str, Any]]] = {}
     for rt in runtimes or []:
-        if not isinstance(rt, dict) or not rt.get("id"):
-            continue
+        if not isinstance(rt, dict) or not rt.get("id") or rt.get("retired"):
+            continue  # retired = upstream deleted / taken down; kept in config only so old settings load
         fam = str(rt.get("family") or "independent")
         families.setdefault(fam, []).append({
             "id": rt["id"],
@@ -150,10 +150,12 @@ def runtime_choices(runtimes: list[dict[str, Any]], user_vendor: str = "unknown"
             "exe_exists": bool(rt.get("exe_exists")),
             "repo_exists": bool(rt.get("repo_exists")),
             "has_build": bool(rt.get("build_args")),
+            "downloadable": rt.get("prebuilt") is not False,
         })
 
     def score(r: dict[str, Any]) -> int:
-        return (4 if r["exe_exists"] else 0) + (3 if r["featured"] else 0) + (2 if "release" in r["id"] else 0) + (1 if r["repo_exists"] else 0)
+        # Installed beats downloadable beats featured: a first run should end in a working PLAY.
+        return (8 if r["exe_exists"] else 0) + (5 if r["downloadable"] else 0) + (3 if r["featured"] else 0) + (2 if "release" in r["id"] else 0) + (1 if r["repo_exists"] else 0)
 
     recommended: dict[str, str] = {}
     flat = [r for rs in families.values() for r in rs if not r["standalone_only"]]

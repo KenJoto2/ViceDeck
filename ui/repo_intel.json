@@ -1861,7 +1861,7 @@
     {
       "repo": "ItsNotRexed/Leonida",
       "reachable": false,
-      "unreachable_detail": "README.md, Cargo.toml, LICENSE, LICENSE.md, COPYING (and lower-case variants) all returned HTTP 404 from raw.githubusercontent.com at HEAD/main/master - repository private, renamed, deleted or empty.",
+      "unreachable_detail": "Repo deleted and creator quit on 2026-11-23; Take-Two DMCA disabled its 3,007-fork network on 2026-11-24 (github/dmca 2026-11-24-take-two.md). API returns 404.",
       "gist": {
         "value": "Unreachable at research time; nothing verified.",
         "source": [
@@ -1879,12 +1879,14 @@
         "value": null,
         "source": []
       },
-      "vendor_focus": null
+      "vendor_focus": null,
+      "status": "removed",
+      "checked_at": "2026-11-28"
     },
     {
       "repo": "Belobug/VIctory-Belobug-AMD",
       "reachable": false,
-      "unreachable_detail": "README.md, Cargo.toml, LICENSE, LICENSE.md, COPYING (and lower-case variants) all returned HTTP 404 from raw.githubusercontent.com at HEAD/main/master - repository private, renamed, deleted or empty.",
+      "unreachable_detail": "Repo and account removed by GitHub on 2026-11-27 for a Terms of Service violation (PortWatch). API returns 404.",
       "gist": {
         "value": "Unreachable at research time; nothing verified.",
         "source": [
@@ -1902,12 +1904,14 @@
         "value": null,
         "source": []
       },
-      "vendor_focus": null
+      "vendor_focus": null,
+      "status": "removed",
+      "checked_at": "2026-11-28"
     },
     {
       "repo": "avatarmanz/VIctory-7900XTX",
       "reachable": false,
-      "unreachable_detail": "README.md, Cargo.toml, LICENSE, LICENSE.md, COPYING (and lower-case variants) all returned HTTP 404 from raw.githubusercontent.com at HEAD/main/master - repository private, renamed, deleted or empty.",
+      "unreachable_detail": "Repo and account removed by GitHub on 2026-11-27 for a Terms of Service violation (PortWatch). API returns 404.",
       "gist": {
         "value": "Unreachable at research time; nothing verified.",
         "source": [
@@ -1925,12 +1929,14 @@
         "value": null,
         "source": []
       },
-      "vendor_focus": null
+      "vendor_focus": null,
+      "status": "removed",
+      "checked_at": "2026-11-28"
     },
     {
       "repo": "Zettrox/ztrx",
       "reachable": false,
-      "unreachable_detail": "README.md, Cargo.toml, LICENSE, LICENSE.md, COPYING (and lower-case variants) all returned HTTP 404 from raw.githubusercontent.com at HEAD/main/master - repository private, renamed, deleted or empty.",
+      "unreachable_detail": "Repo and account gone since 2026-11-25 (404); no DMCA notice published.",
       "gist": {
         "value": "Unreachable at research time; nothing verified.",
         "source": [
@@ -1948,7 +1954,88 @@
         "value": null,
         "source": []
       },
-      "vendor_focus": null
+      "vendor_focus": null,
+      "status": "removed",
+      "checked_at": "2026-11-28"
+    },
+    {
+      "repo": "PastiiJay/klbf-lab",
+      "reachable": true,
+      "gist": {
+        "value": "KLBF Lab: an AMD-tuned VIctory fork (tested on RX 9070 XT) with a crash-resumable pipeline pre-build (prebuild-crashed.txt), wave32-on-wave64 shading, a NaN guard, FSR upscale and frame generation via FidelityFX SDK 2.4, a texture-upload budget, a BM-v1 benchmark and a beginner guide. Ships weekly stable-amd releases (KLBF-Lab-win64.zip, started via \"KLBF Lab.cmd\").",
+        "source": [
+          "https://raw.githubusercontent.com/PastiiJay/klbf-lab/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "victory",
+        "evidence": "Workspace of victory-* crates; README credits Marvisak/VIctory and Op-lite's victory-scarlett as bases.",
+        "source": [
+          "https://raw.githubusercontent.com/PastiiJay/klbf-lab/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/PastiiJay/klbf-lab/HEAD/README.md"
+        ]
+      },
+      "license": {
+        "value": "GPL-3.0-or-later",
+        "source": [
+          "https://raw.githubusercontent.com/PastiiJay/klbf-lab/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/PastiiJay/klbf-lab/HEAD/LICENSE"
+        ]
+      },
+      "build": {
+        "value": "cargo build --locked --release -> target/release/victory.exe; prebuilt KLBF-Lab-win64.zip on GitHub Releases",
+        "system": "cargo",
+        "source": [
+          "https://raw.githubusercontent.com/PastiiJay/klbf-lab/HEAD/README.md"
+        ]
+      },
+      "binaries": {
+        "value": [
+          "victory.exe"
+        ],
+        "source": [
+          "https://raw.githubusercontent.com/PastiiJay/klbf-lab/HEAD/README.md"
+        ]
+      },
+      "env_vars": {
+        "value": [
+          "VICTORY_FRAMEGEN",
+          "VICTORY_FFX_SIMPLE",
+          "VICTORY_FFX_DIR",
+          "VICTORY_TEXTURE_QUEUE_MB",
+          "VICTORY_TEXTURE_QUEUE_MS",
+          "VICTORY_TEXTURE_BUDGET_MB",
+          "VICTORY_SHADER_OPT",
+          "VICTORY_LATE_WAIT",
+          "VICTORY_SKIP_PIPELINES",
+          "VICTORY_PIPELINE_GATE_S",
+          "VICTORY_PAGE_LIST"
+        ],
+        "prefix": "VICTORY_",
+        "source": [
+          "https://raw.githubusercontent.com/PastiiJay/klbf-lab/HEAD/README.md"
+        ]
+      },
+      "cli": {
+        "value": "victory.exe run --console series-s <game exe> --execute; victory.exe translate --cache --pipelines --jobs 8 shaders.rpf",
+        "source": [
+          "https://raw.githubusercontent.com/PastiiJay/klbf-lab/HEAD/README.md"
+        ]
+      },
+      "lineage": {
+        "value": "VIctory family; built on Op-lite's victory-scarlett with fixes credited to fxceless, Marvisak, Geckomacabre/vx-layer and others.",
+        "source": [
+          "https://raw.githubusercontent.com/PastiiJay/klbf-lab/HEAD/README.md"
+        ]
+      },
+      "history": {
+        "value": "Own history with stable-amd (tag v26.11.3) and beta-amd branches.",
+        "source": [
+          "https://raw.githubusercontent.com/PastiiJay/klbf-lab/HEAD/README.md",
+          "https://raw.githubusercontent.com/PastiiJay/klbf-lab/HEAD/CHANGELOG.md"
+        ]
+      },
+      "vendor_focus": "amd"
     }
   ]
 }

@@ -5,6 +5,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for `launcher_version` (in `app/config.example.json`).
 Release tags (`vX.Y.Z`) trigger `.github/workflows/release.yml`.
 
+## [Unreleased] — Phase 1 (critical): local repos & files + KLBF quick wins
+
+### Added
+- **Add local repo / files** (`app/local_sources.py`, `ui/local-sources.js`, `/api/local/*`): add a runtime checkout or build folder, `.zip`, `.exe`, mod folder or preset `.json` you already have. Detection reads files only and reports type, family (VIctory / Leonida-Mandy / Kelvaroq / XCL / generic), confidence, evidence and warnings; local runtimes get the right launch template, env prefix, exe candidates and build command (`build_cmd`: cargo or cmake). Entry points: Repositories card, Mods tab, setup wizard runtime step.
+- **Find on this PC** (`/api/local/discover`): finds runtime checkouts/builds in Downloads, Desktop, Documents, GitHub/source folders and next to ViceDeck (plus `local_scan_dirs` in config).
+- Local source history (`workspace/cache/local_intel.json`): every add/rescan records commit, exes, family and confidence.
+- **KLBF Lab** (`PastiiJay/klbf-lab`, GPL-3.0-or-later) as runtime `klbf_lab_amd`, a watched repo and repo-intel entry, plus presets `klbf_amd_fsr_framegen` and `klbf_amd_safe`. Added once to existing installs (`_shipped_seen` remembers it, so removing it sticks). Credit: PastiiJay and the forks KLBF Lab credits.
+- Preflight rows now carry `need` (required / recommended / optional) and a one-line `todo`; the UI shows FIX / SUGGESTED / OPTIONAL and a summary line.
+- `ROADMAP.md` and phase milestones (Phase 1 to 4) in `app/milestones.json`.
+- `.github/workflows/fluxer-bot.yml`: posts releases, repo submissions and newly accepted community repos to Fluxer (needs `FLUXER_RELEASES_WEBHOOK` / `FLUXER_FEED_WEBHOOK` secrets; skips when unset).
+
+### Changed
+- Repo list refreshed from a live check on 2026-11-28: removed ItsNotRexed/Leonida (deleted, fork network DMCA'd), Belobug/VIctory-Belobug-AMD and avatarmanz/VIctory-7900XTX (removed by GitHub), Zettrox/ztrx (gone). Their runtimes stay as `retired` so old settings load, and are hidden from pickers. Runtimes whose upstream publishes no Windows release (MiniVI, VIctory core, Hydra, megafork, XCL, Xbox2Windows) are marked build-only. New runtime **NVIDIA RTX Prebuilt** (`trustno1-coder/VIctory-NVIDIA`) is the default for new installs; the setup wizard prefers installed, then downloadable runtimes. 46 rising repos added to the community list; taken-down and leak-based repos added to the discovery reject list.
+
+### Fixed
+- Download Release on a runtime with no releases (HTTP 404 / no Windows asset) now says "… has no ready-made download" and offers a same-family runtime that has one, or Clone & Build, from the runtime card, PLAY and the setup wizard.
+- Shader warm-up for VIctory-family runtimes uses `victory translate --cache --pipelines --jobs N shaders.rpf` (the old `shaders` subcommand does not exist there).
+- `/api/runtime/build` honours a runtime's `build_cmd`.
+
 ## [Unreleased] — round 2
 
 ### Added

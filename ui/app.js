@@ -162,14 +162,14 @@ function defaultStaticConfig() {
       auto_backup_before_restore: true,
       update_channel: "branch",
     },
-    twitter_feed: { handles: ["@ProjectLeonida", "@PortWatchVI", "@ItsNotRexed", "@MarvisakDev", "@BelobugAMD", "@ViceDeckHub"], topics: ["#ProjectMandy", "#PortWatch", "#MiamiSimulator", "#VIctory", "#Leonida", "#RDNA3", "#VRAM8GB"], rss_urls: [] },
+    twitter_feed: { handles: ["@ProjectLeonida", "@PortWatchVI", "@MarvisakDev", "@ViceDeckHub"], topics: ["#ProjectMandy", "#PortWatch", "#MiamiSimulator", "#VIctory", "#Leonida", "#RDNA3", "#VRAM8GB"], rss_urls: [] },
     custom_env: {},
     runtimes: [
       { id: "project_mandy", name: "Project Mandy (Leonida Continued · Vulkan SPIR-V)", vendor: "cross", upstream: "ProjectLeonida/mandy", branch: "main", license: "GPL-3.0", combinable: true, featured: true, notes: "Official Leonida continuation: native x86-64 static recompilation and RDNA2-to-SPIR-V Vulkan translation for Miami Simulator." },
       { id: "nvidia_combined_diag", name: "NVIDIA 8GB Stack (Androtim/MiniVI Diag)", vendor: "nvidia", upstream: "Androtim/MiniVI", branch: "main", license: "GPL-3.0-or-later", notes: "8 GB VRAM reclamation & async pipeline stack." },
-      { id: "leonida_main", name: "Leonida (#1 PortWatch 32k+ Mainline)", vendor: "cross", upstream: "ItsNotRexed/Leonida", branch: "main", license: "GPL-3.0-or-later", notes: "#1 starred cross-vendor PortWatch mainline runtime." },
+      { id: "leonida_main", retired: true, prebuilt: false, name: "Leonida (#1 PortWatch 32k+ Mainline)", vendor: "cross", upstream: "ItsNotRexed/Leonida", branch: "main", license: "GPL-3.0-or-later", notes: "#1 starred cross-vendor PortWatch mainline runtime." },
       { id: "victory_core", name: "VIctory Upstream Core (Marvisak Main)", vendor: "cross", upstream: "Marvisak/VIctory", branch: "main", license: "GPL-3.0-or-later", notes: "Upstream core mainline repository (13.7k+ stars)." },
-      { id: "amd_rdna_diag", name: "AMD RDNA3 / Wave64 (Belobug Diag)", vendor: "amd", upstream: "Belobug/VIctory-Belobug-AMD", branch: "main", license: "GPL-3.0-or-later", notes: "RDNA2/RDNA3 Wave64 compute & descriptor sync." },
+      { id: "amd_rdna_diag", retired: true, prebuilt: false, name: "AMD RDNA3 / Wave64 (Belobug Diag)", vendor: "amd", upstream: "Belobug/VIctory-Belobug-AMD", branch: "main", license: "GPL-3.0-or-later", notes: "RDNA2/RDNA3 Wave64 compute & descriptor sync." },
       { id: "hydra_megafork", name: "VIctory-Hydra (Unified MegaFork)", vendor: "cross", upstream: "ToLIManl/VIctory-Hydra", branch: "main", license: "GPL-3.0-or-later", notes: "Multi-fork unified D3D12 MegaFork runtime." },
       { id: "xbox2windows_main", name: "Xbox2Windows (NVIDIA/AMD/Intel Mainline)", vendor: "cross", upstream: "R0Y00/Xbox2Windows", branch: "main", license: "GPL-3.0-or-later", notes: "Multi-vendor runtime supporting Intel, AMD, and NVIDIA." },
       { id: "cross_release", name: "Kelvaroq / Upstream Core (Release)", vendor: "cross", upstream: "stellarr-studio/kelvaroq", branch: "main", license: "GPL-3.0-or-later", notes: "Cross-vendor LTO runtime & shader warmup." },
@@ -192,7 +192,7 @@ function defaultStaticConfig() {
       { repo: "ProjectLeonida/mandy", tag: "Project Mandy · Leonida Continued (Static Recomp + Vulkan SPIR-V)", category: "main", vendor: "cross", license: "GPL-3.0", combinable: true, featured: true, pinned: true, badge: "FEATURED · MANDY" },
       { repo: "Marvisak/VIctory", tag: "Upstream Core Mainline", category: "main", vendor: "cross", license: "GPL-3.0-or-later", combinable: true },
       { repo: "stellarr-studio/kelvaroq", tag: "Mainline Playable Runtime", category: "main", vendor: "nvidia", license: "GPL-3.0-or-later", combinable: true },
-      { repo: "Belobug/VIctory-Belobug-AMD", tag: "AMD Mainline (#1 PortWatch)", category: "main", vendor: "amd", license: "GPL-3.0-or-later", combinable: true },
+      { repo: "PastiiJay/klbf-lab", tag: "KLBF Lab · AMD (RX 9070 XT tested)", category: "main", vendor: "amd", license: "GPL-3.0-or-later", combinable: true },
       { repo: "DexNom/VIctory", tag: "AMD RDNA / FidelityFX Main", category: "main", vendor: "amd", license: "GPL-3.0-or-later", combinable: true },
       { repo: "fxceless/victory-fork", tag: "DXIL & WC-Skip Mainline", category: "main", vendor: "cross", license: "GPL-3.0-or-later", combinable: true },
       { repo: "rorodev6/victory-nvidia-megafork", tag: "NVIDIA 8GB MegaFork", category: "megafork", vendor: "nvidia", license: "GPL-3.0-or-later", combinable: true },
@@ -201,9 +201,7 @@ function defaultStaticConfig() {
       { repo: "Bebrik229/VIctory-NVIDIA-Hybrid", tag: "Hybrid NVIDIA MegaFork", category: "megafork", vendor: "nvidia", license: "GPL-3.0-or-later", combinable: true },
       { repo: "Androtim/MiniVI", tag: "8GB VRAM Guard Fork", category: "fork", vendor: "nvidia", license: "GPL-3.0-or-later", combinable: true },
       { repo: "trustno1-coder/VIctory-NVIDIA", tag: "NVIDIA Frame Pacing Fork", category: "fork", vendor: "nvidia", license: "GPL-3.0-or-later", combinable: true },
-      { repo: "avatarmanz/VIctory-7900XTX", tag: "AMD 7900XTX Wave64 Fork", category: "fork", vendor: "amd", license: "GPL-3.0-or-later", combinable: true },
       { repo: "uiliannn/VItoriaBr", tag: "Descriptor Sync Fork", category: "fork", vendor: "nvidia", license: "GPL-3.0-or-later", combinable: true },
-      { repo: "Zettrox/ztrx", tag: "NVIDIA Compute & Shader Fork", category: "fork", vendor: "nvidia", license: "GPL-3.0-or-later", combinable: true },
       { repo: "DoubleGhosty/cool_fox", tag: "Formats & Porting Fork", category: "fork", vendor: "cross", license: "GPL-3.0-or-later", combinable: true },
       { repo: "CuteBooty/victory-8gb", tag: "8GB Memory Trim Fork", category: "fork", vendor: "nvidia", license: "GPL-3.0-or-later", combinable: true },
       { repo: "Yaekai/victory-scarlett-3070", tag: "RTX 3070 8GB Fork", category: "fork", vendor: "nvidia", license: "GPL-3.0-or-later", combinable: true },
@@ -270,7 +268,7 @@ async function initPagesDB() {
         { id: "m2", title: "M2: Off-Discord P2P Mesh", status: "ready", description: "LAN UDP + direct peer relay with optional shared secret.", checks: ["Configurable P2P port", "Fork push embeds"] },
       ],
       approvals: [
-        { id: "demo01", runtime_id: "nvidia_combined_diag", source_repo: "Belobug/VIctory-Belobug-AMD", sha: "a41c92e0", subject: "Align Wave64 & NVIDIA descriptor flush timing", author: "Teammate-A", firewall_ok: true, status: "pending", created_at: "Today" },
+        { id: "demo01", runtime_id: "nvidia_combined_diag", source_repo: "PastiiJay/klbf-lab", sha: "a41c92e0", subject: "Align Wave64 & NVIDIA descriptor flush timing", author: "Teammate-A", firewall_ok: true, status: "pending", created_at: "Today" },
       ],
       chat: {
         ok: true, handle: "PreviewPilot", local_addr: "http://127.0.0.1:18430",
@@ -290,7 +288,7 @@ async function initPagesDB() {
       ai_config: { endpoint: "http://127.0.0.1:11434/v1", model: "llama3.1", has_key: false, has_github_token: false },
       updates: [
         { id: "upd01", repo: "stellarr-studio/kelvaroq", source: "PortWatch Effort", vendor: "nvidia", category: "main", sha: "9b4e1120", subject: "Descriptor submission batching + 52 commits in 7d", pushed_at: "Today", commits7d: 52, firewall_ok: true, status: "new" },
-        { id: "upd02", repo: "Belobug/VIctory-Belobug-AMD", source: "GitHub Commit", vendor: "amd", category: "main", sha: "4a18f9c2", subject: "Wave64 compute dispatch barrier tune", pushed_at: "Today", commits7d: 31, firewall_ok: true, status: "new" },
+        { id: "upd02", repo: "PastiiJay/klbf-lab", source: "GitHub Commit", vendor: "amd", category: "main", sha: "4a18f9c2", subject: "Wave64 compute dispatch barrier tune", pushed_at: "Today", commits7d: 31, firewall_ok: true, status: "new" },
       ],
       pw_changes: [
         { date: "Today", kind: "new", text: "PortWatch Scout synced live community efforts & MegaFork candidates." },
@@ -603,7 +601,8 @@ async function mockPagesApi(path, method, body) {
         { id: "workspace", label: "Portable Workspace Initialized", ok: !!db.ws_init, detail: db.ws_init ? "./workspace ready" : "Click Auto-Init Workspace", action_tab: "settings" },
         { id: "game_exe", label: "Miami Simulator Executable", ok: true, detail: db.config.game?.exe || "./workspace/miami-simulator/MiamiSimulator.exe", action_tab: "settings" },
         { id: "mods_overlay", label: "Mods & Multiplayer Overlay", ok: true, detail: `${(db.config.mods || []).filter((m) => m.enabled).length} active module(s) · MP ${db.config.multiplayer?.enabled !== false ? "ON" : "OFF"}`, action_tab: "mods" },
-        { id: "tdr_delay", label: "GPU Driver TDR Timeout", ok: false, detail: "TdrDelay is default (2s); recommend >= 8s for heavy DXIL shader warmup", fix_hint: 'reg add "HKLM\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers" /v TdrDelay /t REG_DWORD /d 8 /f', action_tab: "settings" },
+        { id: "git", label: "Git CLI Available", ok: false, need: "optional", detail: "Install Git for repo cloning & self-updates", todo: "Leave it unless you want Clone/Build or git updates. Downloads and ZIP updates work without Git.", action_tab: "discover" },
+        { id: "tdr_delay", label: "GPU Driver TDR Timeout", ok: false, need: "recommended", todo: "Recommended for long shader compiles: click Copy Fix, paste it into an admin Command Prompt, then reboot.", detail: "TdrDelay is default (2s); recommend >= 8s for heavy DXIL shader warmup", fix_hint: 'reg add "HKLM\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers" /v TdrDelay /t REG_DWORD /d 8 /f', action_tab: "settings" },
       ],
     };
   }
@@ -1354,6 +1353,16 @@ async function mockPagesApi(path, method, body) {
     db.config.ui_customization = next;
     savePagesDB();
     return { ok: true, ui_customization: next, state: buildPagesSnapshot() };
+  }
+  if (path.startsWith("/api/local/")) {
+    // Browser preview: show what detection looks like; adding needs the local launcher.
+    const sample = { ok: true, path: (body && body.path) || "C:\\Users\\you\\Downloads\\klbf-lab", name: "klbf-lab", kind: "runtime", family: "victory", flavor: "victory", confidence: 95,
+      evidence: ["has apps/victory (VIctory crate layout)", "Cargo package named 'victory'", "Cargo workspace", "1 runtime exe(s) already built"], warnings: [],
+      git: { slug: "PastiiJay/klbf-lab", branch: "stable-amd", head: "preview" }, license: "GPL-3.0-or-later", exe_candidates: ["target/release/victory.exe"], build_cmd: ["cargo", "build", "--locked", "--release"] };
+    if (path === "/api/local/sources") return { ok: true, sources: [] };
+    if (path === "/api/local/inspect") return sample;
+    if (path === "/api/local/discover") return { ok: true, roots: [], found: [{ ...sample, exe_found: true, already_added: false, upstream: "PastiiJay/klbf-lab" }], message: "Preview: example of a repo ViceDeck would find on your PC." };
+    return pagesNeedsLauncher("Adding local repos and files");
   }
   if (path === "/api/dialog/pick-file" || path === "/api/dialog/pick-folder") {
     return { ok: false, error: "Native OS file dialogs require running `Launch-ViceDeck.bat` locally; type a path directly or upload a file in browser preview." };
@@ -2137,6 +2146,30 @@ function renderWarehouse() {
   }
 }
 
+// A runtime with no download (404 / no releases / no Windows build): offer the closest runtime that
+// has one (same family first), switch + download in one click, else point to Clone & Build.
+const NO_DOWNLOAD_KINDS = ["no_release", "no_windows_asset", "no_exe", "no_repo"];
+async function offerDownloadAlternative(rid, dl) {
+  if (PAGES_MODE || !dl || !NO_DOWNLOAD_KINDS.includes(dl.kind)) return false;
+  showToast(`${dl.error} Looking for a runtime with a ready-made download...`);
+  const alt = await api("/api/runtime/find-downloadable", "POST", { exclude: rid });
+  if (!alt.ok) {
+    showToast(`${dl.error} ${alt.hint || "Use Clone & Build in the setup wizard (Get a runtime step)."}`);
+    return false;
+  }
+  if (!confirm(`${dl.error}\n\nSwitch to "${alt.name}" (${alt.tag}, ready-made download) and download it now?\nYou can switch back in Settings, or build ${rid} from source with Clone & Build.`)) {
+    showToast("OK. To use this runtime, open the setup wizard > Get a runtime > Clone & Build.");
+    return false;
+  }
+  const set = await api("/api/settings", "POST", { active_runtime: alt.runtime_id });
+  if (!set.ok) { showToast(set.error || "Could not switch runtime."); return false; }
+  const dl2 = await api("/api/runtime/download-release", "POST", { runtime_id: alt.runtime_id });
+  if (dl2.state) { STATE = dl2.state; renderAll(); } else if (set.state) { STATE = set.state; renderAll(); }
+  showToast(dl2.ok ? (dl2.message || `Downloaded ${alt.name}.`) : `${dl2.error || "Runtime download failed."}${dl2.hint ? " " + dl2.hint : ""}`);
+  return !!dl2.ok;
+}
+window.vdOfferDownloadAlternative = offerDownloadAlternative;
+
 async function loadPreflight() {
   const r = await api("/api/preflight");
   if (r.ok) {
@@ -2145,25 +2178,42 @@ async function loadPreflight() {
   }
 }
 
+function preflightNeed(c) {
+  const need = c.need || ({ git: "optional", cargo: "optional", mods_overlay: "optional", win_game_mode_hags: "optional", tdr_delay: "recommended", vram_headroom: "recommended" }[c.id] || "required");
+  return need;
+}
+
 function renderPreflightChecklist(targetId) {
   const box = $(targetId);
   if (!box || !PREFLIGHT_DATA) return;
   box.innerHTML = "";
-  (PREFLIGHT_DATA.checks || []).forEach((c) => {
+  const checks = PREFLIGHT_DATA.checks || [];
+  const blocking = checks.filter((c) => !c.ok && preflightNeed(c) === "required");
+  const summary = document.createElement("div");
+  summary.className = `preflight-summary ${blocking.length ? "bad" : "good"}`;
+  summary.textContent = PREFLIGHT_DATA.summary || (blocking.length
+    ? `${blocking.length} required item(s) to fix: ${blocking.map((c) => c.label).join(", ")}.`
+    : "Nothing required is missing. Orange rows marked Optional or Recommended can be left as they are.");
+  box.appendChild(summary);
+  checks.forEach((c) => {
+    const need = preflightNeed(c);
     const row = document.createElement("div");
-    row.className = "preflight-row";
+    row.className = `preflight-row need-${need}${c.ok ? " is-ok" : ""}`;
     const fixHtml = c.fix_hint
       ? `<div class="preflight-fix-row"><code class="preflight-fix-code">${esc(c.fix_hint)}</code><button class="raised-btn raised-xs" data-copy-fix="${esc(c.fix_hint)}">Copy Fix</button></div>`
       : "";
+    const badge = c.ok ? "READY" : need === "required" ? "FIX" : need === "recommended" ? "SUGGESTED" : "OPTIONAL";
+    const todo = !c.ok && c.todo ? `<div class="preflight-todo">${need === "required" ? "To do" : "If you want"}: ${esc(c.todo)}</div>` : "";
     row.innerHTML = `
       <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
-        <span class="preflight-dot ${c.ok ? "ok" : "warn"}"></span>
+        <span class="preflight-dot ${c.ok ? "ok" : need === "required" ? "bad" : need === "optional" ? "off" : "warn"}"></span>
         <div style="min-width:0;">
-          <div style="font-weight:700;color:#eef2fa;">${esc(c.label)}</div>
+          <div style="font-weight:700;color:#eef2fa;">${esc(c.label)} <span class="preflight-need">${esc(need)}</span></div>
           <div class="muted" style="font-size:11px;word-break:break-all;">${esc(c.detail || "")}</div>
+          ${todo}
         </div>
       </div>
-      <span class="status-badge" style="${c.ok ? "" : "background:rgba(245,158,11,0.16);color:#fcd34d;border-color:rgba(245,158,11,0.35);"}">${c.ok ? "READY" : "CHECK"}</span>
+      <span class="status-badge preflight-badge ${c.ok ? "ok" : need}">${badge}</span>
       ${fixHtml}`;
     box.appendChild(row);
   });
@@ -2312,7 +2362,12 @@ function renderSettings() {
   const pSel = $("settingPreset"); pSel.innerHTML = "";
   Object.entries(cfg.presets).forEach(([pid, p]) => { const o = document.createElement("option"); o.value = pid; o.textContent = p.label; if (pid === cfg.active_preset) o.selected = true; pSel.appendChild(o); });
   const rSel = $("settingRuntime"); rSel.innerHTML = "";
-  cfg.runtimes.forEach((rt) => { const o = document.createElement("option"); o.value = rt.id; o.textContent = rt.name; if (rt.id === cfg.active_runtime) o.selected = true; rSel.appendChild(o); });
+  cfg.runtimes.forEach((rt) => {
+    if (rt.retired && rt.id !== cfg.active_runtime) return; // upstream gone: hide unless it is still selected
+    const o = document.createElement("option"); o.value = rt.id;
+    o.textContent = rt.name + (rt.retired ? " (retired)" : rt.prebuilt === false && !rt.exe_exists ? " (build only)" : "");
+    if (rt.id === cfg.active_runtime) o.selected = true; rSel.appendChild(o);
+  });
 
   $("settingConsole").value = cfg.console || "profile-s";
   $("settingWindowSize").value = cfg.window_size || "1280x720";
@@ -2652,7 +2707,7 @@ function renderMegaForkStudio() {
     baseSel.appendChild(o);
   });
 
-  const recommendedForks = new Set(["Belobug/VIctory-Belobug-AMD", "Androtim/MiniVI", "fxceless/victory-fork", "trustno1-coder/VIctory-NVIDIA"]);
+  const recommendedForks = new Set(["PastiiJay/klbf-lab", "Androtim/MiniVI", "fxceless/victory-fork", "trustno1-coder/VIctory-NVIDIA"]);
   const checkedBefore = new Set(Array.from(srcList.querySelectorAll("input:checked")).map((i) => i.value));
   srcList.innerHTML = "";
   const order = { fork: 0, megafork: 1, main: 2, standalone: 3 };
@@ -3101,24 +3156,11 @@ function bindEvents() {
           showToast(dl.message || "Runtime downloaded. Launching...");
           return await doPlay(insideDev);
         }
-        if (["no_release", "no_windows_asset", "no_exe"].includes(dl.kind)) {
+        if (NO_DOWNLOAD_KINDS.includes(dl.kind)) {
           // Build-only runtime (e.g. a Diag fork): offer one that publishes a download, in one click.
-          showToast(`${dl.error} Looking for a runtime with a ready-made download...`);
-          const alt = await api("/api/runtime/find-downloadable", "POST", { exclude: res.runtime_id });
-          if (alt.ok && confirm(`${dl.error}\n\nSwitch to "${alt.name}" (${alt.tag}, ready-made download) and play?\nYou can switch back in Settings or build ${res.runtime_id} from source in the setup wizard.`)) {
-            const set = await api("/api/settings", "POST", { active_runtime: alt.runtime_id });
-            if (set.ok) {
-              const dl2 = await api("/api/runtime/download-release", "POST", { runtime_id: alt.runtime_id });
-              if (dl2.ok) {
-                if (dl2.state) { STATE = dl2.state; renderAll(); }
-                showToast(dl2.message || `Downloaded ${alt.name}. Launching...`);
-                return await doPlay(insideDev);
-              }
-              showToast(`${dl2.error || "Runtime download failed."}${dl2.hint ? " " + dl2.hint : ""}`);
-              if (window.VDGuide?.openWizard) window.VDGuide.openWizard(3);
-              return;
-            }
-          }
+          if (await offerDownloadAlternative(res.runtime_id, dl)) return await doPlay(insideDev);
+          if (window.VDGuide?.openWizard) window.VDGuide.openWizard(3);
+          return;
         }
         showToast(`${dl.error || "Runtime download failed."}${dl.hint ? " " + dl.hint : ""}`);
         if (window.VDGuide?.openWizard) window.VDGuide.openWizard(3); else switchTab("repositories");
@@ -3941,7 +3983,7 @@ function bindEvents() {
           showToast(r.message || `Downloaded release for ${d.downloadRt}!`);
           if (r.state) { STATE = r.state; renderAll(); }
           else await refreshState();
-        } else {
+        } else if (!(await offerDownloadAlternative(d.downloadRt, r)) && !NO_DOWNLOAD_KINDS.includes(r.kind)) {
           showToast(`${r.error || `Release download failed for ${d.downloadRt}.`}${r.hint ? " " + r.hint : ""}`);
         }
       } finally {

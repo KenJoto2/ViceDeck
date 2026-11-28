@@ -63,6 +63,61 @@
         "All tests & privacy checks green",
         "cargo build --release in ./desktop succeeds cleanly"
       ]
+    },
+    {
+      "id": "p1_local_sources_klbf",
+      "title": "Phase 1 (critical): Local repos & files + KLBF quick wins",
+      "status": "ready",
+      "branch": "main",
+      "phase": 1,
+      "description": "Add repos, builds, zips, mod folders and presets you already have; ViceDeck detects the family and plays them like any runtime. KLBF Lab runtime + AMD presets (credited). Plain no-download fallback and Required/Optional preflight.",
+      "checks": [
+        "Local folder/zip/exe/preset detection with confidence + evidence (tests/test_local_sources.py)",
+        "Find repos on this PC (Downloads, Desktop, GitHub folders)",
+        "Local runtimes Play/Build/Rescan with history in workspace/cache/local_intel.json",
+        "Download Release 404/no releases offers a same-family runtime or Clone & Build",
+        "Preflight rows say Required / Recommended / Optional with what to do",
+        "VIctory shader warm-up uses `translate --cache --pipelines`"
+      ]
+    },
+    {
+      "id": "p2_crashproof_prebuild",
+      "title": "Phase 2: Crash-proof shader pre-build & save safety",
+      "status": "pending",
+      "branch": "main",
+      "phase": 2,
+      "description": "Ideas credited to KLBF Lab: pre-build that resumes after a driver crash and remembers pipelines that crash (skips them next time); automatic save backup before every launch.",
+      "checks": [
+        "Warm-up resumes after a crash and shows progress",
+        "Crashing pipelines listed and skipped on the next run",
+        "Save backup before every PLAY with one-click restore"
+      ]
+    },
+    {
+      "id": "p3_bench_profiles",
+      "title": "Phase 3: Benchmark & evolving game profiles",
+      "status": "pending",
+      "branch": "main",
+      "phase": 3,
+      "description": "A repeatable benchmark run (BM-v1 style: fixed duration, avg + 1% low + freezes) whose results are stored per runtime, preset and GPU, so preset recommendations improve from real runs.",
+      "checks": [
+        "Benchmark button with fixed-length run and fps summary",
+        "Results history per runtime x preset x GPU",
+        "Recommended preset uses your own results first"
+      ]
+    },
+    {
+      "id": "p4_upscaler_vram",
+      "title": "Phase 4: Upscaler, frame gen & VRAM auto-tier",
+      "status": "pending",
+      "branch": "main",
+      "phase": 4,
+      "description": "Settings UI for FSR / frame generation where the runtime supports it, a guided FidelityFX SDK setup from AMD's official release, and presets that pick texture/VRAM budgets from detected VRAM.",
+      "checks": [
+        "FSR / frame-gen toggles shown only for runtimes that support them",
+        "FidelityFX SDK folder check + official download link",
+        "VRAM tier picks texture budget automatically"
+      ]
     }
   ]
 }

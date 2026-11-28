@@ -34,7 +34,7 @@
       "exe": "./workspace/miami-simulator/MiamiSimulator.exe"
     }
   ],
-  "active_runtime": "victory_core",
+  "active_runtime": "nvidia_rtx_prebuilt",
   "active_preset": "nvidia_8gb_speed",
   "master_mods_enabled": true,
   "selected_mod_id": "nvidia_vram_guard",
@@ -149,6 +149,28 @@
       "supports_warm_cache": true
     },
     {
+      "id": "nvidia_rtx_prebuilt",
+      "name": "NVIDIA RTX Prebuilt (trustno1 VIctory-NVIDIA)",
+      "vendor": "nvidia",
+      "family": "victory",
+      "repo_path": "./workspace/runtimes/victory-nvidia",
+      "branch": "main",
+      "upstream": "trustno1-coder/VIctory-NVIDIA",
+      "license": "GPL-3.0-or-later",
+      "standalone_only": false,
+      "prebuilt": true,
+      "exe_path": "./workspace/runtimes/victory-nvidia/target/release/victory.exe",
+      "exe_candidates": ["victory.exe", "target/release/victory.exe"],
+      "cache_dir": "./workspace/cache/victory-nvidia",
+      "build_profile": "release",
+      "build_args": ["--locked", "--release"],
+      "launch_template": ["{runtime_exe}", "run", "--console", "{console_profile}", "--execute", "{game_exe}"],
+      "env_prefix": "VICTORY_",
+      "display_flags": false,
+      "supports_warm_cache": true,
+      "notes": "Most active tracked NVIDIA effort on PortWatch (about 3.9k stars, 100 commits in 7 days). Publishes a ready-made victory.exe on Releases several times a day."
+    },
+    {
       "id": "nvidia_combined_diag",
       "name": "NVIDIA 8GB Stack (Androtim/MiniVI Diag)",
       "vendor": "nvidia",
@@ -166,7 +188,9 @@
       "env_prefix": "VICTORY_",
       "display_flags": false,
       "supports_warm_cache": true,
-      "notes": "8 GB VRAM reclamation, async texture read-back, KBM mouse camera follow, and diagnostic telemetry."
+      "notes": "8 GB VRAM reclamation, async texture read-back, KBM mouse camera follow, and diagnostic telemetry.",
+      "prebuilt": false,
+      "build_note": "Androtim/MiniVI publishes no releases, so there is nothing to download: use Clone & Build, or pick NVIDIA RTX Prebuilt (trustno1 VIctory-NVIDIA) for a ready-made victory.exe."
     },
     {
       "id": "leonida_main",
@@ -185,7 +209,10 @@
       "launch_template": ["{runtime_exe}", "run", "--console", "{console_profile}", "--execute", "{game_exe}"],
       "env_prefix": "VICTORY_",
       "supports_warm_cache": true,
-      "notes": "#1 starred cross-vendor PortWatch mainline runtime with broad title compatibility."
+      "notes": "Retired 2026-11-28: upstream repo deleted, fork network DMCA'd. Kept only so old configs still load.",
+      "prebuilt": false,
+      "retired": true,
+      "build_note": "Retired: ItsNotRexed/Leonida was deleted on 2026-11-23 and Take-Two's DMCA disabled its fork network on 2026-11-24. Pick another runtime."
     },
     {
       "id": "victory_core",
@@ -205,7 +232,30 @@
       "env_prefix": "VICTORY_",
       "display_flags": false,
       "supports_warm_cache": true,
-      "notes": "Upstream core mainline repository (13.7k+ stars) used as clean MegaFork base."
+      "notes": "Upstream core mainline repository (13.7k+ stars) used as clean MegaFork base.",
+      "prebuilt": false,
+      "build_note": "Marvisak/VIctory publishes no releases: use Clone & Build."
+    },
+    {
+      "id": "klbf_lab_amd",
+      "name": "KLBF Lab (AMD, PastiiJay)",
+      "vendor": "amd",
+      "family": "victory",
+      "repo_path": "./workspace/runtimes/klbf-lab",
+      "branch": "stable-amd",
+      "upstream": "PastiiJay/klbf-lab",
+      "license": "GPL-3.0-or-later",
+      "standalone_only": false,
+      "exe_path": "./workspace/runtimes/klbf-lab/target/release/victory.exe",
+      "exe_candidates": ["victory.exe", "target/release/victory.exe"],
+      "cache_dir": "./workspace/cache/klbf-lab",
+      "build_profile": "release",
+      "build_args": ["--locked", "--release"],
+      "launch_template": ["{runtime_exe}", "run", "--console", "{console_profile}", "--execute", "{game_exe}"],
+      "env_prefix": "VICTORY_",
+      "display_flags": false,
+      "supports_warm_cache": true,
+      "notes": "VIctory fork by PastiiJay, tuned for AMD Radeon (tested on RX 9070 XT): crash-resumable pipeline pre-build, wave32-on-wave64, NaN guard, FSR + frame generation. Credit: PastiiJay/klbf-lab (GPL-3.0-or-later) and the forks it credits. FSR / frame gen need AMD's FidelityFX SDK 2.4: run \"KLBF Lab.cmd\" from the release once, or set VICTORY_FFX_DIR; otherwise use the KLBF AMD Safe preset."
     },
     {
       "id": "amd_rdna_diag",
@@ -224,7 +274,10 @@
       "launch_template": ["{runtime_exe}", "run", "--console", "{console_profile}", "--execute", "{game_exe}"],
       "env_prefix": "VICTORY_",
       "supports_warm_cache": true,
-      "notes": "RDNA2/RDNA3 Wave64 compute tuning, descriptor sync optimization, and high-throughput shader cache."
+      "notes": "Retired 2026-11-28: upstream repo and account removed by GitHub. Use klbf_lab_amd for AMD.",
+      "prebuilt": false,
+      "retired": true,
+      "build_note": "Retired: Belobug/VIctory-Belobug-AMD was removed by GitHub on 2026-11-27 (Terms of Service). For AMD use KLBF Lab (klbf_lab_amd)."
     },
     {
       "id": "hydra_megafork",
@@ -244,7 +297,9 @@
       "env_prefix": "VICTORY_",
       "display_flags": false,
       "supports_warm_cache": true,
-      "notes": "Multi-fork unified runtime combining low-VRAM reclamation, async DXIL lowering, and cross-vendor GPU tuning."
+      "notes": "Multi-fork unified runtime combining low-VRAM reclamation, async DXIL lowering, and cross-vendor GPU tuning.",
+      "prebuilt": false,
+      "build_note": "ToLIManl/VIctory-Hydra publishes no releases: use Clone & Build."
     },
     {
       "id": "xbox2windows_main",
@@ -263,7 +318,9 @@
       "launch_template": ["{runtime_exe}", "{game_exe}"],
       "env_prefix": "XBOX2WINDOWS_",
       "supports_warm_cache": false,
-      "notes": "Multi-vendor hardware runtime with Intel Arc, AMD Radeon, and NVIDIA support."
+      "notes": "Multi-vendor hardware runtime with Intel Arc, AMD Radeon, and NVIDIA support.",
+      "prebuilt": false,
+      "build_note": "R0Y00/Xbox2Windows only publishes a GPU-check tool (gpu-check-v0.1.0), not a runtime build: use Clone & Build."
     },
     {
       "id": "nvidia_megafork_release",
@@ -283,7 +340,9 @@
       "env_prefix": "VICTORY_",
       "display_flags": false,
       "supports_warm_cache": true,
-      "notes": "Community MegaFork combining NVIDIA 8GB reclaim, async submission, and multi-fork rendering patches."
+      "notes": "Community MegaFork combining NVIDIA 8GB reclaim, async submission, and multi-fork rendering patches.",
+      "prebuilt": false,
+      "build_note": "rorodev6/victory-nvidia-megafork publishes no releases: use Clone & Build."
     },
     {
       "id": "cross_release",
@@ -323,7 +382,9 @@
       "display_flags": false,
       "env_prefix": "XCL_",
       "supports_warm_cache": true,
-      "notes": "XCL (xcl-dev/xcl, GPL-3.0-or-later per its Cargo.toml/LICENSE as of 2026-11-28). Separate code family with unrelated history, so it stays standalone: never merged into a MegaFork."
+      "notes": "XCL (xcl-dev/xcl, GPL-3.0-or-later per its Cargo.toml/LICENSE as of 2026-11-28). Separate code family with unrelated history, so it stays standalone: never merged into a MegaFork.",
+      "prebuilt": false,
+      "build_note": "xcl-dev/xcl publishes no releases: use Clone & Build."
     }
   ],
   "presets": {
@@ -415,6 +476,25 @@
         "VD_ASYNC_TEXBACK": "1",
         "VD_PIPELINE_WAIT_MS": "150",
         "VD_D3D12_DRED": "light"
+      }
+    },
+    "klbf_amd_fsr_framegen": {
+      "label": "KLBF AMD: FSR + Frame Gen (needs FidelityFX SDK)",
+      "console": "profile-s",
+      "description": "KLBF Lab's recommended Series S settings (720p upscaled with AMD FSR) plus frame generation. Switches are KLBF Lab specific; other runtimes ignore them. Needs FidelityFX SDK 2.4 (KLBF Lab.cmd fetches it, or set VICTORY_FFX_DIR).",
+      "env": {
+        "VICTORY_FRAMEGEN": "1",
+        "VICTORY_SHADER_OPT": "0"
+      }
+    },
+    "klbf_amd_safe": {
+      "label": "KLBF AMD: Safe (no SDK needed)",
+      "console": "profile-s",
+      "description": "KLBF Lab without AMD's SDK: built-in simple upscale, no frame gen, shader clean-up off and late-wait off (KLBF's fixes for AMD compiler crashes and device loss). KLBF Lab specific.",
+      "env": {
+        "VICTORY_FFX_SIMPLE": "1",
+        "VICTORY_SHADER_OPT": "0",
+        "VICTORY_LATE_WAIT": "0"
       }
     }
   },
@@ -832,16 +912,12 @@
       "featured": true,
       "pinned": true,
       "badge": "FEATURED · MANDY",
-      "notes": "Official continuation of Leonida with full commit history: native x86-64 static recompilation and RDNA2-to-SPIR-V Vulkan translation for Miami Simulator."
-    },
-    {
-      "repo": "ItsNotRexed/Leonida",
-      "tag": "#1 PortWatch Tracker (32k+)",
-      "category": "main",
-      "vendor": "cross",
-      "family": "leonida",
-      "license": "GPL-3.0-or-later",
-      "combinable": true
+      "notes": "Official continuation of Leonida with full commit history: native x86-64 static recompilation and RDNA2-to-SPIR-V Vulkan translation for Miami Simulator.",
+      "stars": 2974,
+      "pushed_at": "2026-11-28",
+      "release_status": "none (build from source)",
+      "checked_at": "2026-11-28",
+      "legal_note": "Leonida, which Mandy continues, was deleted on 2026-11-23 and Take-Two's DMCA disabled its 3,007-fork network on 2026-11-24. Mandy is still up; watch for takedowns."
     },
     {
       "repo": "Marvisak/VIctory",
@@ -850,43 +926,50 @@
       "vendor": "cross",
       "family": "victory",
       "license": "GPL-3.0-or-later",
-      "combinable": true
-    },
-    {
-      "repo": "Belobug/VIctory-Belobug-AMD",
-      "tag": "AMD Mainline (#1 RDNA)",
-      "category": "main",
-      "vendor": "amd",
-      "family": "victory",
-      "license": "GPL-3.0-or-later",
-      "combinable": true
+      "combinable": true,
+      "stars": 13860,
+      "pushed_at": "2026-11-25",
+      "release_status": "none (source only)",
+      "checked_at": "2026-11-28"
     },
     {
       "repo": "R0Y00/Xbox2Windows",
-      "tag": "Multi-Vendor Xbox2Windows Main",
+      "tag": "Multi-Vendor Xbox2Windows Main (source only)",
       "category": "main",
       "vendor": "cross",
       "family": "independent",
       "license": "MIT",
-      "combinable": true
+      "combinable": true,
+      "stars": 2046,
+      "pushed_at": "2026-11-28",
+      "release_status": "gpu-check-v0.1.0 (GPU check tool zip only, no runtime build)",
+      "checked_at": "2026-11-28"
     },
     {
       "repo": "stellarr-studio/kelvaroq",
-      "tag": "Kelvaroq Playable Mainline",
+      "tag": "Kelvaroq Playable Mainline (prebuilt zip)",
       "category": "main",
       "vendor": "cross",
       "family": "independent",
       "license": "GPL-3.0-or-later",
-      "combinable": true
+      "combinable": true,
+      "stars": 516,
+      "pushed_at": "2026-11-27",
+      "release_status": "v0.2.0 Kelvaroq-0.2.0-windows-x64.zip",
+      "checked_at": "2026-11-28"
     },
     {
       "repo": "ZigZagBoi1/ScarlettPort",
-      "tag": "Native PC Layer Mainline",
+      "tag": "Native PC Layer Mainline (prebuilt zip)",
       "category": "main",
       "vendor": "cross",
       "family": "independent",
       "license": "GPL-3.0-or-later AND GPL-2.0-only",
-      "combinable": false
+      "combinable": false,
+      "stars": 1358,
+      "pushed_at": "2026-11-28",
+      "release_status": "v0.5.6 ScarlettPort-v0.5.6-win64.zip (+SHA256SUMS)",
+      "checked_at": "2026-11-28"
     },
     {
       "repo": "fxceless/victory-fork",
@@ -895,7 +978,11 @@
       "vendor": "cross",
       "family": "victory",
       "license": "GPL-3.0-or-later",
-      "combinable": true
+      "combinable": true,
+      "stars": 3363,
+      "pushed_at": "2026-11-28",
+      "release_status": "none (source only)",
+      "checked_at": "2026-11-28"
     },
     {
       "repo": "DexNom/VIctory",
@@ -904,7 +991,11 @@
       "vendor": "amd",
       "family": "victory",
       "license": "GPL-3.0-or-later",
-      "combinable": true
+      "combinable": true,
+      "stars": 1476,
+      "pushed_at": "2026-11-27",
+      "release_status": "none (source only)",
+      "checked_at": "2026-11-28"
     },
     {
       "repo": "ToLIManl/VIctory-Hydra",
@@ -913,7 +1004,11 @@
       "vendor": "cross",
       "family": "victory",
       "license": "GPL-3.0-or-later",
-      "combinable": true
+      "combinable": true,
+      "stars": 59,
+      "pushed_at": "2026-11-28",
+      "release_status": "none (source only)",
+      "checked_at": "2026-11-28"
     },
     {
       "repo": "rorodev6/victory-nvidia-megafork",
@@ -922,7 +1017,11 @@
       "vendor": "nvidia",
       "family": "victory",
       "license": "GPL-3.0-or-later",
-      "combinable": true
+      "combinable": true,
+      "stars": 205,
+      "pushed_at": "2026-11-26",
+      "release_status": "none (source only)",
+      "checked_at": "2026-11-28"
     },
     {
       "repo": "Fayberr/Victory-United",
@@ -931,7 +1030,11 @@
       "vendor": "cross",
       "family": "victory",
       "license": "GPL-3.0-or-later",
-      "combinable": true
+      "combinable": true,
+      "stars": 11,
+      "pushed_at": "2026-11-28",
+      "release_status": "none (source only)",
+      "checked_at": "2026-11-28"
     },
     {
       "repo": "NitricAcidDev/VIctory-Omega-Fork",
@@ -940,7 +1043,11 @@
       "vendor": "cross",
       "family": "victory",
       "license": "GPL-3.0-or-later",
-      "combinable": true
+      "combinable": true,
+      "stars": 7,
+      "pushed_at": "2026-11-28",
+      "release_status": "none (source only)",
+      "checked_at": "2026-11-28"
     },
     {
       "repo": "Bebrik229/VIctory-NVIDIA-Hybrid",
@@ -949,34 +1056,38 @@
       "vendor": "nvidia",
       "family": "victory",
       "license": "GPL-3.0-or-later",
-      "combinable": true
+      "combinable": true,
+      "stars": 5,
+      "pushed_at": "2026-11-27",
+      "release_status": "v2026.11.27-hybrid VIctory-NVIDIA-Hybrid-win64.zip, victory.exe",
+      "checked_at": "2026-11-28"
     },
     {
       "repo": "Androtim/MiniVI",
-      "tag": "8GB VRAM Guard Fork",
+      "tag": "8GB VRAM Guard Fork (source only, no releases)",
       "category": "fork",
       "vendor": "nvidia",
       "family": "victory",
       "license": "GPL-3.0-or-later",
-      "combinable": true
+      "combinable": true,
+      "stars": 7,
+      "pushed_at": "2026-11-28",
+      "release_status": "none: zero releases, so /releases/latest is 404",
+      "checked_at": "2026-11-28"
     },
     {
       "repo": "trustno1-coder/VIctory-NVIDIA",
-      "tag": "NVIDIA Frame Pacing Fork",
+      "tag": "NVIDIA RTX Prebuilt (PortWatch most active)",
       "category": "fork",
       "vendor": "nvidia",
       "family": "victory",
       "license": "GPL-3.0-or-later",
-      "combinable": true
-    },
-    {
-      "repo": "avatarmanz/VIctory-7900XTX",
-      "tag": "AMD 7900XTX Wave64 Fork",
-      "category": "fork",
-      "vendor": "amd",
-      "family": "victory",
-      "license": "GPL-3.0-or-later",
-      "combinable": true
+      "combinable": true,
+      "stars": 3948,
+      "pushed_at": "2026-11-28",
+      "release_status": "v2026.11.28.01 victory.exe (several builds a day)",
+      "checked_at": "2026-11-28",
+      "badge": "RECOMMENDED - NVIDIA"
     },
     {
       "repo": "uiliannn/VItoriaBr",
@@ -985,16 +1096,11 @@
       "vendor": "nvidia",
       "family": "victory",
       "license": "GPL-3.0-or-later",
-      "combinable": true
-    },
-    {
-      "repo": "Zettrox/ztrx",
-      "tag": "NVIDIA Compute & Shader Fork",
-      "category": "fork",
-      "vendor": "nvidia",
-      "family": "victory",
-      "license": "GPL-3.0-or-later",
-      "combinable": true
+      "combinable": true,
+      "stars": 244,
+      "pushed_at": "2026-11-27",
+      "release_status": "none (source only)",
+      "checked_at": "2026-11-28"
     },
     {
       "repo": "TaynanGT/Vice-Tay",
@@ -1003,16 +1109,24 @@
       "vendor": "nvidia",
       "family": "victory",
       "license": "GPL-3.0-or-later",
-      "combinable": true
+      "combinable": true,
+      "stars": 362,
+      "pushed_at": "2026-11-27",
+      "release_status": "none (source only)",
+      "checked_at": "2026-11-28"
     },
     {
       "repo": "omonkeyz/xbox-emulator",
-      "tag": "Core Translation Runtime",
+      "tag": "TomBox progress notes (no runtime code)",
       "category": "fork",
       "vendor": "cross",
       "family": "independent",
       "license": "GPL-3.0-or-later",
-      "combinable": true
+      "combinable": true,
+      "stars": 1848,
+      "pushed_at": "2026-11-25",
+      "release_status": "none; repo is progress notes only (the private build was taken down 2026-11-25)",
+      "checked_at": "2026-11-28"
     },
     {
       "repo": "DoubleGhosty/cool_fox",
@@ -1021,7 +1135,11 @@
       "vendor": "cross",
       "family": "victory",
       "license": "GPL-3.0-or-later",
-      "combinable": true
+      "combinable": true,
+      "stars": 861,
+      "pushed_at": "2026-11-27",
+      "release_status": "none (source only)",
+      "checked_at": "2026-11-28"
     },
     {
       "repo": "CuteBooty/victory-8gb",
@@ -1030,7 +1148,11 @@
       "vendor": "nvidia",
       "family": "victory",
       "license": "GPL-3.0-or-later",
-      "combinable": true
+      "combinable": true,
+      "stars": 7,
+      "pushed_at": "2026-11-27",
+      "release_status": "none (source only)",
+      "checked_at": "2026-11-28"
     },
     {
       "repo": "Yaekai/victory-scarlett-3070",
@@ -1039,7 +1161,11 @@
       "vendor": "nvidia",
       "family": "victory",
       "license": "GPL-3.0-or-later",
-      "combinable": true
+      "combinable": true,
+      "stars": 86,
+      "pushed_at": "2026-11-27",
+      "release_status": "none (source only)",
+      "checked_at": "2026-11-28"
     },
     {
       "repo": "LooperSalty/AnyXboxX",
@@ -1048,7 +1174,11 @@
       "vendor": "cross",
       "family": "independent",
       "license": "GPL-3.0-or-later",
-      "combinable": true
+      "combinable": true,
+      "stars": 534,
+      "pushed_at": "2026-11-28",
+      "release_status": "launcher-v0.3.1 anyxboxx-launcher.exe (+sha256)",
+      "checked_at": "2026-11-28"
     },
     {
       "repo": "brcly/TuxBox",
@@ -1057,7 +1187,11 @@
       "vendor": "cross",
       "family": "independent",
       "license": "Apache-2.0",
-      "combinable": true
+      "combinable": true,
+      "stars": 400,
+      "pushed_at": "2026-11-28",
+      "release_status": "none (source only)",
+      "checked_at": "2026-11-28"
     },
     {
       "repo": "LakshanSivakumar/Native-Victory-macOS",
@@ -1066,7 +1200,11 @@
       "vendor": "cross",
       "family": "victory",
       "license": "GPL-3.0-or-later",
-      "combinable": true
+      "combinable": true,
+      "stars": 131,
+      "pushed_at": "2026-11-28",
+      "release_status": "not checked (macOS)",
+      "checked_at": "2026-11-28"
     },
     {
       "repo": "ThirteenAG/Ultimate-ASI-Loader",
@@ -1075,7 +1213,11 @@
       "vendor": "cross",
       "family": "tool",
       "license": "MIT",
-      "combinable": false
+      "combinable": false,
+      "stars": 2501,
+      "pushed_at": "2026-11-27",
+      "release_status": "not checked (long-standing tool with releases)",
+      "checked_at": "2026-11-28"
     },
     {
       "repo": "xcl-dev/xcl",
@@ -1084,7 +1226,28 @@
       "vendor": "standalone",
       "family": "independent",
       "license": "GPL-3.0-or-later",
-      "combinable": false
+      "combinable": false,
+      "stars": 8753,
+      "pushed_at": "2026-11-28",
+      "release_status": "none (source only)",
+      "checked_at": "2026-11-28"
+    },
+    {
+      "repo": "PastiiJay/klbf-lab",
+      "tag": "KLBF Lab · AMD-tuned VIctory fork (FSR + frame gen, crash-resumable pre-build)",
+      "category": "community",
+      "vendor": "amd",
+      "family": "victory",
+      "license": "GPL-3.0-or-later",
+      "combinable": true,
+      "featured": false,
+      "pinned": false,
+      "badge": "AMD · KLBF",
+      "notes": "Suggested by the community (Halthior). Weekly stable-amd releases (KLBF-Lab-win64.zip) and a beta-amd branch. Benchmarks are self-reported on one RX 9070 XT machine.",
+      "stars": 222,
+      "pushed_at": "2026-11-27",
+      "release_status": "v26.11.3 KLBF-Lab-win64.zip (stable-amd branch)",
+      "checked_at": "2026-11-28"
     }
   ],
   "twitter_feed": {

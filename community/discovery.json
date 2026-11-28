@@ -19,5 +19,17 @@
   "per_query": 30,
   "max_candidates": 60,
   "forget_after_days": 30,
-  "rejected": []
+  "rejected": [
+    "ItsNotRexed/Leonida",
+    "Belobug/VIctory-Belobug-AMD",
+    "avatarmanz/VIctory-7900XTX",
+    "Zettrox/ztrx",
+    "crossducking/RAZDA4A-XEN",
+    "iLucasRT/VInAMD",
+    "Amdavea/belobug-repost",
+    "Guernica4u/GTA6-PC-Port-Archive",
+    "IAmNotSiob/leonida-ce",
+    "spazman12/leonida-lowend",
+    "mrbabayeen-Linux/mandy6"
+  ]
 }

@@ -43,6 +43,7 @@ import megafork_recipe  # noqa: E402
 import newsfeed  # noqa: E402
 import playability  # noqa: E402
 import runtime_fetch  # noqa: E402
+import local_sources  # noqa: E402
 import updater  # noqa: E402
 import p2p_mesh  # noqa: E402
 import setup_guide  # noqa: E402
@@ -217,7 +218,7 @@ def _normalize_github_slug(raw: str) -> str:
 # so without this their runtimes never received fixes (e.g. VIctory runtimes kept getting --windowed,
 # which their CLI rejects -> "runtime error" on Play). A field is updated only when it is missing or
 # still holds a value an older ViceDeck shipped, so deliberate user edits are kept.
-_MANAGED_RUNTIME_FIELDS = ("display_flags", "prebuilt", "build_note", "family", "launch_template", "exe_candidates", "env_prefix", "license")
+_MANAGED_RUNTIME_FIELDS = ("display_flags", "prebuilt", "build_note", "retired", "family", "launch_template", "exe_candidates", "env_prefix", "license")
 _LEGACY_RUNTIME_DEFAULTS: dict[str, dict[str, list[Any]]] = json.loads('{"project_mandy":{"exe_candidates":[["mandy.exe","leonida.exe","build/Release/mandy.exe","build/mandy.exe"]],"env_prefix":["MANDY_"],"license":["GPL-3.0"]},"xbox2windows_main":{"env_prefix":["VD_"],"license":["GPL-3.0-or-later"]},"cross_release":{"launch_template":[["{runtime_exe}","run","--console","{console_profile}","--execute","{game_exe}"]]},"isolated_gpl2":{"launch_template":[["{runtime_exe}","{game_exe}"]],"license":["GPL-2.0-only"],"family":["isolated"]}}')
 
 
@@ -238,6 +239,42 @@ def _migrate_runtime_defaults(cfg: dict[str, Any], example: dict[str, Any]) -> b
                 if rt.get(key) != ex[key]:
                     rt[key] = json.loads(json.dumps(ex[key]))
                     changed = True
+    return changed
+
+
+# Items shipped after the first public release: added once to existing config.json files, and
+# remembered in "_shipped_seen" so one the user removes is not added back.
+_NEW_SHIPPED_ITEMS: dict[str, list[str]] = {
+    "runtimes": ["klbf_lab_amd", "nvidia_rtx_prebuilt"],
+    "presets": ["klbf_amd_fsr_framegen", "klbf_amd_safe"],
+    "tracked_repos": ["PastiiJay/klbf-lab"],
+}
+
+
+def _migrate_new_shipped_items(cfg: dict[str, Any], example: dict[str, Any]) -> bool:
+    seen = cfg.get("_shipped_seen") if isinstance(cfg.get("_shipped_seen"), dict) else {}
+    changed = False
+    for section, ids in _NEW_SHIPPED_ITEMS.items():
+        done = set(seen.get(section) or [])
+        for item_id in ids:
+            if item_id in done:
+                continue
+            ex_sec, cur = example.get(section), cfg.get(section)
+            if section == "presets" and isinstance(ex_sec, dict) and isinstance(cur, dict):
+                if item_id in ex_sec and item_id not in cur:
+                    cur[item_id] = json.loads(json.dumps(ex_sec[item_id]))
+            elif isinstance(ex_sec, list) and isinstance(cur, list):
+                key = "repo" if section == "tracked_repos" else "id"
+                ex_item = next((x for x in ex_sec if isinstance(x, dict) and str(x.get(key)) == item_id), None)
+                if ex_item and not any(isinstance(x, dict) and str(x.get(key, "")).lower() == item_id.lower() for x in cur):
+                    cur.append(json.loads(json.dumps(ex_item)))
+            else:
+                continue
+            done.add(item_id)
+            changed = True
+        seen[section] = sorted(done)
+    if changed:
+        cfg["_shipped_seen"] = seen
     return changed
 
 
@@ -567,6 +604,8 @@ class LauncherState:
                     changed = True
             if _migrate_runtime_defaults(cfg, example):
                 changed = True
+            if _migrate_new_shipped_items(cfg, example):
+                changed = True
             if "close_launcher_on_play" not in cfg and "close_launcher_on_play" in example:
                 cfg["close_launcher_on_play"] = bool(example["close_launcher_on_play"])
                 changed = True
@@ -882,6 +921,10 @@ class LauncherState:
                 rel = runtime_fetch.resolve_release(owner_repo, _api_get, opener, log=self.append_log)
             except runtime_fetch.FetchError as fe:
                 self.append_log(f"[runtime] {owner_repo}: {fe.message} {fe.hint}".strip())
+                if fe.kind in ("no_release", "no_windows_asset", "no_exe", "no_repo"):
+                    # Plain wording; the UI then offers a same-family runtime that has a download.
+                    return fail(f"{rt.get('name', rid)} has no ready-made download ({fe.message})", fe.kind,
+                                "ViceDeck can switch you to a runtime that has one, or use Clone & build in the setup wizard.")
                 return fail(fe.message, fe.kind, fe.hint)
 
             assets = rel["assets"]
@@ -2402,7 +2445,7 @@ def _infer_repo_meta(slug: str, text: str = "", license_spdx: str = "", gpu_list
 
         if any(k in blob for k in ("megafork", "omega", "united", "hybrid", "combined")):
             category = "megafork"
-        elif tier == "tracked" or slug in {"Marvisak/VIctory", "stellarr-studio/kelvaroq", "Belobug/VIctory-Belobug-AMD", "DexNom/VIctory", "fxceless/victory-fork"}:
+        elif tier == "tracked" or slug in {"Marvisak/VIctory", "stellarr-studio/kelvaroq", "PastiiJay/klbf-lab", "trustno1-coder/VIctory-NVIDIA", "DexNom/VIctory", "fxceless/victory-fork"}:
             category = "main"
         else:
             category = "fork"
@@ -2756,7 +2799,7 @@ def discover_repos(query: str = "", vendor_filter: str = "all", category_filter:
     clean_q = query.strip()
     gh_queries = [f"{clean_q} in:name,description,readme" if clean_q else "victory-nvidia OR megafork OR MiniVI OR kelvaroq"]
     if not clean_q:
-        gh_queries.append("Victory-United OR VIctory-Belobug OR d3d12_xs OR rdna2 shader")
+        gh_queries.append("Victory-United OR klbf-lab OR d3d12_xs OR rdna2 shader")
 
     etag_cache = CACHE_DIR / "github_etag_cache.json"
     rate_limited = False
@@ -5554,7 +5597,12 @@ def _pick_os_path(kind: str, title: str, filetypes: str = "all") -> dict[str, An
             f"p=filedialog.askdirectory(title={title!r}); r.destroy(); print(p or '')"
         )
     else:
-        ft = [("Executable", "*.exe"), ("All Files", "*.*")] if filetypes == "exe" else [("Mod Archives / Files", "*.zip;*.ini;*.cfg;*.json;*.dll;*.txt"), ("All Files", "*.*")]
+        if filetypes == "exe":
+            ft = [("Executable", "*.exe"), ("All Files", "*.*")]
+        elif filetypes == "local":
+            ft = [("Repo / runtime / mod files", "*.zip;*.exe;*.json;*.asi;*.rpf;*.dll"), ("All Files", "*.*")]
+        else:
+            ft = [("Mod Archives / Files", "*.zip;*.ini;*.cfg;*.json;*.dll;*.txt"), ("All Files", "*.*")]
         py_code = (
             "import tkinter as tk; from tkinter import filedialog; "
             "r=tk.Tk(); r.withdraw(); r.attributes('-topmost', True); "
@@ -5914,6 +5962,46 @@ def delete_installed_mod(mod_id: str) -> dict[str, Any]:
     return {"ok": True, "removed_id": target_id, "state": STATE.snapshot()}
 
 
+PREFLIGHT_NEED: dict[str, str] = {
+    "python": "required", "workspace": "required", "game_exe": "required", "runtime_bin": "required",
+    "git": "optional", "cargo": "optional", "mods_overlay": "optional",
+    "tdr_delay": "recommended", "disk_space": "required", "vram_headroom": "recommended",
+    "win_game_mode_hags": "optional", "vc_runtime": "required",
+}
+
+
+def annotate_preflight(checks: list[dict[str, Any]], rt: dict[str, Any], game_exe: Path) -> list[dict[str, Any]]:
+    """Give every preflight row ``need`` (required / recommended / optional) and a plain one-line ``todo``.
+
+    Users could not tell which orange CHECK rows mattered; only "required" rows stop a launch.
+    """
+    prebuilt = rt.get("prebuilt") is not False
+    todo_missing = {
+        "python": "Install Python 3.10 or newer from python.org, then restart ViceDeck.",
+        "workspace": "Open Settings > Workspace and click Initialize Workspace Folders.",
+        "game_exe": "Open the Setup Wizard (Game & Folders) and browse to your Miami Simulator .exe.",
+        "runtime_bin": ("Press PLAY or click Download Release on this runtime's card in Repositories; ViceDeck fetches it for you."
+                        if prebuilt else
+                        "This runtime has no download. Press PLAY and ViceDeck offers one that has (NVIDIA RTX Prebuilt, or KLBF Lab on AMD), or Clone & build it (needs Git + Rust)."),
+        "git": "Leave it unless you want Clone/Build or git updates. Downloads and ZIP updates work without Git.",
+        "cargo": "Leave it unless you build runtimes from source.",
+        "mods_overlay": "Leave it. Only matters if you use mods.",
+        "tdr_delay": "Recommended for long shader compiles: click Copy Fix, paste it into an admin Command Prompt, then reboot.",
+        "disk_space": "Free up space on the workspace drive (shader caches need a few GB).",
+        "vram_headroom": "Pick the preset ViceDeck recommends for your GPU in Settings > GPU Preset.",
+        "win_game_mode_hags": "Optional: turn on Game Mode / Hardware-accelerated GPU scheduling in Windows Settings > Display > Graphics.",
+        "vc_runtime": "Install the Microsoft Visual C++ 2015-2022 x64 Redistributable, then restart ViceDeck.",
+    }
+    for c in checks:
+        cid = str(c.get("id") or "")
+        c.setdefault("need", PREFLIGHT_NEED.get(cid, "recommended"))
+        if c.get("ok"):
+            c.setdefault("todo", "Nothing to do.")
+        else:
+            c.setdefault("todo", todo_missing.get(cid, "Optional: see the details above."))
+    return checks
+
+
 def run_preflight() -> dict[str, Any]:
     with STATE.lock:
         cfg = STATE.config
@@ -5953,9 +6041,14 @@ def run_preflight() -> dict[str, Any]:
             )
         )
         ready_to_launch = bool(game_exe.is_file())
+        annotate_preflight(checks, rt, game_exe)
+        blocking = [c["label"] for c in checks if not c.get("ok") and c.get("need") == "required"]
         return {
             "ok": True,
             "ready_to_launch": ready_to_launch,
+            "blocking": blocking,
+            "summary": ("Nothing required is missing. Orange rows marked Optional or Recommended can be left as they are."
+                        if not blocking else f"{len(blocking)} required item(s) to fix: " + ", ".join(blocking) + "."),
             "checks": checks,
             "recommended_preset": rec_preset,
             "gpu": gpu,
@@ -6036,6 +6129,261 @@ def reset_settings(keep_paths: bool = True) -> dict[str, Any]:
         STATE.save_config()
     STATE.append_log(f"[settings] Reset configuration to defaults (keep_paths={keep_paths}).")
     return {"ok": True, "state": STATE.snapshot()}
+
+
+# ---------------------------------------------------------------------------------------------
+# Local repos / folders / zips (app/local_sources.py does the detection).
+# A local runtime becomes a normal `runtimes` entry (build, Play, presets, license firewall and
+# family rules all apply); mods go through install_mod_archive; presets join `presets`.
+# Every add/rescan is recorded in workspace/cache/local_intel.json so ViceDeck keeps an evolving
+# picture of each source (head commit, exes found, family evidence) across rescans.
+# ---------------------------------------------------------------------------------------------
+LOCAL_INTEL_PATH = CACHE_DIR / "local_intel.json"
+
+
+def _local_intel_load() -> dict[str, Any]:
+    try:
+        data = json.loads(LOCAL_INTEL_PATH.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _local_intel_record(key: str, info: dict[str, Any]) -> dict[str, Any]:
+    intel = _local_intel_load()
+    entry = intel.get(key) if isinstance(intel.get(key), dict) else {"first_seen": time.strftime("%Y-%m-%d %H:%M"), "history": []}
+    snap = {
+        "at": time.strftime("%Y-%m-%d %H:%M"),
+        "kind": info.get("kind"), "family": info.get("family"), "flavor": info.get("flavor"),
+        "confidence": info.get("confidence"), "head": (info.get("git") or {}).get("head", ""),
+        "exes": list(info.get("exe_candidates") or [])[:6], "license": info.get("license", ""),
+    }
+    hist = [h for h in entry.get("history", []) if isinstance(h, dict)][-19:]
+    if not hist or {k: v for k, v in hist[-1].items() if k != "at"} != {k: v for k, v in snap.items() if k != "at"}:
+        hist.append(snap)
+    entry.update({"path": info.get("path"), "last": snap, "history": hist, "evidence": list(info.get("evidence") or [])[:12]})
+    intel[key] = entry
+    try:
+        LOCAL_INTEL_PATH.parent.mkdir(parents=True, exist_ok=True)
+        tmp = LOCAL_INTEL_PATH.with_suffix(".tmp")
+        tmp.write_text(json.dumps(intel, indent=2), encoding="utf-8")
+        tmp.replace(LOCAL_INTEL_PATH)
+    except Exception:
+        pass
+    return entry
+
+
+def inspect_local(path: str) -> dict[str, Any]:
+    info = local_sources.inspect_local_source(path)
+    if info.get("ok") and info.get("kind") == "runtime":
+        # Same code family as a tracked repo? Say which, so MegaFork / firewall rules are clear.
+        slug = str((info.get("git") or {}).get("slug") or "").lower()
+        with STATE.lock:
+            tracked = [t for t in STATE.config.get("tracked_repos", []) if isinstance(t, dict)]
+            rts = [r for r in STATE.config.get("runtimes", []) if isinstance(r, dict)]
+        hit = next((t for t in tracked if str(t.get("repo") or "").lower() == slug), None) if slug else None
+        if hit:
+            info["tracked_match"] = hit.get("repo")
+            info["evidence"].append(f"same repo as tracked {hit.get('repo')}")
+            if hit.get("family") and not info.get("family"):
+                info["family"] = hit["family"]
+        dup = next((r for r in rts if r.get("local") and str(r.get("repo_path") or "") == str(info.get("root") or info.get("path"))), None)
+        if dup:
+            info["already_added"] = dup.get("id")
+    return info
+
+
+def _extract_zip_to_local(src: Path) -> Path:
+    ws_dir = _resolve_path(str(STATE.config.get("workspace_dir") or "./workspace"))
+    root = (ws_dir / "local").resolve()
+    dest = (root / re.sub(r"[^A-Za-z0-9._-]+", "_", src.stem).strip("._")[:60]).resolve()
+    if not dest.is_relative_to(root):
+        raise ValueError("Invalid destination for the zip.")
+    if dest.exists():
+        dest = dest.with_name(dest.name + "_" + uuid.uuid4().hex[:4])
+    dest.mkdir(parents=True)
+    total = 0
+    with zipfile.ZipFile(src) as zf:
+        for m in zf.infolist():
+            if m.is_dir() or ((m.external_attr >> 16) & 0o170000) == 0o120000:
+                continue
+            out = runtime_fetch.safe_member_path(dest, m.filename)
+            if out is None:
+                continue
+            total += max(0, int(m.file_size))
+            if total > 4 * 1024 ** 3:
+                raise ValueError("Zip expands beyond 4 GB; refusing to unpack.")
+            out.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open(m) as mf, out.open("wb") as wf:
+                shutil.copyfileobj(mf, wf)
+    kids = [p for p in dest.iterdir()]
+    return kids[0] if len(kids) == 1 and kids[0].is_dir() else dest
+
+
+def add_local_source(body: dict[str, Any]) -> dict[str, Any]:
+    path = str(body.get("path") or "").strip().strip('"')
+    want_kind = str(body.get("kind") or "").strip().lower()
+    name = str(body.get("name") or "").strip()[:80]
+    activate = bool(body.get("activate", True))
+    info = inspect_local(path)
+    if not info.get("ok"):
+        return info
+    kind = want_kind if want_kind in ("runtime", "mod", "preset", "tool") else info.get("kind")
+    src = Path(info["path"])
+    if kind == "runtime" and info.get("is_zip"):
+        try:
+            folder = _extract_zip_to_local(src)
+        except Exception as exc:
+            return {"ok": False, "error": f"Could not unpack the zip: {exc}"}
+        info = inspect_local(str(folder))
+        if not info.get("ok"):
+            return info
+        info["kind"] = "runtime"
+        if not info.get("launch_template"):
+            info.update(local_sources._runtime_fields(info.get("flavor") or "generic", folder, info.get("exe_candidates") or [], info.get("git") or {}, []))
+    if kind == "runtime":
+        if info.get("already_added"):
+            return {"ok": False, "error": f"This folder is already added as runtime '{info['already_added']}'. Use Rescan instead.", "runtime_id": info["already_added"]}
+        with STATE.lock:
+            ids = {str(r.get("id")) for r in STATE.config.get("runtimes", [])}
+            rt = local_sources.runtime_entry(info, name=name, existing_ids=ids)
+            STATE.config.setdefault("runtimes", []).append(rt)
+            if activate:
+                STATE.config["active_runtime"] = rt["id"]
+            STATE.save_config()
+        found = _find_runtime_exe(rt)
+        _local_intel_record(rt["id"], info)
+        STATE.append_log(f"[local] Added runtime '{rt['name']}' ({rt['family']}) from {rt['repo_path']}.")
+        return {"ok": True, "kind": "runtime", "runtime": rt, "runtime_id": rt["id"], "exe_found": found.is_file(),
+                "exe_path": str(found) if found.is_file() else "", "info": info, "state": STATE.snapshot(),
+                "message": f"Added {rt['name']} as a runtime" + ("" if found.is_file() else " (build it before playing)") + "."}
+    if kind in ("mod", "tool"):
+        tmp_zip: Path | None = None
+        try:
+            if src.is_dir():
+                tmp_zip = LOGS_DIR / f"local_mod_{uuid.uuid4().hex[:8]}.zip"
+                with zipfile.ZipFile(tmp_zip, "w", zipfile.ZIP_DEFLATED) as zf:
+                    for f in local_sources._walk(src):
+                        zf.write(f, f.relative_to(src).as_posix())
+                res = install_mod_archive({"source_path": str(tmp_zip), "name": name or src.name,
+                                           "description": f"Added from local folder {src}. " + "; ".join(info.get("evidence") or [])[:200]})
+            else:
+                res = install_mod_archive({"source_path": str(src), "name": name or src.stem})
+        finally:
+            if tmp_zip:
+                tmp_zip.unlink(missing_ok=True)
+        if res.get("ok"):
+            _local_intel_record(f"mod:{src}", info)
+        res["kind"] = kind
+        res["info"] = info
+        return res
+    if kind == "preset":
+        preset = info.get("preset") or {}
+        if not preset.get("env"):
+            return {"ok": False, "error": "No preset settings found in that file."}
+        with STATE.lock:
+            presets = STATE.config.setdefault("presets", {})
+            pid = "local_" + re.sub(r"[^a-z0-9]+", "_", (name or preset.get("name") or "preset").lower()).strip("_")[:40]
+            base, i = pid, 2
+            while pid in presets:
+                pid, i = f"{base}_{i}", i + 1
+            presets[pid] = {"label": (name or preset.get("name") or pid)[:80], "console": "profile-s",
+                            "description": preset.get("description") or f"Imported from {src.name}.", "env": preset["env"], "local": True}
+            if activate:
+                STATE.config["active_preset"] = pid
+            STATE.save_config()
+        return {"ok": True, "kind": "preset", "preset_id": pid, "state": STATE.snapshot(), "message": f"Imported preset {pid}."}
+    return {"ok": False, "error": "Could not tell what this is. Pick a type (runtime, mod or preset) and try again.", "info": info}
+
+
+def list_local_sources() -> dict[str, Any]:
+    intel = _local_intel_load()
+    with STATE.lock:
+        rts = [dict(r) for r in STATE.config.get("runtimes", []) if isinstance(r, dict) and r.get("local")]
+        presets = {k: v for k, v in (STATE.config.get("presets") or {}).items() if isinstance(v, dict) and v.get("local")}
+    rows = []
+    for rt in rts:
+        exe = _find_runtime_exe(rt)
+        rows.append({"id": rt["id"], "kind": "runtime", "name": rt.get("name"), "family": rt.get("family"), "path": rt.get("repo_path"),
+                     "exe_found": exe.is_file(), "exe_path": str(exe) if exe.is_file() else "", "build": bool(rt.get("build_cmd")),
+                     "intel": intel.get(rt["id"], {})})
+    for pid, p in presets.items():
+        rows.append({"id": pid, "kind": "preset", "name": p.get("label"), "path": "", "intel": {}})
+    return {"ok": True, "sources": rows}
+
+
+def rescan_local_runtime(rid: str) -> dict[str, Any]:
+    with STATE.lock:
+        rt = next((r for r in STATE.config.get("runtimes", []) if r.get("id") == rid and r.get("local")), None)
+    if not rt:
+        return {"ok": False, "error": f"No local runtime '{rid}'."}
+    info = inspect_local(str(rt.get("repo_path") or ""))
+    if not info.get("ok"):
+        return info
+    with STATE.lock:
+        for r in STATE.config.get("runtimes", []):
+            if r.get("id") == rid:
+                if info.get("exe_candidates"):
+                    r["exe_candidates"] = info["exe_candidates"][:6]
+                if info.get("family") and r.get("family") in ("", "independent", None):
+                    r["family"] = info["family"]
+                if info.get("license") and not r.get("license"):
+                    r["license"] = info["license"]
+        STATE.save_config()
+    entry = _local_intel_record(rid, info)
+    exe = _find_runtime_exe(next(r for r in STATE.config["runtimes"] if r.get("id") == rid))
+    return {"ok": True, "runtime_id": rid, "info": info, "intel": entry, "exe_found": exe.is_file(), "exe_path": str(exe) if exe.is_file() else "", "state": STATE.snapshot()}
+
+
+def remove_local_runtime(rid: str) -> dict[str, Any]:
+    with STATE.lock:
+        before = len(STATE.config.get("runtimes", []))
+        STATE.config["runtimes"] = [r for r in STATE.config.get("runtimes", []) if not (r.get("id") == rid and r.get("local"))]
+        if len(STATE.config["runtimes"]) == before:
+            return {"ok": False, "error": f"No local runtime '{rid}'."}
+        if STATE.config.get("active_runtime") == rid and STATE.config["runtimes"]:
+            STATE.config["active_runtime"] = STATE.config["runtimes"][0]["id"]
+        STATE.save_config()
+    return {"ok": True, "removed": rid, "state": STATE.snapshot(), "message": "Removed from ViceDeck (your folder was not touched)."}
+
+
+def discover_local(extra_dirs: list[str] | None = None) -> dict[str, Any]:
+    """Look for runtime checkouts/builds people already have on disk (Downloads, Desktop, GitHub folders...)."""
+    with STATE.lock:
+        saved = [str(d) for d in STATE.config.get("local_scan_dirs", []) if str(d or "").strip()]
+        known = {str(_resolve_path(str(r.get("repo_path") or ""))).lower() for r in STATE.config.get("runtimes", []) if r.get("repo_path")}
+        ws_raw = str(STATE.config.get("workspace_dir") or "./workspace")
+    ws = _resolve_path(ws_raw)
+    extra = [*(extra_dirs or []), *saved, str(ROOT.parent), str(ws / "local")]
+    roots = local_sources.default_discover_roots(extra=extra)
+    roots = [r for r in roots if not str(r).lower().startswith(str(ws / "runtimes").lower())]
+    found = local_sources.discover_local_sources(roots, skip=known)
+    found = [f for f in found if not str(f["path"]).lower().startswith(str(ws / "runtimes").lower())]
+    return {"ok": True, "roots": [str(r) for r in roots], "found": found,
+            "message": f"Found {sum(1 for f in found if not f['already_added'])} new local runtime folder(s)." if found else "No runtime checkouts found in the usual folders. Use Browse to pick one."}
+
+
+def _runtime_flavor(rt: dict[str, Any]) -> str:
+    fl = str(rt.get("local_flavor") or "").lower()
+    if fl:
+        return fl
+    tmpl = " ".join(str(t) for t in rt.get("launch_template") or [])
+    if " play " in f" {tmpl} ":
+        return "kelvaroq"
+    if str(rt.get("family") or "") == "victory":
+        return "victory"
+    if str(rt.get("family") or "") == "leonida":
+        return "leonida"
+    return ""
+
+
+def warm_shaders_cmd(rt: dict[str, Any], exe: Path, game_dir: Path) -> list[str]:
+    """Shader pre-build command per runtime CLI (VIctory forks use `translate`, verified from their main.rs)."""
+    if _runtime_flavor(rt) == "victory":
+        rpf = game_dir / "shaders.rpf"
+        jobs = str(max(2, (os.cpu_count() or 4) // 2))
+        return [str(exe), "translate", "--cache", "--pipelines", "--jobs", jobs, str(rpf if rpf.is_file() else game_dir)]
+    return [str(exe), "shaders", str(game_dir)]
 
 
 def find_downloadable_runtime(exclude_id: str = "", max_checks: int = 6) -> dict[str, Any]:
@@ -7911,6 +8259,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json(200, {"ok": True, "approvals": load_approvals()})
         if path == "/api/workshop/curated":
             return self._send_json(200, get_curated_catalog())
+        if path == "/api/local/sources":
+            return self._send_json(200, list_local_sources())
         if path == "/api/community/repos":
             return self._send_json(200, get_community_state())
         if path == "/api/megafork/recipe":
@@ -8883,17 +9233,34 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/runtime/download-release":
             res = STATE.download_runtime_release(str(body.get("runtime_id") or STATE.config.get("active_runtime", "")))
             return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/local/inspect":
+            res = inspect_local(str(body.get("path") or ""))
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/local/add":
+            res = add_local_source(body)
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/local/discover":
+            dirs = body.get("dirs") if isinstance(body.get("dirs"), list) else []
+            return self._send_json(200, discover_local([str(d) for d in dirs][:8]))
+        if path == "/api/local/rescan":
+            res = rescan_local_runtime(str(body.get("id") or ""))
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/local/remove":
+            res = remove_local_runtime(str(body.get("id") or ""))
+            return self._send_json(200 if res.get("ok") else 400, res)
         if path == "/api/runtime/find-downloadable":
             return self._send_json(200, find_downloadable_runtime(str(body.get("exclude") or STATE.config.get("active_runtime", ""))))
         if path == "/api/runtime/build":
             rt = STATE.get_runtime(body.get("runtime_id"))
-            return self._send_json(200, start_background_job(f"build:{rt['id']}", ["cargo", "build", *rt.get("build_args", [])], _resolve_path(rt["repo_path"])))
+            build_cmd = rt.get("build_cmd") if isinstance(rt.get("build_cmd"), list) and rt.get("build_cmd") else ["cargo", "build", *rt.get("build_args", [])]
+            return self._send_json(200, start_background_job(f"build:{rt['id']}", [str(x) for x in build_cmd], _resolve_path(rt["repo_path"])))
         if path == "/api/runtime/warm-shaders":
             rt = STATE.get_runtime(body.get("runtime_id"))
             exe = _find_runtime_exe(rt)
             if not exe.is_file():
                 return self._send_json(400, {"ok": False, "needs_runtime": True, "error": f"Runtime '{rt.get('name', rt['id'])}' is not built or downloaded yet (expected at {exe})."})
-            return self._send_json(200, start_background_job(f"shaders:{rt['id']}", [str(exe), "shaders", str(_resolve_path(STATE.config["game"]["game_dir"]))], _resolve_path(STATE.config["game"]["game_dir"])))
+            gdir = _resolve_path(STATE.config["game"]["game_dir"])
+            return self._send_json(200, start_background_job(f"shaders:{rt['id']}", warm_shaders_cmd(rt, exe, gdir), gdir))
         if path == "/api/runtime/warm-psos":
             rt = STATE.get_runtime(body.get("runtime_id"))
             exe = _find_runtime_exe(rt)
