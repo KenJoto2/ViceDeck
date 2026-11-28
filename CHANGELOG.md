@@ -5,6 +5,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for `launcher_version` (in `app/config.example.json`).
 Release tags (`vX.Y.Z`) trigger `.github/workflows/release.yml`.
 
+## [Unreleased] — Phase 4: upscaling, frame generation, VRAM tiers and launcher truth
+
+### Added
+- **Upscaling & frame generation through the runtime adapters** (Settings → Graphics & Launch): overrides are grouped into *Picture & profile*, *Upscaling*, *Frame generation* and *Video memory*, and only the ones the active runtime supports are shown. VIctory-NVIDIA gains `--fg-type auto|dlss|fsr`; KLBF Lab gains AMD FSR frame generation (`VICTORY_FRAMEGEN`) and "Upscale without the SDK" (`VICTORY_FFX_SIMPLE`). Setting-type overrides go through the runtime's own `--set` on runtimes that reset inherited settings.
+- **AMD FidelityFX SDK, guided** (`app/gpu_features.py`): pick or paste the SDK folder (its root, `Kits/FidelityFX/signedbin`, or a runtime's `fidelityfx` folder); ViceDeck checks the DLLs, says whether frame generation is possible and passes the folder as `VICTORY_FFX_DIR` (KLBF Lab) or `VICTORY_FIDELITYFX_DIR` (VIctory-NVIDIA). It links AMD's official release page and never downloads the SDK itself. KLBF Lab's README start (Series S + FSR) crashes without it, so PLAY, preflight and the Graphics card warn until it is set, the fallback is on or the console is switched to series-x. `/api/gpu/features`, `/api/gpu/ffx/set`, `/api/gpu/ffx/pick`.
+- **VRAM tiers:** detected video memory maps to a texture budget (6 GB → 2560 MB, 8 GB → 4096 MB, 10–12 GB → 6144 MB, 16 GB+ → the runtime's default). Native mode offers it as a one-click override; Custom mode applies it automatically while the texture pool is left at its shipped 2048 MB ("Size textures to my GPU", `app_prefs.vram_auto_tier`).
+- **PLAY tells the truth about readiness:** the sidebar shows SETUP and PLAY becomes "Finish setup · N left" until the game exe and a runtime exist; clicking it opens the wizard at the missing step.
+- **Setup wizard:** "Find it for me" looks for the game's exe in the usual Steam, Xbox app, Epic, Downloads and Desktop folders (read-only, depth- and time-limited). When the GPU can't be detected, step 2 asks NVIDIA / AMD / Intel and how much video memory, and recommends from the answer.
+- Mod cards show how many of their settings reach the active runtime ("1 of 3 settings reach KLBF Lab · Custom mode only"), or "Files only".
+- `tests/test_readme_truth.py` checks README numbers (Settings tabs, wizard steps, default window) against the app.
+
+### Changed
+- PLAY checks the game exe before the runtime, and asks before any runtime download, showing name, version, size and source.
+- In native launch mode, controls that only feed ViceDeck's preset (footer PROFILE and WINDOW MODE, Graphics preset fields, priority, P-core pinning, the frame-pacing checkboxes) are dimmed with the reason, and Quick Mods says mod settings are off (files still staged).
+- X sentiment counts live posts only; built-in sample posts are shown as examples and no longer produce a "Live" percentage.
+- One default window size (1280×720) for server, UI and wizard. "Chat ready · 0 friends connected" instead of "5 P2P Channels Active". The top bar says "VRAM not detected" instead of showing a guessed 8 GB.
+- Preflight is split into *To play* and *For building (optional, collapsed)*.
+- Living Overlay Folder Pack no longer sets an unrelated P-core setting (updated on existing installs if unedited). Mod cards drop invented ratings/versions in favour of load order and reach.
+- The FidelityFX SDK folder is kept with your own items (`workspace/user/user_sources.json`).
+- Keyboard focus ring and reduced-motion support in the main stylesheet.
+
 ## [Unreleased] — Phase 3: native runtime launches, benchmark & presets that learn from your PC
 
 ### Added

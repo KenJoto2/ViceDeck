@@ -3,10 +3,12 @@
 - assess_game_exe: live validation of the game executable path typed in step 1
 - recommend_preset: GPU -> preset recommendation with a plain-words reason (step 2)
 - runtime_choices: runtimes grouped by family with one recommended per vendor (step 3)
+- find_game_exes: "Find it for me" in step 1, a bounded scan of the usual game library folders
 """
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 from typing import Any
 
@@ -82,6 +84,10 @@ def assess_game_exe(raw: str, root: Path) -> dict[str, Any]:
 def _is_helper(name: str) -> bool:
     low = name.lower()
     return any(m in low for m in HELPER_MARKERS)
+
+
+# What the wizard asks when GPU detection fails; the name feeds recommend_preset like a detected one.
+GPU_HINT_NAMES = {"nvidia": "NVIDIA GPU (you picked)", "amd": "AMD Radeon GPU (you picked)", "intel": "Intel GPU (you picked)"}
 
 
 def gpu_vendor(gpu_name: str) -> str:
@@ -167,3 +173,48 @@ def runtime_choices(runtimes: list[dict[str, Any]], user_vendor: str = "unknown"
     for_you = recommended.get(uv) or recommended.get("cross") or (flat[0]["id"] if flat else "")
     ordered = sorted(families.items(), key=lambda kv: (kv[0] in ("isolated",), kv[0]))
     return {"families": [{"family": f, "runtimes": rs} for f, rs in ordered], "recommended": recommended, "for_you": for_you}
+
+
+# Names the game's executable has (dumped title and the community name); compared case-insensitively.
+GAME_EXE_NAMES = ("game_scarlett_master.exe", "miamisimulator.exe", "miami simulator.exe")
+
+
+def default_game_roots(home: Path | None = None, drives: str = "CDEFGH") -> list[Path]:
+    """Usual places a game folder lives on Windows: Steam, Xbox app, Epic, plus Downloads/Desktop/Games."""
+    home = home or Path.home()
+    roots = [home / "Downloads", home / "Desktop", home / "Games", home / "Documents"]
+    if os.name == "nt":
+        for d in drives:
+            base = Path(f"{d}:/")
+            roots += [base / "Program Files (x86)/Steam/steamapps/common", base / "SteamLibrary/steamapps/common",
+                      base / "XboxGames", base / "Program Files/Epic Games", base / "Epic Games", base / "Games"]
+    return roots
+
+
+def find_game_exes(roots: list[Path], max_depth: int = 4, time_budget_s: float = 6.0, limit: int = 8) -> list[str]:
+    """Look for the game's executable under ``roots`` (breadth-first, depth- and time-limited, read-only)."""
+    deadline = time.monotonic() + time_budget_s
+    names = set(GAME_EXE_NAMES)
+    hits: list[str] = []
+    seen: set[str] = set()
+    queue: list[tuple[Path, int]] = [(Path(r), 0) for r in roots]
+    while queue and time.monotonic() < deadline and len(hits) < limit:
+        folder, depth = queue.pop(0)
+        try:
+            key = str(folder.resolve()).lower()
+            if key in seen or not folder.is_dir():
+                continue
+            seen.add(key)
+            entries = list(os.scandir(folder))
+        except OSError:
+            continue
+        for e in entries:
+            try:
+                if e.is_file() and e.name.lower() in names:
+                    hits.append(e.path)
+                elif e.is_dir(follow_symlinks=False) and depth < max_depth and not e.name.startswith((".", "$")) \
+                        and e.name.lower() not in ("node_modules", "windows", "appdata", "__pycache__"):
+                    queue.append((Path(e.path), depth + 1))
+            except OSError:
+                continue
+    return hits

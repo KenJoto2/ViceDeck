@@ -33,7 +33,7 @@ def load(path: Path = ADAPTERS_PATH) -> dict[str, Any]:
         except Exception:
             data = {}
         ads = data.get("adapters") if isinstance(data, dict) else None
-        _cache[key] = {"checked": str((data or {}).get("checked") or ""),
+        _cache[key] = {"checked": str((data or {}).get("checked") or ""), "groups": dict((data or {}).get("groups") or {}),
                        "adapters": {str(k).lower(): {**v, "slug": k} for k, v in (ads or {}).items() if isinstance(v, dict)}}
     return _cache[key]
 
@@ -102,6 +102,8 @@ def native_command(adapter: dict[str, Any], subs: dict[str, str], overrides: dic
     flags = adapter.get("flags") or {}
     added: list[str] = []
     for key, val in clean_overrides(adapter, overrides).items():
+        if not flags[key].get("arg"):
+            continue  # an environment setting (see override_env)
         arg = str(flags[key]["arg"])
         if val is True:
             if arg not in cmd:
@@ -116,6 +118,29 @@ def native_command(adapter: dict[str, Any], subs: dict[str, str], overrides: dic
         at = 2 if len(cmd) >= 2 else len(cmd)
         cmd = cmd[:at] + added + cmd[at:]
     return cmd
+
+
+def override_env(adapter: dict[str, Any], overrides: dict[str, Any] | None) -> dict[str, str]:
+    """Environment settings among the overrides (flags with ``env`` instead of ``arg``)."""
+    flags = adapter.get("flags") or {}
+    out: dict[str, str] = {}
+    for key, val in clean_overrides(adapter, overrides).items():
+        name = flags[key].get("env")
+        if name:
+            out[str(name)] = "1" if val is True else str(val)
+    return out
+
+
+def ffx_required(adapter: dict[str, Any] | None, overrides: dict[str, Any] | None) -> bool:
+    """True when this start crashes without AMD's FidelityFX SDK (KLBF Lab: Series S + FSR, unless a fallback is set)."""
+    if not adapter or adapter.get("ffx_need") != "series_s":
+        return False
+    ov = clean_overrides(adapter, overrides)
+    if ov.get("ffx_simple"):
+        return False
+    if "console" in ov:
+        return ov["console"] == "series-s"
+    return "series-s" in [str(t) for t in adapter.get("native") or []]
 
 
 def native_env(adapter: dict[str, Any], wanted: dict[str, str]) -> tuple[dict[str, str], list[str], list[str]]:
@@ -143,5 +168,7 @@ def describe(adapter: dict[str, Any] | None, mode: str) -> str:
     if mode == "custom":
         return "Custom mode: ViceDeck's preset settings replace the runtime's own defaults."
     where = f" Change its settings with {adapter['settings_menu']}." if adapter.get("settings_menu") else ""
+    if adapter.get("menu_wins"):
+        where += " Choices saved in that menu win over ViceDeck's overrides."
     tail = "" if adapter.get("verified") else " (command from the runtime's docs; not yet confirmed on a real PC)"
     return f"{adapter.get('native_label') or 'Native'}: the author's own settings apply.{where}{tail}"

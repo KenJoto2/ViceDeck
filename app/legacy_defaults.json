@@ -125,12 +125,30 @@
   "kbm_mouse_camera": {
    "description": "Routes foreground mouse look cleanly with WASD / Enter keybindings while preventing spin when unfocused or alt-tabbed.",
    "runtime_support": null
+  },
+  "living_overlay_pack": {
+   "env_overrides": {
+    "VD_PIN_P_CORES": "1"
+   },
+   "config_fields": [
+    {
+     "key": "VD_PIN_P_CORES",
+     "label": "Pin Wait Threads to P-Cores",
+     "type": "select",
+     "options": [
+      "1",
+      "0"
+     ],
+     "value": "1"
+    }
+   ],
+   "description": "Stages custom user files placed inside ./workspace/mods/overlay cleanly at launch without mutating tracked upstream git forks."
   }
  },
  "mods_warehouse": {
   "perf_8gb_card_clamp": {
-   "name": "8GB–10GB VRAM Card-Buffer Clamp",
-   "description": "Clamps resident staging card buffers to 1024 MB and triggers early unused tile reclamation to prevent 8 GB VRAM stalls. Config template — only works if your runtime reads it.",
+   "name": "8GB\u201310GB VRAM Card-Buffer Clamp",
+   "description": "Clamps resident staging card buffers to 1024 MB and triggers early unused tile reclamation to prevent 8 GB VRAM stalls. Config template \u2014 only works if your runtime reads it.",
    "env_overrides": {
     "VD_CARD_BUFFERS_MB": "1024",
     "VD_LEVELS_MAX_DIM": "1024",
@@ -143,7 +161,7 @@
   },
   "perf_shader_warmup": {
    "name": "Shader Pipeline Warmup Boost",
-   "description": "Bounds synchronous PSO stall wait to 150ms, enables 6 async pipeline workers, and activates disk shader bake cache. Config template — only works if your runtime reads it.",
+   "description": "Bounds synchronous PSO stall wait to 150ms, enables 6 async pipeline workers, and activates disk shader bake cache. Config template \u2014 only works if your runtime reads it.",
    "env_overrides": {
     "VD_PIPELINE_WAIT_MS": "150",
     "VD_PIPELINE_WORKERS": "6",
@@ -154,7 +172,7 @@
    }
   },
   "mp_splitscreen_pad": {
-   "description": "Enables dual XInput controller polling alongside KBM foreground mouse capture for local/Parsec co-op playtests. Config template — only works if your runtime reads it.",
+   "description": "Enables dual XInput controller polling alongside KBM foreground mouse capture for local/Parsec co-op playtests. Config template \u2014 only works if your runtime reads it.",
    "runtime_support": null
   },
   "tool_rpf9_explorer": {
@@ -166,11 +184,11 @@
    "runtime_support": null
   },
   "perf_raw_input_latency": {
-   "description": "Reduces frame queue depth to 1, skips CPU write-combined stall readbacks, and locks foreground raw mouse sampling. Config template — only works if your runtime reads it.",
+   "description": "Reduces frame queue depth to 1, skips CPU write-combined stall readbacks, and locks foreground raw mouse sampling. Config template \u2014 only works if your runtime reads it.",
    "runtime_support": null
   },
   "vis_freecam_hud_hotkeys": {
-   "description": "Adds F7 HUD visibility toggle and F8 smooth free-camera speed bindings inside overlay config for screenshot capture. Config template — only works if your runtime reads it.",
+   "description": "Adds F7 HUD visibility toggle and F8 smooth free-camera speed bindings inside overlay config for screenshot capture. Config template \u2014 only works if your runtime reads it.",
    "runtime_support": null
   }
  }

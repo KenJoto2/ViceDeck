@@ -13,12 +13,57 @@
       "settings_file": "%LOCALAPPDATA%/victory/victory-settings.txt",
       "settings_menu": "F1 in the game (F3 shows stats)",
       "flags": {
-        "series_s": {"arg": "--series-s", "type": "bool", "label": "Series S profile (faster, softer picture)"},
-        "res": {"arg": "--res", "choices": ["1440", "1080to1440", "4k"], "label": "Output resolution (author default 1440)"},
-        "dlss": {"arg": "--dlss", "choices": ["off", "dlaa", "quality", "balanced", "performance"], "label": "DLSS mode (author default quality)"},
-        "framegen": {"arg": "--framegen", "choices": ["2", "3", "4", "5", "6"], "label": "DLSS frame generation from the start (frames per rendered frame)"},
-        "fps": {"arg": "--fps", "type": "int", "min": 30, "max": 1000, "label": "FPS cap (author default: none)"}
-      }
+        "series_s": {
+          "arg": "--series-s",
+          "type": "bool",
+          "label": "Series S profile (faster, softer picture)",
+          "group": "picture"
+        },
+        "res": {
+          "arg": "--res",
+          "choices": ["1440", "1080to1440", "4k"],
+          "label": "Output resolution (author default 1440)",
+          "group": "picture"
+        },
+        "dlss": {
+          "arg": "--dlss",
+          "choices": ["off", "dlaa", "quality", "balanced", "performance"],
+          "label": "DLSS mode (author default quality)",
+          "group": "upscaler"
+        },
+        "framegen": {
+          "arg": "--framegen",
+          "choices": ["2", "3", "4", "5", "6"],
+          "label": "DLSS frame generation from the start (frames per rendered frame)",
+          "group": "framegen"
+        },
+        "fps": {
+          "arg": "--fps",
+          "type": "int",
+          "min": 30,
+          "max": 1000,
+          "label": "FPS cap (author default: none)",
+          "group": "picture"
+        },
+        "fg_type": {
+          "arg": "--fg-type",
+          "choices": ["auto", "dlss", "fsr"],
+          "label": "Frame generation type (auto: DLSS on RTX 40+, else AMD FSR 3)",
+          "group": "framegen"
+        },
+        "texture_budget_mb": {
+          "env": "VICTORY_TEXTURE_BUDGET_MB",
+          "type": "int",
+          "min": 1024,
+          "max": 32768,
+          "label": "Texture budget in MB (empty: runtime default)",
+          "group": "vram"
+        }
+      },
+      "ffx_env": "VICTORY_FIDELITYFX_DIR",
+      "ffx_need": "optional",
+      "ffx_note": "Only for AMD FSR 3 frame generation (RTX 20/30 and non-NVIDIA cards). The runtime can also fetch AMD's files itself (victory.exe get-fsr).",
+      "menu_wins": true
     },
     "fxceless/victory-fork": {
       "verified": true,
@@ -31,12 +76,48 @@
       "settings_file": "%LOCALAPPDATA%/victory/victory-settings.txt",
       "settings_menu": "F1 in the game",
       "flags": {
-        "series_s": {"arg": "--series-s", "type": "bool", "label": "Series S profile (faster, softer picture)"},
-        "res": {"arg": "--res", "choices": ["1440", "1080to1440", "4k"], "label": "Output resolution (author default 1440)"},
-        "dlss": {"arg": "--dlss", "choices": ["off", "dlaa", "quality", "balanced", "performance"], "label": "DLSS mode (author default quality)"},
-        "framegen": {"arg": "--framegen", "choices": ["2", "3", "4", "5", "6"], "label": "DLSS frame generation from the start"},
-        "fps": {"arg": "--fps", "type": "int", "min": 30, "max": 1000, "label": "FPS cap (author default: none)"}
-      }
+        "series_s": {
+          "arg": "--series-s",
+          "type": "bool",
+          "label": "Series S profile (faster, softer picture)",
+          "group": "picture"
+        },
+        "res": {
+          "arg": "--res",
+          "choices": ["1440", "1080to1440", "4k"],
+          "label": "Output resolution (author default 1440)",
+          "group": "picture"
+        },
+        "dlss": {
+          "arg": "--dlss",
+          "choices": ["off", "dlaa", "quality", "balanced", "performance"],
+          "label": "DLSS mode (author default quality)",
+          "group": "upscaler"
+        },
+        "framegen": {
+          "arg": "--framegen",
+          "choices": ["2", "3", "4", "5", "6"],
+          "label": "DLSS frame generation from the start",
+          "group": "framegen"
+        },
+        "fps": {
+          "arg": "--fps",
+          "type": "int",
+          "min": 30,
+          "max": 1000,
+          "label": "FPS cap (author default: none)",
+          "group": "picture"
+        },
+        "texture_budget_mb": {
+          "env": "VICTORY_TEXTURE_BUDGET_MB",
+          "type": "int",
+          "min": 1024,
+          "max": 32768,
+          "label": "Texture budget in MB (empty: runtime default)",
+          "group": "vram"
+        }
+      },
+      "menu_wins": true
     },
     "Androtim/MiniVI": {
       "verified": false,
@@ -55,18 +136,51 @@
       "native_label": "Runtime defaults (victory run --execute)",
       "env": "inherits",
       "flags": {
-        "console": {"arg": "--console", "choices": ["series-x", "series-s"], "label": "Console model (author default series-x)"}
+        "console": {
+          "arg": "--console",
+          "choices": ["series-x", "series-s"],
+          "label": "Console model (author default series-x)",
+          "group": "picture"
+        }
       }
     },
     "PastiiJay/klbf-lab": {
       "verified": true,
-      "source": "apps/victory/src/main.rs (Run with --console); README 'victory.exe run --console series-s <exe> --execute'",
+      "source": "apps/victory/src/main.rs (Run with --console); README 'victory.exe run --console series-s <exe> --execute'; README 'Before the first run, get AMD's FidelityFX SDK' (VICTORY_FFX_DIR = Kits\\FidelityFX\\signedbin), VICTORY_FRAMEGEN=1, VICTORY_FFX_SIMPLE=1",
       "native": ["{runtime_exe}", "run", "--console", "series-s", "{game_exe}", "--execute"],
       "native_label": "Runtime defaults (as the KLBF Lab README starts it)",
       "env": "inherits",
       "flags": {
-        "console": {"arg": "--console", "choices": ["series-x", "series-s"], "label": "Console model (README uses series-s)"}
-      }
+        "console": {
+          "arg": "--console",
+          "choices": ["series-x", "series-s"],
+          "label": "Console model (README uses series-s)",
+          "group": "picture"
+        },
+        "framegen": {
+          "env": "VICTORY_FRAMEGEN",
+          "type": "bool",
+          "label": "AMD FSR frame generation x2 (needs the FidelityFX SDK)",
+          "group": "framegen"
+        },
+        "ffx_simple": {
+          "env": "VICTORY_FFX_SIMPLE",
+          "type": "bool",
+          "label": "Upscale without the SDK (simple fallback, lower quality)",
+          "group": "upscaler"
+        },
+        "texture_budget_mb": {
+          "env": "VICTORY_TEXTURE_BUDGET_MB",
+          "type": "int",
+          "min": 1024,
+          "max": 32768,
+          "label": "Texture budget in MB (empty: runtime default)",
+          "group": "vram"
+        }
+      },
+      "ffx_env": "VICTORY_FFX_DIR",
+      "ffx_need": "series_s",
+      "ffx_note": "KLBF Lab's recommended Series S settings upscale with AMD FSR and crash without the SDK. Point ViceDeck at the SDK, use 'Upscale without the SDK', or switch the console to series-x."
     },
     "ToLIManl/VIctory-Hydra": {
       "verified": true,
@@ -76,7 +190,20 @@
       "env": "inherits",
       "settings_file": "victory-settings.txt beside victory.exe",
       "flags": {
-        "console": {"arg": "--console", "choices": ["series-x", "series-s"], "label": "Console model (author default series-x)"}
+        "console": {
+          "arg": "--console",
+          "choices": ["series-x", "series-s"],
+          "label": "Console model (author default series-x)",
+          "group": "picture"
+        },
+        "texture_budget_mb": {
+          "env": "VICTORY_TEXTURE_BUDGET_MB",
+          "type": "int",
+          "min": 1024,
+          "max": 32768,
+          "label": "Texture budget in MB (empty: runtime default)",
+          "group": "vram"
+        }
       }
     },
     "rorodev6/victory-nvidia-megafork": {
@@ -86,7 +213,12 @@
       "native_label": "Runtime defaults (victory run --execute)",
       "env": "inherits",
       "flags": {
-        "console": {"arg": "--console", "choices": ["series-x", "series-s"], "label": "Console model (author default series-x)"}
+        "console": {
+          "arg": "--console",
+          "choices": ["series-x", "series-s"],
+          "label": "Console model (author default series-x)",
+          "group": "picture"
+        }
       }
     },
     "stellarr-studio/kelvaroq": {
@@ -106,5 +238,11 @@
       "env": "inherits",
       "flags": {}
     }
+  },
+  "groups": {
+    "picture": "Picture & profile",
+    "upscaler": "Upscaling",
+    "framegen": "Frame generation",
+    "vram": "Video memory"
   }
 }

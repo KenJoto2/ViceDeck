@@ -35,7 +35,8 @@ def test_native_start_adds_nothing_by_default(slug):
     if slug in DIRECT:
         assert cmd == DIRECT[slug]
     for key, spec in (ad.get("flags") or {}).items():
-        assert spec["arg"].startswith("--") and spec.get("label"), key
+        assert (spec.get("arg", "").startswith("--") or spec.get("env", "").startswith("VICTORY_")) and spec.get("label"), key
+        assert spec.get("group") in ra.load()["groups"], key
 
 
 def test_shipped_runtimes_have_native_adapters():

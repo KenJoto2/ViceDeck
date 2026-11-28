@@ -8,7 +8,8 @@ The same list lives in `app/milestones.json`, which the app shows under Mileston
 | 1 | **Local repos & files + KLBF quick wins** (critical) | ✅ ready |
 | 2 | Crash-proof shader pre-build & save safety | ✅ ready |
 | 3 | Native runtime launches, benchmark & evolving profiles | ✅ ready |
-| 4 | Upscaler, frame gen & VRAM auto-tier | planned |
+| 4 | Upscaler, frame gen & VRAM auto-tier + launcher truth | ✅ ready |
+| 5 | Readiness-first Home, runtime versions & launch timeline | planned |
 
 ## Phase 1: Local repos & files + KLBF quick wins
 - **Add local repo / files** (Repositories card, Mods tab, setup wizard): a runtime checkout or build folder, a `.zip`,
@@ -38,9 +39,21 @@ crash, and back up saves before every launch.
   preset that did best on **your** PC (benchmarks count more than sessions; crashes count against a preset).
 Method credited to KLBF Lab's BM-v1.
 
-## Phase 4: Upscaler, frame gen & VRAM auto-tier
-FSR / frame-gen settings where the runtime supports them, a guided FidelityFX SDK setup from AMD's official
-release, and texture budgets picked from detected VRAM.
+## Phase 4: Upscaler, frame gen & VRAM auto-tier + launcher truth
+- Upscaling, frame generation and texture-budget overrides grouped by topic, shown only where the active runtime
+  supports them (VIctory-NVIDIA `--dlss`, `--framegen`, `--fg-type`; KLBF Lab FSR frame gen and the no-SDK fallback).
+- A guided AMD FidelityFX SDK setup (folder check, official link, never downloaded by ViceDeck); KLBF Lab's
+  Series S start is guarded because it crashes without the SDK.
+- VRAM tiers suggest a texture budget from detected video memory (one click in native mode, automatic in Custom).
+- Launcher truth from the UX review: PLAY shows "Finish setup" until it can work, checks the game first and asks
+  before downloads; native mode dims controls that have no effect; mod cards show per-runtime reach; sample posts
+  never count as live sentiment; one default window size; GPU question when detection fails; "Find it for me".
+
+## Phase 5: Readiness-first Home, runtime versions & launch timeline (planned)
+From the UX review (L1–L12) and the launcher study: a Home game card driven by readiness, a runtime version
+manager with rollback, a launch timeline (backup → stage → start → shaders → in game), compatibility verdicts
+from your benchmark runs, runtime fps output parsed from logs (KLBF/Hydra bench lines), session history with
+"launch same again", Ctrl+K actions and deep links, and a lighter navigation.
 
 ## Not planned
 Code or binaries from repos that claim to use leaked console files are not added or copied.

@@ -124,3 +124,6 @@
 .gd-delivery.gd-failed { color: #f6b4b4; }
 .gd-delivery.gd-partial { color: #fcd34d; }
 .gd-delivery.gd-local { color: var(--text-subtle); font-style: italic; }
+.gw-gpu-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 6px; }
+.gw-gpu-ask .raised-btn.active { outline: 2px solid var(--accent, #c86bff); }
+.gw-gpu-ask label { display: flex; align-items: center; gap: 6px; font-size: 12px; }

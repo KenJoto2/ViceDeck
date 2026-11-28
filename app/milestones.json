@@ -109,15 +109,30 @@
     },
     {
       "id": "p4_upscaler_vram",
-      "title": "Phase 4: Upscaler, frame gen & VRAM auto-tier",
-      "status": "pending",
+      "title": "Phase 4: Upscaler, frame gen, VRAM tiers & launcher truth",
+      "status": "ready",
       "branch": "main",
       "phase": 4,
-      "description": "Settings UI for FSR / frame generation where the runtime supports it, a guided FidelityFX SDK setup from AMD's official release, and presets that pick texture/VRAM budgets from detected VRAM.",
+      "description": "Upscaling / frame-gen overrides shown only where the runtime supports them, a guided FidelityFX SDK setup from AMD's official release, VRAM tiers for texture budgets, and UX truth fixes (PLAY readiness, game-first checks, native-mode dimming, mod reach).",
       "checks": [
-        "FSR / frame-gen toggles shown only for runtimes that support them",
-        "FidelityFX SDK folder check + official download link",
-        "VRAM tier picks texture budget automatically"
+        "FSR / frame-gen overrides shown only for runtimes that support them",
+        "FidelityFX SDK folder check + official download link; KLBF Series S guarded",
+        "VRAM tier suggests or applies a texture budget",
+        "PLAY says Finish setup until the game and a runtime exist"
+      ]
+    },
+    {
+      "id": "p5_home_timeline",
+      "title": "Phase 5: Readiness-first Home, runtime versions & launch timeline",
+      "status": "pending",
+      "branch": "main",
+      "phase": 5,
+      "description": "A Home game card driven by readiness, runtime version manager with rollback, launch timeline, compatibility verdicts from your runs, fps from runtime logs, session history.",
+      "checks": [
+        "Home card shows what PLAY needs inline",
+        "Installed runtime builds listed with roll back",
+        "Launch timeline instead of a toast",
+        "Session history with launch same again"
       ]
     }
   ]

@@ -280,6 +280,19 @@
     return WZ.guide;
   }
 
+  async function sendGpuHint(vendor) {
+    const vram = Number(byId("gwGpuVram")?.value || 0);
+    const r = await api("/api/setup/gpu-hint", "POST", { vendor, vram_gb: vram });
+    if (r && r.ok) { WZ.guide = r; fillPresetStep(); renderRuntimeStep(); }
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target?.closest?.("[data-gw-gpu]");
+    if (b) sendGpuHint(b.dataset.gwGpu);
+  });
+  document.addEventListener("change", (e) => {
+    if (e.target?.id === "gwGpuVram") sendGpuHint(WZ.guide?.gpu?.hint?.vendor || "");
+  });
+
   async function openWizard(startStep = 1) {
     const modal = byId("setupWizardModal");
     if (!modal || !byId("gwPane1")) return;
@@ -307,7 +320,9 @@
   }
 
   function goStep(n) {
+    const prev = WZ.step;
     WZ.step = Math.max(1, Math.min(4, n));
+    if (prev !== WZ.step) byId("toastBox")?.classList.add("hidden"); // a step's toast never lingers over the next one
     [1, 2, 3, 4].forEach((i) => {
       byId(`gwPane${i}`)?.classList.toggle("hidden", i !== WZ.step);
       const pill = document.querySelector(`#gwSteps [data-gwstep="${i}"]`);
@@ -361,7 +376,16 @@
     sel.value = rec && cfg.presets?.[rec] ? rec : (cfg.active_preset || sel.value);
     const gpu = g?.gpu || {};
     const vram = Number(gpu.vram_total_mb || 0);
-    byId("gwGpuBox").innerHTML = `<div class="gw-gpu-name">${h(gpu.name || "GPU not detected")}</div><div class="muted">${vram ? `${(vram / 1024).toFixed(0)} GB video memory` : "video memory unknown"} · vendor: ${h(gpu.vendor || "unknown")}</div>`;
+    if (gpu.detected === false) {
+      // Detection failed: ask instead of pretending to know. The answer drives the preset and runtime picks.
+      const hv = gpu.hint?.vendor || "";
+      const hg = gpu.hint?.vram_mb ? Math.round(gpu.hint.vram_mb / 1024) : 0;
+      byId("gwGpuBox").innerHTML = `<div class="gw-gpu-name">ViceDeck couldn't detect your graphics card. Which one do you have?</div>
+        <div class="gw-gpu-ask">${["nvidia", "amd", "intel"].map((v) => `<button type="button" class="raised-btn raised-xs${hv === v ? " active" : ""}" data-gw-gpu="${v}">${{ nvidia: "NVIDIA", amd: "AMD", intel: "Intel" }[v]}</button>`).join("")}
+        <label class="muted">Video memory <select id="gwGpuVram" class="grey-input">${[0, 4, 6, 8, 10, 12, 16, 24].map((g) => `<option value="${g}" ${g === hg ? "selected" : ""}>${g ? `${g} GB` : "not sure"}</option>`).join("")}</select></label></div>`;
+    } else {
+      byId("gwGpuBox").innerHTML = `<div class="gw-gpu-name">${h(gpu.name || "GPU not detected")}</div><div class="muted">${vram ? `${(vram / 1024).toFixed(0)} GB video memory` : "video memory unknown"} · vendor: ${h(gpu.vendor || "unknown")}</div>`;
+    }
     byId("gwPresetWhy").innerHTML = g?.preset ? `<strong>Recommended: ${h(g.preset.label)}.</strong> ${h(g.preset.reason)}` : "Pick the preset that matches your graphics card.";
   }
 
@@ -386,7 +410,7 @@
         const status = rt.exe_exists ? `<span class="gw-chip gw-chip-ok">ready to play</span>` : rt.repo_exists ? `<span class="gw-chip">source cloned, not built</span>` : `<span class="gw-chip gw-chip-dim">not installed</span>`;
         return `<div class="gw-rt${rt.id === WZ.selectedRuntime ? " selected" : ""}${rt.id === forYou ? " for-you" : ""}">
           <label class="gw-rt-main"><input type="radio" name="gwRuntime" value="${h(rt.id)}" ${rt.id === WZ.selectedRuntime ? "checked" : ""} />
-            <span><strong>${h(rt.name)}</strong> ${recs.length ? `<span class="gw-chip gw-chip-rec">recommended for ${h(recs.join(" / "))}</span>` : ""} ${rt.id === forYou ? `<span class="gw-chip gw-chip-you">best match for your GPU</span>` : ""} ${status}
+            <span><strong>${h(rt.name)}</strong> ${recs.length ? `<span class="gw-chip gw-chip-rec">recommended for ${h(recs.join(" / "))}</span>` : ""} ${rt.id === forYou ? `<span class="gw-chip gw-chip-you">${g.gpu?.detected === false && !g.gpu?.hint?.vendor ? "safe start (GPU not detected)" : "best match for your GPU"}</span>` : ""} ${status}
             <span class="muted gw-rt-meta">${h(rt.upstream)} · ${h(rt.license || "license ?")}${rt.notes ? ` · ${h(rt.notes)}` : ""}</span></span></label>
           <div class="gw-rt-actions">
             <button type="button" class="raised-btn raised-xs" data-gw-dl="${h(rt.id)}">⬇ Download release</button>
@@ -569,6 +593,20 @@
     byId("gwCloseBtn").addEventListener("click", closeWizard);
     byId("gwSkipAllBtn").addEventListener("click", async () => { await completeSetup(); toast("Setup skipped. Re-run it any time from Settings or the Guide."); });
     byId("gwBackBtn").addEventListener("click", () => goStep(WZ.step - 1));
+    byId("gwFindExeBtn")?.addEventListener("click", async (e) => {
+      const btn = e.currentTarget; btn.disabled = true; btn.textContent = "Looking...";
+      try {
+        const r = await api("/api/setup/find-exe", "POST", {});
+        const list = Array.isArray(r?.found) ? r.found : [];
+        const sug = byId("gwExeSuggest");
+        if (list.length === 1) { byId("gwGameExe").value = list[0]; checkExeNow(); }
+        else if (sug && list.length) {
+          sug.innerHTML = list.map((p) => `<button type="button" class="raised-btn raised-xs gw-sug" data-gw-sug="${h(p)}" title="${h(p)}">${h(p)}</button>`).join("");
+          sug.classList.remove("hidden");
+        }
+        toast(r?.message || r?.error || "Search finished.");
+      } finally { btn.disabled = false; btn.textContent = "Find it for me"; }
+    });
     byId("gwSteps").addEventListener("click", (e) => {
       const p = e.target.closest("[data-gwstep]"); if (!p) return;
       const n = Number(p.dataset.gwstep); if (n < WZ.step) goStep(n);
@@ -577,7 +615,6 @@
       if (WZ.step === 1) {
         const exe = byId("gwGameExe").value.trim();
         await api("/api/paths", "POST", { ...(exe ? { game_exe: exe } : {}), workspace_dir: byId("gwWorkspaceDir").value });
-        if (!WZ.exeOk) toast("Saved. The game path still needs fixing before PLAY works.");
       } else if (WZ.step === 2) {
         const dm = byId("gwDisplayModeSel").value;
         await api("/api/settings", "POST", { active_preset: byId("gwPresetSel").value, display_mode: dm, fullscreen: dm === "fullscreen", app_prefs: { ...(STATE?.config?.app_prefs || {}), window_mode: byId("gwWindowModeSel").value } });
@@ -793,6 +830,8 @@
   if (typeof mockPagesApi === "function") {
     const baseMock = mockPagesApi;
     mockPagesApi = async function (path, method, body) { // eslint-disable-line no-global-assign
+      if (path === "/api/setup/find-exe") return { ok: true, found: [], message: "Preview: run ViceDeck on your PC to search your game folders." };
+      if (path === "/api/setup/gpu-hint") return { ok: false, error: "Preview only." };
       if (path === "/api/setup/check-exe") {
         const p = String(body?.path || "").trim();
         if (!p) return { ok: false, level: "error", message: "Enter the path to the game's .exe (or use Browse...).", suggestions: [] };

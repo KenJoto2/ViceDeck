@@ -48,6 +48,7 @@ import shader_prebuild  # noqa: E402
 import benchmark  # noqa: E402
 import runtime_caps  # noqa: E402
 import runtime_adapters  # noqa: E402
+import gpu_features  # noqa: E402
 import user_data  # noqa: E402
 import updater  # noqa: E402
 import p2p_mesh  # noqa: E402
@@ -59,6 +60,8 @@ CONFIG_EXAMPLE_PATH = APP_DIR / "config.example.json"
 # User-owned items (local sources, custom runtimes/presets, added repos) mirrored outside config.json;
 # workspace/ is gitignored and protected from updates and rollbacks (see app/user_data.py).
 USER_SOURCES_PATH = ROOT / "workspace" / "user" / "user_sources.json"
+# One default window size for server, UI and wizard (config.example.json "window_size").
+DEFAULT_WINDOW_SIZE = "1280x720"
 MILESTONES_PATH = APP_DIR / "milestones.json"
 CHAT_STORE_PATH = ROOT / "chat_store.json"
 APPROVALS_PATH = ROOT / "approvals.json"
@@ -955,7 +958,7 @@ class LauncherState:
         except Exception as exc:
             return {"ok": False, "enabled": True, "error": str(exc), "copied": 0}
 
-    def download_runtime_release(self, runtime_id: str) -> dict[str, Any]:
+    def download_runtime_release(self, runtime_id: str, info_only: bool = False) -> dict[str, Any]:
         """Download a runtime's prebuilt Windows release into workspace/runtimes/<id>/release-bin.
 
         Robust path (runtime_fetch): API with retries -> scan recent releases (incl. pre-releases)
@@ -1005,6 +1008,10 @@ class LauncherState:
             tag_name = str(rel.get("tag_name") or "latest")
             asset_name = Path(str(chosen.get("name") or "release.bin")).name
             dl_url = _safe_url(str(chosen.get("browser_download_url") or ""), allowed_hosts=_GITHUB_ALLOWED_HOSTS, allow_githubusercontent=True)
+            if info_only:
+                # What PLAY asks the user to confirm before any download: name, version, size and source.
+                return {"ok": True, "info_only": True, "runtime_id": rid, "name": str(rt.get("name") or rid), "tag": tag_name,
+                        "asset": asset_name, "size_bytes": int(chosen.get("size") or 0), "source": f"github.com/{owner_repo}"}
             for note in rel.get("notes") or []:
                 self.append_log(f"[runtime] {note}")
 
@@ -1317,7 +1324,7 @@ class LauncherState:
         preset = cfg.get("presets", {}).get(preset_id, {})
         env_map: dict[str, str] = {k: str(v) for k, v in preset.get("env", {}).items()}
         env_map["VD_CONSOLE_PROFILE"] = str(cfg.get("console", preset.get("console", "profile-s")))
-        win_sz = "1280x720" if safe_mode else str(cfg.get("window_size", "800x450"))
+        win_sz = "1280x720" if safe_mode else str(cfg.get("window_size", DEFAULT_WINDOW_SIZE))
         env_map["VD_WINDOW_SIZE"] = win_sz
         env_map["VD_SHOW_AFTER"] = "1"
         if cfg.get("fullscreen") and not safe_mode:
@@ -1506,6 +1513,9 @@ class LauncherState:
                 "hw": self.hw_stats,
                 "telemetry": self.telemetry,
                 "active_runtime_info": self.enrich_runtime(active_rt),
+                "play_ready": _play_readiness(self.config, active_rt),
+                "active_launch_mode": runtime_adapters.launch_mode(active_rt, self.config) if active_rt else "custom",
+                "mod_reach": _mod_reach(self.config.get("mods") or [], active_rt),
                 "runtimes_info": [self.enrich_runtime(r) for r in self.config.get("runtimes", [])],
                 "saves": self.list_saves(),
                 "effective_env": eff_env,
@@ -1537,6 +1547,42 @@ class LauncherState:
                     "has_github_token": bool(ai_cur.get("github_token")),
                 },
             }
+
+
+def _mod_reach(mods: list[Any], rt: dict[str, Any]) -> dict[str, Any]:
+    """Per mod: how many of its settings the active runtime reads (runtime_caps.json), for the mod cards."""
+    out: dict[str, Any] = {}
+    if not rt:
+        return out
+    for m in mods:
+        if not isinstance(m, dict) or not m.get("id"):
+            continue
+        env = {str(k): v for k, v in (m.get("env_overrides") or {}).items()}
+        for f in m.get("config_fields") or []:
+            if isinstance(f, dict) and f.get("key"):
+                env.setdefault(str(f["key"]), f.get("value"))
+        rep = runtime_caps.reach_report(env, rt, VD_TO_UPSTREAM, DERIVED_SETTINGS)
+        total = len(rep["used"]) + len(rep["ignored"])
+        out[str(m["id"])] = {"known": rep["known"], "used": len(rep["used"]), "total": total}
+    return out
+
+
+def _play_readiness(cfg: dict[str, Any], rt: dict[str, Any]) -> dict[str, Any]:
+    """What PLAY needs before it can work (game exe, runtime exe), so the UI never shows READY when it isn't."""
+    missing: list[dict[str, str]] = []
+    try:
+        game_ok = _resolve_path(str((cfg.get("game") or {}).get("exe") or "")).is_file() if (cfg.get("game") or {}).get("exe") else False
+    except Exception:
+        game_ok = False
+    if not game_ok:
+        missing.append({"id": "game_exe", "label": "Set the game's .exe", "wizard_step": "1"})
+    try:
+        rt_ok = bool(rt) and _find_runtime_exe(rt).is_file()
+    except Exception:
+        rt_ok = False
+    if not rt_ok:
+        missing.append({"id": "runtime_bin", "label": "Get a runtime", "wizard_step": "3"})
+    return {"ready": not missing, "missing": missing}
 
 
 def get_launcher_git_info() -> dict[str, Any]:
@@ -1987,7 +2033,7 @@ def _center_and_focus_window(hwnd: int, target_w: int, target_h: int, fullscreen
 def focus_game_window() -> dict[str, Any]:
     if os.name != "nt":
         return {"ok": False, "error": "Window focus requires Windows."}
-    target_w, target_h = _parse_window_wh(STATE.config.get("window_size", "800x450"))
+    target_w, target_h = _parse_window_wh(STATE.config.get("window_size", DEFAULT_WINDOW_SIZE))
     dmode = str(STATE.config.get("display_mode", "windowed"))
     fullscreen = bool(STATE.config.get("fullscreen", False)) or dmode == "fullscreen"
     borderless = dmode in ("borderless", "fullscreen")
@@ -2219,7 +2265,7 @@ def build_launch_spec(opts: dict[str, Any] | None = None, stage_files: bool = Fa
         dmode = "windowed" if safe_mode else str(STATE.config.get("display_mode", "windowed"))
         fullscreen = False if safe_mode else (bool(STATE.config.get("fullscreen", False)) or dmode == "fullscreen")
         borderless = False if safe_mode else dmode == "borderless"
-        win_sz = "1280x720" if safe_mode else str(STATE.config.get("window_size", "1280x720"))
+        win_sz = "1280x720" if safe_mode else str(STATE.config.get("window_size", DEFAULT_WINDOW_SIZE))
         raw_args = str(STATE.config.get("launch_args", "") or "").strip()
         runtime_args = _split_launch_args(raw_args)
         if fullscreen:
@@ -2245,9 +2291,15 @@ def build_launch_spec(opts: dict[str, Any] | None = None, stage_files: bool = Fa
         if native:
             # The author's own start (what double-clicking the exe does): no preset, no folder redirection,
             # no display flags. Only supported overrides, learned pipeline skips and enabled mods are added.
-            wanted = _native_wanted_env(rt)
-            env_add, set_args, dropped_env = runtime_adapters.native_env(adapter, wanted)
             overrides = {} if safe_mode else dict((STATE.config.get("runtime_overrides") or {}).get(str(rt.get("id")), {}) or {})
+            wanted = _native_wanted_env(rt)
+            wanted.update(runtime_adapters.override_env(adapter, overrides))
+            ffx = _ffx_state()
+            if adapter.get("ffx_env") and ffx["ok"]:
+                wanted[str(adapter["ffx_env"])] = ffx["dir"]
+            elif runtime_adapters.ffx_required(adapter, overrides):
+                warnings.append("This start upscales with AMD FSR and needs AMD's FidelityFX SDK: set its folder in Settings > Graphics & Launch, or turn on 'Upscale without the SDK'.")
+            env_add, set_args, dropped_env = runtime_adapters.native_env(adapter, wanted)
             subs = {"{runtime_exe}": str(runtime_exe), "{game_exe}": str(game_exe), "{game_dir}": str(game_dir), "{console_profile}": cprof}
             user_args = [a for a in _split_launch_args(raw_args) if a not in ("--fullscreen", "--windowed", "--borderless")]
             cmd = runtime_adapters.native_command(adapter, subs, overrides, [*set_args, *user_args])
@@ -2268,6 +2320,15 @@ def build_launch_spec(opts: dict[str, Any] | None = None, stage_files: bool = Fa
         tmpl = rt.get("launch_template")
         if not isinstance(tmpl, list) or not tmpl:
             tmpl = ["{runtime_exe}", "run", "--console", "{console_profile}", "--execute", "{game_exe}"]
+        if not native:
+            ffx = _ffx_state()
+            if ffx["ok"]:
+                for name in ("VICTORY_FFX_DIR", "VICTORY_FIDELITYFX_DIR"):
+                    proc_env.setdefault(name, ffx["dir"])
+            tier = _vram_tier()
+            if tier.get("tier") and _texture_budget_is_default():
+                # Custom mode is ViceDeck's tuning: size textures to this GPU's memory unless the user set a budget.
+                _apply_vram_tier(tier, proc_env, eff_env)
         if native:
             pass
         elif direct_launch and not runtime_ok:
@@ -2345,6 +2406,11 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
             return {"ok": False, "error": "Session is already running."}
         spec = build_launch_spec(opts, stage_files=True)
         rt = spec["runtime"]
+        game_exe = Path(spec["game_exe"])
+        if not game_exe.is_file():
+            # The game comes first: a runtime download can't help until ViceDeck knows where the game is.
+            return {"ok": False, "needs_game": True, "runtime_id": rt.get("id"),
+                    "error": f"Miami Simulator executable not found at '{game_exe}'. Set it in the setup wizard (step 1) or Settings -> Workspace & Preflight."}
         if spec.get("needs_runtime"):
             STATE.append_log(f"[launcher] {spec.get('error')}")
             return {
@@ -2354,9 +2420,6 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
                 "runtime_id": rt.get("id"),
                 "game_exe_exists": spec.get("game_exe_exists", False),
             }
-        game_exe = Path(spec["game_exe"])
-        if not game_exe.is_file():
-            return {"ok": False, "error": f"Miami Simulator executable not found at '{game_exe}'. Configure your path via Setup Wizard or Settings -> Workspace & Preflight."}
 
         bk = backup_saves_before_play()
         if bk.get("backup") and not bk.get("skipped"):
@@ -2388,7 +2451,7 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
 
         cmd = spec["cmd"]
         launched_name = spec["launched_name"]
-        target_w, target_h = _parse_window_wh(spec.get("window_size") or STATE.config.get("window_size", "1280x720"))
+        target_w, target_h = _parse_window_wh(spec.get("window_size") or STATE.config.get("window_size", DEFAULT_WINDOW_SIZE))
         fullscreen = spec["fullscreen"]
         borderless = spec["borderless"]
         dev_dock = opts.get("dev_dock") if isinstance(opts.get("dev_dock"), dict) else None
@@ -5322,9 +5385,9 @@ def get_feed_24h() -> dict[str, Any]:
             "id": "soc_amd_nvidia",
             "platform": "COMMUNITY",
             "handle": "AMD + NVIDIA Hub",
-            "age": "Live",
+            "age": "Built-in",
             "title": "Miami Simulator Unified Hardware Presets",
-            "body": "Side-by-side NVIDIA 8GB VRAM Guard and AMD RDNA2/RDNA3 Wave64 compute profiles tuned for clean 800x450 launch.",
+            "body": "Side-by-side NVIDIA 8GB VRAM Guard and AMD RDNA2/RDNA3 Wave64 compute profiles for 8 GB cards.",
             "url": "tab:settings",
             "cta": "Open Presets",
         },
@@ -5375,13 +5438,13 @@ def get_feed_24h() -> dict[str, Any]:
         items.append({"id": f"news_{idx}", "category": n.get("tag", "UPDATE"), "source": "ViceDeck Release", "age": "Today", "title": n.get("title", ""), "body": n.get("body", ""), "action_tab": "news", "cta": "All News"})
     try:
         tw = fetch_twitter_sentiment_feed(force_refresh=False)
-        if tw.get("ok") and tw.get("sentiment"):
+        if tw.get("ok") and (tw.get("sentiment") or {}).get("total"):
             sent = tw["sentiment"]
             items.insert(0, {
                 "id": "tw_sentiment_pulse",
                 "category": f"X PULSE · {sent.get('overall', 'BULLISH').upper()}",
-                "source": f"{sent.get('bullish_pct', 0)}% Bullish · {sent.get('total', 0)} posts",
-                "age": "Live",
+                "source": f"{sent.get('bullish_pct', 0)}% Bullish · {sent.get('total', 0)} live posts",
+                "age": tw.get("updated") or "",
                 "title": f"Community X / Twitter Sentiment: {sent.get('overall', 'Bullish')} ({', '.join(sent.get('trending_tags', [])[:3])})",
                 "body": (tw.get("tweets") or [{}])[0].get("text", "Live community updates across PortWatch, RDNA3, and 8GB stacks."),
                 "action_tab": "news",
@@ -5616,27 +5679,30 @@ def fetch_twitter_sentiment_feed(force_refresh: bool = False) -> dict[str, Any]:
     score_sum = 0.0
     for idx, p in enumerate(posts[:24]):
         s = _score_sentiment(p["text"])
-        if s["label"] == "bullish":
-            pos_cnt += 1
-        elif s["label"] == "cautious":
-            neg_cnt += 1
-        else:
-            neu_cnt += 1
-        score_sum += float(s["score"])
-        for tg in p.get("tags", []):
-            tag_counts[tg] = tag_counts.get(tg, 0) + 1
+        if not p.get("sample"):
+            # Built-in sample posts are shown as examples but never counted as community sentiment.
+            if s["label"] == "bullish":
+                pos_cnt += 1
+            elif s["label"] == "cautious":
+                neg_cnt += 1
+            else:
+                neu_cnt += 1
+            score_sum += float(s["score"])
+            for tg in p.get("tags", []):
+                tag_counts[tg] = tag_counts.get(tg, 0) + 1
         row = dict(p)
         row.setdefault("id", f"tw_{idx}")
         row["sentiment"] = s["label"]
         row["sentiment_score"] = s["score"]
         scored.append(row)
 
-    total = max(1, len(scored))
+    counted = pos_cnt + neu_cnt + neg_cnt
+    total = max(1, counted)
     bull_pct = round((pos_cnt / total) * 100)
     caut_pct = round((neg_cnt / total) * 100)
     neut_pct = max(0, 100 - bull_pct - caut_pct)
     avg_score = round(score_sum / total, 2)
-    overall = "Bullish" if avg_score >= 0.2 else ("Cautious" if avg_score <= -0.15 else "Mixed")
+    overall = ("Bullish" if avg_score >= 0.2 else ("Cautious" if avg_score <= -0.15 else "Mixed")) if counted else ""
     trending = [k for k, _ in sorted(tag_counts.items(), key=lambda kv: -kv[1])[:6]] or topics[:4]
 
     payload = {
@@ -5648,7 +5714,7 @@ def fetch_twitter_sentiment_feed(force_refresh: bool = False) -> dict[str, Any]:
             "bullish_pct": bull_pct,
             "neutral_pct": neut_pct,
             "cautious_pct": caut_pct,
-            "total": len(scored),
+            "total": counted,
             "trending_tags": trending,
         },
         "handles": handles,
@@ -6261,6 +6327,17 @@ def run_preflight() -> dict[str, Any]:
             {"id": "mods_overlay", "label": "Mods & Multiplayer Overlay", "ok": overlay_dir.is_dir() or len(active_mods) > 0, "detail": f"{len(active_mods)} active mod(s) · MP {'ON' if mp_enabled else 'OFF'}", "action_tab": "mods"},
         ]
         try:
+            gf = gpu_features_info(str(rt.get("id")))
+            if gf["ffx"]["need"]:
+                checks.append({"id": "ffx_sdk", "label": "AMD FidelityFX SDK (FSR)", "ok": bool(gf["ffx"]["ok"]),
+                               "need": gf["ffx"]["need"], "action_tab": "settings",
+                               "detail": gf["ffx"]["dir"] if gf["ffx"]["ok"] else (gf["ffx"]["note"] or "Needed for AMD FSR upscaling / frame generation."),
+                               "todo": "" if gf["ffx"]["ok"] else f"Download the FidelityFX SDK ({gpu_features.FFX_SDK_VERSION_HINT}) from AMD's release page, unzip it, then pick its folder in Settings > Graphics & Launch."})
+                if not checks[-1]["todo"]:
+                    checks[-1].pop("todo")
+        except Exception:
+            pass
+        try:
             reach = settings_reach(rt=rt)
             checks.append({"id": "settings_reach", "label": "Preset settings this runtime reads", "ok": bool(reach["known"] and not reach["ignored"] and (reach.get("launch_mode") == "native" or not reach["settings_file"])),
                            "detail": reach["summary"], "action_tab": "settings",
@@ -6298,7 +6375,16 @@ def build_setup_guide() -> dict[str, Any]:
         presets = dict(STATE.config.get("presets") or {})
         runtimes = [STATE.enrich_runtime(r) for r in STATE.config.get("runtimes", [])]
         active_runtime = str(STATE.config.get("active_runtime") or "")
-    rec = setup_guide.recommend_preset(str(gpu.get("gpu_name") or ""), gpu.get("vram_total_mb"), presets)
+    with STATE.lock:
+        hint = dict((STATE.config.get("app_prefs") or {}).get("gpu_hint") or {})
+    detected = setup_guide.gpu_vendor(str(gpu.get("gpu_name") or "")) != "unknown"
+    rec_name, rec_vram = str(gpu.get("gpu_name") or ""), gpu.get("vram_total_mb")
+    if not detected:
+        # Detection failed: recommend from what the user told the wizard instead of guessing.
+        if hint.get("vendor") in setup_guide.GPU_HINT_NAMES:
+            rec_name = setup_guide.GPU_HINT_NAMES[hint["vendor"]]
+        rec_vram = int(hint.get("vram_mb") or 0) or rec_vram
+    rec = setup_guide.recommend_preset(rec_name, rec_vram, presets)
     learned = learned_recommendation(active_runtime).get("best")
     if learned and learned.get("preset") in presets:
         # Your own benchmark / session results on this GPU beat the vendor guess.
@@ -6307,7 +6393,8 @@ def build_setup_guide() -> dict[str, Any]:
     choices = setup_guide.runtime_choices(runtimes, rec["vendor"])
     return {
         "ok": True,
-        "gpu": {"name": gpu.get("gpu_name") or "", "vram_total_mb": gpu.get("vram_total_mb") or 0, "vendor": rec["vendor"]},
+        "gpu": {"name": gpu.get("gpu_name") or "", "vram_total_mb": (gpu.get("vram_total_mb") if detected else rec_vram) or 0, "vendor": rec["vendor"],
+                "detected": detected, "hint": hint if not detected else {}},
         "preset": rec,
         "runtimes": choices,
         "active_runtime": active_runtime,
@@ -6351,6 +6438,88 @@ def settings_reach(eff_env: dict[str, Any] | None = None, rt: dict[str, Any] | N
     return rep
 
 
+def _ffx_state() -> dict[str, Any]:
+    return gpu_features.find_ffx_dir(str(STATE.config.get("ffx_dir") or ""))
+
+
+_TEXTURE_KEYS = ("VD_TEXTURE_STREAMING_MB", "VD_TEXTURE_BUDGET_MB", "VICTORY_TEXTURE_STREAMING_MB", "VICTORY_TEXTURE_BUDGET_MB",
+                 "TEXTURE_BUDGET_MB")
+_SHIPPED_TEXTURE_MB = 2048
+
+
+def _texture_budget_is_default() -> bool:
+    """True when VRAM auto sizing is on and the user never picked a texture budget (shipped value, no custom env)."""
+    cfg = STATE.config
+    if not bool((cfg.get("app_prefs") or {}).get("vram_auto_tier", True)):
+        return False
+    if any(str(k) in _TEXTURE_KEYS for k, v in (cfg.get("custom_env") or {}).items() if str(v).strip()):
+        return False
+    try:
+        return int(cfg.get("texture_streaming_mb") or _SHIPPED_TEXTURE_MB) == _SHIPPED_TEXTURE_MB
+    except (TypeError, ValueError):
+        return True
+
+
+def _apply_vram_tier(tier: dict[str, Any], proc_env: dict[str, str], eff_env: dict[str, str]) -> None:
+    """Replace the shipped texture budget with the VRAM tier's (or the runtime's own default on 16 GB+ cards)."""
+    budget = tier.get("texture_budget_mb")
+    for env in (proc_env, eff_env):
+        for k in _TEXTURE_KEYS:
+            if k in env:
+                if budget:
+                    env[k] = str(budget)
+                else:
+                    env.pop(k, None)
+    if budget:
+        proc_env["VICTORY_TEXTURE_BUDGET_MB"] = str(budget)
+        eff_env["VD_TEXTURE_STREAMING_MB"] = str(budget)
+
+
+def _vram_tier() -> dict[str, Any]:
+    mb = (STATE.hw_stats or {}).get("vram_total_mb")
+    gpu_name = str((STATE.hw_stats or {}).get("gpu_name") or "")
+    if setup_guide.gpu_vendor(gpu_name) == "unknown":
+        # Not measured: use what the user told the setup wizard, else stay "unknown" (no guessed budget).
+        mb = int((((STATE.config.get("app_prefs") or {}).get("gpu_hint") or {}).get("vram_mb")) or 0)
+    return gpu_features.vram_tier(mb)
+
+
+def gpu_features_info(runtime_id: str = "") -> dict[str, Any]:
+    """FidelityFX SDK status, VRAM tier and what to suggest for the active runtime."""
+    rt = STATE.get_runtime(runtime_id or None)
+    adapter = runtime_adapters.adapter_for(rt)
+    mode = runtime_adapters.launch_mode(rt, STATE.config)
+    overrides = dict((STATE.config.get("runtime_overrides") or {}).get(str(rt.get("id")), {}) or {})
+    tier = _vram_tier()
+    flags = (adapter or {}).get("flags") or {}
+    suggest: dict[str, Any] = {}
+    if tier.get("texture_budget_mb") and "texture_budget_mb" in flags and "texture_budget_mb" not in overrides:
+        suggest["texture_budget_mb"] = tier["texture_budget_mb"]
+    ffx = _ffx_state()
+    need = "required" if runtime_adapters.ffx_required(adapter, overrides) and mode == "native" else ((adapter or {}).get("ffx_need") and "optional") or ""
+    return {"ok": True, "runtime_id": rt.get("id"), "mode": mode, "vram": tier, "suggest": suggest,
+            "auto_tier_custom": bool((STATE.config.get("app_prefs") or {}).get("vram_auto_tier", True)),
+            "ffx": {**ffx, "need": need, "note": (adapter or {}).get("ffx_note", ""), "env": (adapter or {}).get("ffx_env", ""),
+                    "sdk_url": gpu_features.FFX_SDK_URL, "version_hint": gpu_features.FFX_SDK_VERSION_HINT}}
+
+
+def set_ffx_dir(raw: str) -> dict[str, Any]:
+    raw = str(raw or "").strip()
+    if not raw:
+        with STATE.lock:
+            STATE.config["ffx_dir"] = ""
+            STATE.save_config()
+        return {**gpu_features_info(), "message": "FidelityFX SDK folder cleared."}
+    found = gpu_features.find_ffx_dir(raw)
+    if not found["ok"]:
+        return {"ok": False, "error": found.get("error") or "Not a FidelityFX SDK folder.", "ffx": found}
+    with STATE.lock:
+        STATE.config["ffx_dir"] = found["dir"]
+        STATE.save_config()
+    extra = "" if found["framegen"] else " Frame generation DLL not found there; upscaling only."
+    return {**gpu_features_info(), "message": f"Using AMD FidelityFX from {found['dir']}.{extra}"}
+
+
 def runtime_launch_info(runtime_id: str = "") -> dict[str, Any]:
     """Adapter, launch mode and supported overrides of a runtime, for the Graphics page."""
     rt = STATE.get_runtime(runtime_id or None)
@@ -6359,6 +6528,7 @@ def runtime_launch_info(runtime_id: str = "") -> dict[str, Any]:
     overrides = dict((STATE.config.get("runtime_overrides") or {}).get(str(rt.get("id")), {}) or {})
     return {"ok": True, "runtime_id": rt.get("id"), "mode": mode, "has_native": adapter is not None,
             "verified": bool((adapter or {}).get("verified")), "native_label": (adapter or {}).get("native_label", ""),
+            "groups": runtime_adapters.load().get("groups", {}),
             "flags": (adapter or {}).get("flags") or {}, "overrides": runtime_adapters.clean_overrides(adapter, overrides) if adapter else {},
             "settings_file": (adapter or {}).get("settings_file", ""), "settings_menu": (adapter or {}).get("settings_menu", ""),
             "note": runtime_adapters.describe(adapter, mode)}
@@ -9018,6 +9188,20 @@ class Handler(BaseHTTPRequestHandler):
             if res.get("ok"):
                 TRAY.set_tip("ViceDeck — Playing")
             return self._send_json(200, res)
+        if path == "/api/gpu/features":
+            try:
+                return self._send_json(200, gpu_features_info(str(body.get("runtime_id") or "")))
+            except UnknownRuntimeError as e:
+                return self._send_json(400, {"ok": False, "error": str(e)})
+        if path == "/api/gpu/ffx/set":
+            res = set_ffx_dir(str(body.get("path") or ""))
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/gpu/ffx/pick":
+            picked = _pick_os_path("folder", "Pick the FidelityFX SDK folder (or its Kits\\FidelityFX\\signedbin)")
+            if not picked.get("ok") or not picked.get("path"):
+                return self._send_json(200, {"ok": False, "error": picked.get("error") or "No folder picked."})
+            res = set_ffx_dir(str(picked["path"]))
+            return self._send_json(200 if res.get("ok") else 400, res)
         if path in ("/api/runtime/launch", "/api/runtime/launch/set"):
             try:
                 rid = str(body.get("runtime_id") or "")
@@ -9070,6 +9254,23 @@ class Handler(BaseHTTPRequestHandler):
             if os.name == "nt":
                 subprocess.Popen(["explorer", item["path"]])
             return self._send_json(200, {"ok": True, "path": item["path"]})
+        if path == "/api/setup/gpu-hint":
+            vendor = str(body.get("vendor") or "").lower()
+            if vendor and vendor not in setup_guide.GPU_HINT_NAMES:
+                return self._send_json(400, {"ok": False, "error": "Pick NVIDIA, AMD or Intel."})
+            try:
+                vram_mb = max(0, min(65536, int(float(body.get("vram_gb") or 0) * 1024)))
+            except (TypeError, ValueError):
+                vram_mb = 0
+            with STATE.lock:
+                ap = STATE.config.setdefault("app_prefs", {})
+                ap["gpu_hint"] = {"vendor": vendor, "vram_mb": vram_mb} if (vendor or vram_mb) else {}
+                STATE.save_config()
+            return self._send_json(200, build_setup_guide())
+        if path == "/api/setup/find-exe":
+            hits = setup_guide.find_game_exes(setup_guide.default_game_roots())
+            return self._send_json(200, {"ok": True, "found": hits,
+                                         "message": f"Found {len(hits)} match(es)." if hits else "Not found in the usual Steam, Xbox app, Epic, Downloads or Desktop folders. Use Browse..."})
         if path == "/api/setup/check-exe":
             return self._send_json(200, setup_guide.assess_game_exe(str(body.get("path") or ""), ROOT))
         if path == "/api/paths":
@@ -9708,6 +9909,7 @@ class Handler(BaseHTTPRequestHandler):
                             "auto_apply_updates",
                             "low_overhead_game_mode",
                             "pin_p_cores",
+                            "vram_auto_tier",
                             "high_perf_power_plan",
                             "auto_backup_before_restore",
                             "backup_saves_before_play",
@@ -9864,7 +10066,8 @@ class Handler(BaseHTTPRequestHandler):
             res = install_runtime_repo(str(body.get("runtime_id", "")))
             return self._send_json(200 if res.get("ok") else 400, res)
         if path == "/api/runtime/download-release":
-            res = STATE.download_runtime_release(str(body.get("runtime_id") or STATE.config.get("active_runtime", "")))
+            res = STATE.download_runtime_release(str(body.get("runtime_id") or STATE.config.get("active_runtime", "")),
+                                                 info_only=bool(body.get("info_only")))
             return self._send_json(200 if res.get("ok") else 400, res)
         if path == "/api/local/inspect":
             res = inspect_local(str(body.get("path") or ""))

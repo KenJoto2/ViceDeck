@@ -8,7 +8,7 @@ two safety nets on top of it:
 * a **registry** of user-owned items, ``workspace/user/user_sources.json``, rewritten after every
   config save. "User-owned" means anything not shipped in ``config.example.json``: local runtimes and
   presets, MegaFork runtimes, custom presets, watched repos the user added, extra scan folders and
-  the paths of local sources. ``workspace/`` is gitignored and on the updater's protected list.
+  the paths of local sources, per-runtime launch choices and the FidelityFX SDK folder. ``workspace/`` is gitignored and on the updater's protected list.
 * a **last good copy**, ``config.json.bak``, written before each save.
 
 When ``config.json`` is missing (new copy from the example) or unreadable (moved aside as
@@ -32,6 +32,8 @@ REGISTRY_VERSION = 1
 USER_LIST_KEYS = ("local_scan_dirs",)
 # Per-runtime choices keyed by runtime id (launch mode, native overrides).
 USER_DICT_KEYS = ("runtime_launch_modes", "runtime_overrides")
+# Single values the user picked (folder of AMD's FidelityFX SDK).
+USER_SCALAR_KEYS = ("ffx_dir",)
 
 
 def _copy(v: Any) -> Any:
@@ -59,6 +61,8 @@ def extract_user_items(cfg: dict[str, Any], example: dict[str, Any]) -> dict[str
         out[key] = list(dict.fromkeys(vals))
     for key in USER_DICT_KEYS:
         out[key] = _copy(cfg.get(key)) if isinstance(cfg.get(key), dict) else {}
+    for key in USER_SCALAR_KEYS:
+        out[key] = str(cfg.get(key) or "")
     return out
 
 
@@ -108,6 +112,11 @@ def rehydrate(cfg: dict[str, Any], registry: dict[str, Any]) -> list[str]:
                 dst[k] = _copy(v)
                 restored.append(f"{key}:{k}")
         cfg[key] = dst
+    for key in USER_SCALAR_KEYS:
+        val = str(registry.get(key) or "")
+        if val and not str(cfg.get(key) or ""):
+            cfg[key] = val
+            restored.append(f"{key}:{val}")
     return restored
 
 

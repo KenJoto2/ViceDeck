@@ -645,21 +645,11 @@
       "author": "ViceDeck Workspace",
       "enabled": false,
       "icon": "assets/mod-controls.png",
-      "description": "Stages custom user files placed inside ./workspace/mods/overlay cleanly at launch without mutating tracked upstream git forks.",
+      "description": "Stages your own files from ./workspace/mods/overlay at launch, without changing the runtime's git folder. Sets no runtime settings.",
       "update_note": "Ready for custom overlays",
       "has_update": false,
-      "env_overrides": {
-        "VD_PIN_P_CORES": "1"
-      },
-      "config_fields": [
-        {
-          "key": "VD_PIN_P_CORES",
-          "label": "Pin Wait Threads to P-Cores",
-          "type": "select",
-          "options": ["1", "0"],
-          "value": "1"
-        }
-      ]
+      "env_overrides": {},
+      "config_fields": []
     }
   ],
   "mods_warehouse": [
@@ -1243,7 +1233,7 @@
     },
     {
       "title": "ViceDeck 2.3 Zero-Warning ZIP & Setup Wizard",
-      "body": "Clean single-click Launch-ViceDeck.bat at root, 4-step Setup Wizard, launch preflight checks, and 5-tab Settings.",
+      "body": "Clean single-click Launch-ViceDeck.bat at root, 4-step Setup Wizard, launch preflight checks, and 6-tab Settings.",
       "date": "Today",
       "tag": "RELEASE"
     },

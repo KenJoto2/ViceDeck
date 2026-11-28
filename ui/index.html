@@ -67,7 +67,7 @@
         </div>
         <button class="raised-btn raised-stop-sm hidden" id="sideCancelJobBtn" title="Cancel the running build / clone / warm job" style="margin-top:6px;">✕ Cancel job</button>
         <div class="session-mode-val" id="sideRuntimeText" style="margin-top:5px;">NVIDIA 8GB Stack</div>
-        <div class="session-mode-val muted" id="sideModeText" style="font-size:11px;margin-top:2px;">800×450 · -- FPS</div>
+        <div class="session-mode-val muted" id="sideModeText" style="font-size:11px;margin-top:2px;">1280×720 Windowed · -- FPS</div>
       </div>
     </aside>
 
@@ -178,6 +178,7 @@
             <div class="grey-card">
               <div class="card-head">
                 <span>QUICK MODS</span>
+                <span id="quickModsNativeChip" class="gw-chip gw-chip-warn hidden" title="Native launch starts the runtime the way its author does. Mod files are still staged; mod settings apply in Custom launch mode.">Mod settings off in native mode (files still staged)</span>
                 <div class="master-wrap">
                   <span class="muted">Master</span>
                   <label class="grey-switch"><input type="checkbox" id="masterModSwitch" checked /><span class="slider"></span></label>
@@ -1126,6 +1127,7 @@
                     </label>
                     <div id="launchModeNote" class="muted settings-reach-line"></div>
                     <div id="launchOverrides" class="launch-overrides"></div>
+                    <div id="gpuFeaturesBox"></div>
                   </div>
                   <div class="two-col">
                     <label>Console Target Profile
@@ -1192,7 +1194,7 @@
                     <label>Window Resolution
                       <select id="settingWindowSize" class="grey-input">
                         <option value="640x360">640 × 360 (Compact Mini)</option>
-                        <option value="800x450">800 × 450 (Small Default)</option>
+                        <option value="800x450">800 × 450 (Small)</option>
                         <option value="960x540">960 × 540 (Medium)</option>
                         <option value="1280x720">1280 × 720 (720p)</option>
                         <option value="1920x1080">1920 × 1080 (1080p)</option>
@@ -1764,6 +1766,7 @@
           <div class="path-browse-row">
             <input type="text" id="gwGameExe" class="grey-input rect-sm" style="flex:1;" placeholder="C:\Games\Miami Simulator\MiamiSimulator.exe" autocomplete="off" spellcheck="false" />
             <button class="raised-btn raised-xs" id="gwBrowseExeBtn" type="button">Browse...</button>
+            <button class="raised-btn raised-xs" id="gwFindExeBtn" type="button" title="Looks in the usual Steam, Xbox app, Epic, Downloads and Desktop folders. Read-only.">Find it for me</button>
           </div>
           <div class="gw-status" id="gwExeStatus" role="status" aria-live="polite"></div>
           <div class="gw-sugs hidden" id="gwExeSuggest" aria-label="Executables found nearby"></div>

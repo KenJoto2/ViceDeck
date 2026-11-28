@@ -1026,3 +1026,32 @@ body.density-compact .nav-item { height: 31px; padding: 0 8px 0 11px; font-size:
 .launch-overrides { display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .launch-ov { font-size: 11.5px; display: flex; align-items: center; gap: 6px; }
 .launch-ov .grey-input { width: auto; min-width: 90px; }
+.form-stack .launch-mode-box label.launch-ov { flex-direction: row; align-items: center; gap: 6px; font-weight: 500; }
+.form-stack label.custom-only-off { opacity: 0.45; }
+.launch-ov-group { display: flex; flex-wrap: wrap; gap: 6px 14px; width: 100%; align-items: center; }
+.launch-ov-head { width: 100%; font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.7; margin-top: 4px; }
+.gpu-features { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 6px; }
+.gpu-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 11.5px; }
+.gpu-row.gpu-warn { color: #ffb86b; }
+.gpu-note { font-size: 11px; }
+
+/* PLAY while setup is unfinished: secondary look, opens the first missing step. */
+#footerPlayBtn.play-setup { background: rgba(255, 255, 255, 0.08); color: var(--text-main); box-shadow: none; font-size: 13px; }
+#footerPlayBtn.play-setup .play-ico { display: none; }
+.footer-stack-field.native-dim .footer-select { opacity: 0.5; }
+.footer-stack-field.native-dim .footer-lbl { color: #ffb86b; }
+#quickModsNativeChip { font-size: 10.5px; margin-left: 8px; }
+.mod-mini-reach { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mod-mini-reach .news-tag { font-size: 9px; padding: 0 5px; }
+
+.preflight-group-head { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.7; margin: 6px 0 2px; }
+.preflight-build-group { margin-top: 8px; }
+.preflight-build-group > summary { cursor: pointer; font-size: 12px; color: var(--text-muted); padding: 4px 0; }
+
+/* Accessibility basics: one visible focus ring for keyboard users, and less motion when the OS asks for it. */
+:root { --focus-ring: 0 0 0 2px rgba(200, 107, 255, 0.85); }
+:where(button, a, select, input, textarea, summary, [tabindex]):focus-visible { outline: none; box-shadow: var(--focus-ring); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+.status-badge.setup { background: rgba(255, 170, 60, 0.18); color: #ffb35c; border-color: rgba(255, 170, 60, 0.4); }

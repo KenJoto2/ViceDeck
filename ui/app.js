@@ -1,4 +1,6 @@
 let STATE = null;
+// One default window size for server, UI and wizard (config.example.json "window_size", server DEFAULT_WINDOW_SIZE).
+const DEFAULT_WINDOW_SIZE = "1280x720";
 let CHAT = null;
 let APPROVALS = [];
 let AGENT_PLAN = [];
@@ -421,7 +423,7 @@ function sanitizePagesAgent(a, keysMap) {
 function buildPagesSnapshot() {
   const c = PAGES_DB.config;
   const p = c.presets[c.active_preset] || Object.values(c.presets)[0] || { env: {} };
-  const eff = { ...(p.env || {}), VD_WINDOW_SIZE: c.window_size || "800x450", ...(c.custom_env || {}) };
+  const eff = { ...(p.env || {}), VD_WINDOW_SIZE: c.window_size || DEFAULT_WINDOW_SIZE, ...(c.custom_env || {}) };
   if (c.master_mods_enabled) (c.mods || []).forEach((m) => { if (m.enabled) Object.assign(eff, m.env_overrides || {}); });
   const rtStatus = PAGES_DB.runtime_status || {};
   const keysMap = PAGES_DB.agent_keys || {};
@@ -478,7 +480,7 @@ async function mockPagesApi(path, method, body) {
     return {
       ok: true,
       items: [
-        { id: "p1", category: "PAGES PREVIEW", source: "GitHub Pages", age: "Live", title: "ViceDeck Running Interactively on GitHub Pages", body: "Explore AMD + NVIDIA presets, Aggregator, P2P UI, Guide, and Agentic Plans live in-browser.", action_tab: "guide", cta: "Open Guide" },
+        { id: "p1", category: "PAGES PREVIEW", source: "GitHub Pages", age: "Demo", title: "ViceDeck Running Interactively on GitHub Pages", body: "Explore AMD + NVIDIA presets, Aggregator, P2P UI, Guide, and Agentic Plans live in-browser.", action_tab: "guide", cta: "Open Guide" },
         ...(db.config.news || []).map((n, i) => ({ id: `n${i}`, category: n.tag || "UPDATE", source: "ViceDeck", age: "Today", title: n.title, body: n.body, action_tab: "repositories", cta: "Inspect Repos" })),
       ],
       socials: [
@@ -606,8 +608,14 @@ async function mockPagesApi(path, method, body) {
       ],
     };
   }
+  if (path === "/api/gpu/features") {
+    return { ok: true, runtime_id: db.config.active_runtime, mode: "native", vram: { tier: "", label: "unknown" }, suggest: {}, ffx: { ok: false, need: "" } };
+  }
+  if (path.startsWith("/api/gpu/ffx/")) {
+    return { ok: false, error: "Run ViceDeck on your PC to pick the FidelityFX SDK folder." };
+  }
   if (path === "/api/runtime/launch" || path === "/api/runtime/launch/set") {
-    return { ok: true, runtime_id: db.config.active_runtime, mode: "native", has_native: true, verified: true, flags: {}, overrides: {}, note: "Runtime's own settings: the author's tuned settings apply. (Preview: run ViceDeck on your PC to change this.)" };
+    return { ok: true, runtime_id: db.config.active_runtime, mode: "native", has_native: true, verified: true, flags: {}, overrides: {}, groups: {}, note: "Runtime's own settings: the author's tuned settings apply. (Preview: run ViceDeck on your PC to change this.)" };
   }
   if (path === "/api/settings/reach") {
     return { ok: true, reach: { known: false, ignored: [], used: [], summary: "Run ViceDeck on your PC to see which settings your runtime reads." } };
@@ -1495,11 +1503,13 @@ function renderStatusControls(status, hw, tel) {
   if (!hw || !tel) return;
   const vramUsed = (hw.vram_used_mb / 1024).toFixed(1);
   const vramTot = Math.max(1, Math.round(hw.vram_total_mb / 1024));
-  $("hwStatLine").textContent = `VRAM ${vramUsed}/${vramTot} GB · RAM ${hw.ram_used_gb}/${hw.ram_total_gb} GB`;
+  // Show VRAM only when it was measured; a guessed "0.0/8 GB" reads like a real reading.
+  const vramMeasured = Number(hw.vram_total_mb || 0) > 0 && hw.gpu_name && !/unknown|not detected/i.test(String(hw.gpu_name));
+  $("hwStatLine").textContent = `${vramMeasured ? `VRAM ${vramUsed}/${vramTot} GB` : "VRAM not detected"} · RAM ${hw.ram_used_gb}/${hw.ram_total_gb} GB`;
   $("trayDot").className = `tray-dot ${STATE?.tray_active ? "on" : ""}`;
 
   const dm = STATE?.config?.display_mode || "windowed";
-  const ws = STATE?.config?.window_size || "800x450";
+  const ws = STATE?.config?.window_size || DEFAULT_WINDOW_SIZE;
   const modeMap = { windowed: `${ws} Windowed`, borderless: "Borderless Window", fullscreen: "Fullscreen", dev_docked: "In Dev Window" };
   const winTxt = modeMap[dm] || `${ws} Windowed`;
   $("sideModeText").textContent = `${winTxt} · ${tel.fps > 0 ? `${tel.fps.toFixed(1)} FPS` : "-- FPS"}`;
@@ -1525,15 +1535,58 @@ function renderStatusControls(status, hw, tel) {
     $("sideStatusDot").className = "status-dot building";
     $("sideStatusText").textContent = STATE?.job_kind || "Working";
   } else {
-    $("sideStatusBadge").textContent = "READY"; $("sideStatusBadge").className = "status-badge ready";
-    $("sideStatusDot").className = "status-dot ready";
-    $("sideStatusText").textContent = "Standby";
+    // Ready only when PLAY can actually work (game exe + runtime exe), not just because nothing is running.
+    const pr = STATE?.play_ready;
+    const left = pr && !pr.ready ? (pr.missing || []).length : 0;
+    $("sideStatusBadge").textContent = left ? "SETUP" : "READY";
+    $("sideStatusBadge").className = `status-badge ${left ? "setup" : "ready"}`;
+    $("sideStatusDot").className = `status-dot ${left ? "building" : "ready"}`;
+    $("sideStatusText").textContent = left ? `${pr.missing[0].label} first` : "Idle";
   }
+  renderPlayReadiness();
+  renderNativeTruth();
   $("hudFps").textContent = tel.fps > 0 ? tel.fps.toFixed(1) : "--";
   $("hudMs").textContent = tel.ms > 0 ? `${tel.ms.toFixed(1)} ms · ${tel.draws || 0}d` : "-- ms";
   $("hudWin").textContent = tel.window_rect ? `${tel.window_rect.w}×${tel.window_rect.h}` : winTxt;
   $("hudUptime").textContent = fmtTime(tel.uptime_s);
   syncLiveFramePolling();
+}
+
+// Controls that only feed ViceDeck's preset launch (Custom mode). In native mode the runtime's own settings
+// apply and these have no effect, so they are dimmed with a reason instead of pretending to work.
+const CUSTOM_ONLY_FIELDS = ["settingPreset", "settingConsole", "settingShaderBackend", "settingDlssFsr", "settingRaytracing", "settingFpsCap",
+  "settingTexPoolMb", "settingWindowSize", "settingDisplayMode", "settingProcessPriority", "settingAsyncCompute", "settingLowLatency",
+  "settingSmoothMotion", "settingAutoEnter", "settingPinPCores"];
+const NATIVE_TIP = "Native launch: the runtime's own settings apply, so this has no effect. Switch the launch mode to Custom in Settings > Graphics & Launch to use it.";
+function renderNativeTruth() {
+  const native = STATE?.active_launch_mode === "native";
+  CUSTOM_ONLY_FIELDS.forEach((id) => {
+    const lab = $(id)?.closest("label");
+    if (!lab) return;
+    lab.classList.toggle("custom-only-off", native);
+    if (native) lab.title = NATIVE_TIP; else lab.removeAttribute("title");
+  });
+  [["footerProfileSelect", "PROFILE"], ["footerWindowSelect", "WINDOW MODE"]].forEach(([id, base]) => {
+    const field = $(id)?.closest(".footer-stack-field");
+    if (!field) return;
+    field.classList.toggle("native-dim", native);
+    field.title = native ? NATIVE_TIP : "";
+    const lbl = field.querySelector(".footer-lbl");
+    if (lbl) lbl.textContent = native ? `${base} · RUNTIME DECIDES` : base;
+  });
+  const chip = $("quickModsNativeChip");
+  if (chip) chip.classList.toggle("hidden", !native);
+}
+
+function renderPlayReadiness() {
+  const btn = $("footerPlayBtn");
+  if (!btn) return;
+  const pr = STATE?.play_ready;
+  const left = pr && !pr.ready ? (pr.missing || []).length : 0;
+  btn.classList.toggle("play-setup", !!left);
+  const label = btn.querySelector("span");
+  if (label) label.textContent = left ? `Finish setup · ${left} left` : "PLAY";
+  btn.title = left ? (pr.missing || []).map((m) => m.label).join(", ") : "";
 }
 
 function renderUpdatesPill() {
@@ -1722,7 +1775,7 @@ function renderTopHeroAndFooter() {
   renderUpdatesPill();
 
   const dm = cfg.display_mode || (cfg.fullscreen ? "fullscreen" : "windowed");
-  const ws = cfg.window_size || "800x450";
+  const ws = cfg.window_size || DEFAULT_WINDOW_SIZE;
   $("footerWindowSelect").value = dm === "fullscreen" ? "fullscreen:1920x1080" : dm === "borderless" ? "borderless:1280x720" : dm === "dev_docked" ? "dev_docked:800x450" : `windowed:${ws}`;
 
   const rtInfo = STATE.active_runtime_info;
@@ -1752,7 +1805,7 @@ function renderFeedSlide() {
   FEED_IDX = ((FEED_IDX % FEED_ITEMS.length) + FEED_ITEMS.length) % FEED_ITEMS.length;
   const item = FEED_ITEMS[FEED_IDX];
   $("feedCatBadge").textContent = item.category || "PULSE";
-  $("feedSourceAge").textContent = `${item.source || ""} · ${item.age || "Live"}`;
+  $("feedSourceAge").textContent = [item.source, item.age].filter(Boolean).join(" · ");
   $("feedTitle").textContent = item.title || "";
   $("feedDesc").textContent = item.body || "";
   const actBtn = $("feedActionBtn");
@@ -1835,16 +1888,21 @@ function renderTwitterSentiment() {
   const sent = TWITTER_STATE.sentiment || {};
   const badge = $("twOverallBadge");
   if (badge) {
-    const ov = String(sent.overall || "Bullish");
+    const ov = String(sent.overall || "Mixed");
     badge.textContent = ov.toUpperCase();
     badge.className = `sent-pill ${ov.toLowerCase() === "cautious" ? "cautious" : ov.toLowerCase() === "mixed" ? "neutral" : "bullish"}`;
   }
-  const bull = Number(sent.bullish_pct ?? 60), neut = Number(sent.neutral_pct ?? 25), caut = Number(sent.cautious_pct ?? 15);
-  if ($("twSentimentStats")) $("twSentimentStats").textContent = `${bull}% Bullish · ${neut}% Neutral · ${caut}% Cautious (${sent.total || 0} posts)`;
+  const none = !Number(sent.total || 0);
+  if (badge && none) { badge.textContent = "NO LIVE POSTS"; badge.className = "sent-pill neutral"; }
+  const bull = none ? 0 : Number(sent.bullish_pct ?? 0), neut = none ? 0 : Number(sent.neutral_pct ?? 0), caut = none ? 0 : Number(sent.cautious_pct ?? 0);
+  if ($("twSentimentStats")) $("twSentimentStats").textContent = none
+    ? "No live posts yet. The posts below are built-in examples and are not counted. Open X to see the latest."
+    : `${bull}% Bullish · ${neut}% Neutral · ${caut}% Cautious (${sent.total} live posts)`;
+  $("twBarBull")?.parentElement?.classList.toggle("hidden", none);
   if ($("twBarBull")) $("twBarBull").style.width = `${bull}%`;
   if ($("twBarNeut")) $("twBarNeut").style.width = `${neut}%`;
   if ($("twBarCaut")) $("twBarCaut").style.width = `${caut}%`;
-  if ($("twUpdatedLabel")) $("twUpdatedLabel").textContent = `Updated ${TWITTER_STATE.updated || "Live"} · Trending: ${(sent.trending_tags || []).slice(0, 3).join(" ")}`;
+  if ($("twUpdatedLabel")) $("twUpdatedLabel").textContent = `Updated ${TWITTER_STATE.updated || "not yet"} · Trending: ${(sent.trending_tags || []).slice(0, 3).join(" ")}`;
 
   const chipsEl = $("twFollowedChips");
   if (chipsEl) {
@@ -1898,7 +1956,7 @@ function renderHomeLower() {
     const card = document.createElement("div"); card.className = "mod-mini-card";
     const modIcon = esc(safeUrl(m.icon) || "assets/mod-controls.png");
     card.innerHTML = `
-      <div class="mod-mini-left"><img src="${modIcon}" class="mod-mini-thumb" alt="${esc(m.name)}" /><div class="mod-mini-name">${esc(m.name)}</div></div>
+      <div class="mod-mini-left"><img src="${modIcon}" class="mod-mini-thumb" alt="${esc(m.name)}" /><div style="min-width:0;"><div class="mod-mini-name">${esc(m.name)}</div><div class="mod-mini-reach">${modReachChip(m, "", true)}</div></div></div>
       <div style="display:flex;align-items:center;gap:6px;">
         <label class="grey-switch"><input type="checkbox" ${m.enabled ? "checked" : ""} data-toggle-id="${esc(m.id)}" /><span class="slider"></span></label>
         <button class="raised-btn raised-xs" data-config-id="${esc(m.id)}">Edit</button>
@@ -1913,7 +1971,7 @@ function renderHomeLower() {
     if (CHAT && CHAT.messages_by_room) Object.entries(CHAT.messages_by_room).forEach(([rid, arr]) => arr.forEach((m) => msgs.push({ ...m, room_id: rid })));
     msgs.sort((a, b) => (b.ts || 0) - (a.ts || 0));
     const hdr = document.createElement("div"); hdr.className = "news-item";
-    hdr.innerHTML = `<div class="news-title"><span>${Number(CHAT?.rooms?.length || 5)} P2P Channels Active</span><span class="news-tag">${Number(CHAT?.peers?.length || 0)} peer(s)</span></div><div class="news-body">UDP 18429 LAN/VPN discovery ready (${esc(CHAT?.local_addr || "http://127.0.0.1:18420")}).</div>`;
+    hdr.innerHTML = `<div class="news-title"><span>${(CHAT?.peers?.length || 0) > 0 ? `${Number(CHAT?.rooms?.length || 0)} chat rooms active` : "Chat ready"}</span><span class="news-tag">${Number(CHAT?.peers?.length || 0)} friend(s) connected</span></div><div class="news-body">UDP 18429 LAN/VPN discovery ready (${esc(CHAT?.local_addr || "http://127.0.0.1:18420")}).</div>`;
     pulseEl.appendChild(hdr);
     msgs.slice(0, 3).forEach((m) => {
       const d = document.createElement("div"); d.className = "news-item";
@@ -2209,6 +2267,16 @@ function renderPreflightChecklist(targetId) {
     ? `${blocking.length} required item(s) to fix: ${blocking.map((c) => c.label).join(", ")}.`
     : "Nothing required is missing. Orange rows marked Optional or Recommended can be left as they are.");
   box.appendChild(summary);
+  // Two groups: what playing needs (open) and builder tools (collapsed, optional).
+  const BUILD_IDS = ["python", "git", "cargo"];
+  const buildBox = document.createElement("details");
+  buildBox.className = "preflight-build-group";
+  const buildChecks = checks.filter((c) => BUILD_IDS.includes(c.id));
+  buildBox.innerHTML = `<summary>For building (optional): ${buildChecks.filter((c) => c.ok).length} of ${buildChecks.length} ready</summary>`;
+  const playHead = document.createElement("div");
+  playHead.className = "preflight-group-head";
+  playHead.textContent = "To play";
+  box.appendChild(playHead);
   checks.forEach((c) => {
     const need = preflightNeed(c);
     const row = document.createElement("div");
@@ -2229,8 +2297,9 @@ function renderPreflightChecklist(targetId) {
       </div>
       <span class="status-badge preflight-badge ${c.ok ? "ok" : need}">${badge}</span>
       ${fixHtml}`;
-    box.appendChild(row);
+    (BUILD_IDS.includes(c.id) ? buildBox : box).appendChild(row);
   });
+  if (buildChecks.length) box.appendChild(buildBox);
 }
 
 function renderCrashTriageBanner() {
@@ -2402,8 +2471,8 @@ function renderModsFull() {
     }
 
     card.innerHTML = `
-      <div class="rt-top"><div style="display:flex;gap:10px;align-items:center;"><img src="${modIcon}" style="width:40px;height:40px;border-radius:6px;" /><div><div class="rt-name">${esc(m.name)}${catPill}</div><div class="rt-meta">${esc(m.version)} · ${esc(m.author)} · #${Number(idx + 1)}</div></div></div><label class="grey-switch"><input type="checkbox" ${m.enabled ? "checked" : ""} data-toggle-id="${esc(m.id)}" /><span class="slider"></span></label></div>
-      <div class="rt-meta">${esc(m.description)}${m.runtime_support === "none_known" ? ` <span class="news-tag risk-tag" title="No current runtime reads this mod's settings">NO RUNTIME READS IT</span>` : ""}</div>
+      <div class="rt-top"><div style="display:flex;gap:10px;align-items:center;"><img src="${modIcon}" style="width:40px;height:40px;border-radius:6px;" /><div><div class="rt-name">${esc(m.name)}${catPill}</div><div class="rt-meta">Load order #${Number(idx + 1)}${modReachChip(m)}</div></div></div><label class="grey-switch"><input type="checkbox" ${m.enabled ? "checked" : ""} data-toggle-id="${esc(m.id)}" /><span class="slider"></span></label></div>
+      <div class="rt-meta">${esc(m.description)}${m.runtime_support === "none_known" && !STATE?.mod_reach?.[m.id] ? ` <span class="news-tag risk-tag" title="No current runtime reads this mod's settings">NO RUNTIME READS IT</span>` : ""}</div>
       ${conflictPills ? `<div style="display:flex;flex-wrap:wrap;gap:5px;">${conflictPills}</div>` : ""}
       <div class="rt-btns">
         <button class="raised-btn raised-xs" data-move-mod-up="${esc(m.id)}" ${idx === 0 ? "disabled" : ""} title="Move Earlier in Load Order">↑</button>
@@ -2414,6 +2483,21 @@ function renderModsFull() {
     grid.appendChild(card);
   });
   if (WAREHOUSE_DATA) renderWarehouse();
+}
+
+// "2 of 3 settings reach KLBF Lab · Custom mode only": what a mod's settings really do on the active runtime.
+function modReachChip(m, lead = " · ", short = false) {
+  const r = STATE?.mod_reach?.[m.id];
+  const rtName = String(STATE?.active_runtime_info?.name || "this runtime").split(" (")[0];
+  const native = STATE?.active_launch_mode === "native";
+  if (!r) return "";
+  if (!r.total) return `${lead}<span class="news-tag" title="This mod only stages files; it sets no runtime settings.">FILES ONLY</span>`;
+  if (!r.known) return `${lead}<span class="news-tag" title="ViceDeck has no settings list for ${esc(rtName)} yet.">REACH UNKNOWN</span>`;
+  const cls = r.used ? "" : " risk-tag";
+  const mode = native && r.used ? " · Custom mode only" : "";
+  const tip = native ? "Native launch uses the runtime's own settings, so mod settings apply only in Custom launch mode." : `Settings ${esc(rtName)} reads, from its source code.`;
+  const text = short ? `${Number(r.used)}/${Number(r.total)} settings reach${native && r.used ? " · Custom only" : ""}` : `${Number(r.used)} of ${Number(r.total)} settings reach ${esc(rtName)}${mode}`;
+  return `${lead}<span class="news-tag${cls}" title="${short ? `${Number(r.used)} of ${Number(r.total)} settings reach ${esc(rtName)}. ` : ""}${tip}">${text}</span>`;
 }
 
 function renderSettings() {
@@ -3126,8 +3210,8 @@ function pollReconnectAfterRestart(kind = "restart") {
 
 async function applyWindowCompound(compound) {
   const [dm, ws] = compound.split(":");
-  const res = await api("/api/settings", "POST", { display_mode: dm, window_size: ws || "800x450", fullscreen: dm === "fullscreen" });
-  if (res.ok) { STATE = res.state; renderAll(); showToast(`Window mode: ${dm} (${ws || "800x450"})`); }
+  const res = await api("/api/settings", "POST", { display_mode: dm, window_size: ws || DEFAULT_WINDOW_SIZE, fullscreen: dm === "fullscreen" });
+  if (res.ok) { STATE = res.state; renderAll(); showToast(`Window mode: ${dm} (${ws || DEFAULT_WINDOW_SIZE})`); }
 }
 
 async function copyPromptBundleModal() {
@@ -3212,8 +3296,18 @@ function bindEvents() {
       // No runtime binary yet: fetch the prebuilt release automatically, then retry Play once.
       doPlay._fetching = true;
       try {
-        showToast(`No runtime yet. Downloading the latest ${res.runtime_id} release...`);
-        const dl = await api("/api/runtime/download-release", "POST", { runtime_id: res.runtime_id });
+        // Never download from PLAY without asking: show name, version, size and source first.
+        showToast("No runtime yet. Checking its latest release...");
+        const info = await api("/api/runtime/download-release", "POST", { runtime_id: res.runtime_id, info_only: true });
+        if (info.ok && info.info_only) {
+          const mb = info.size_bytes ? ` (${Math.max(1, Math.round(info.size_bytes / 1048576))} MB)` : "";
+          if (!confirm(`The runtime isn't downloaded yet.\n\nDownload ${info.name} ${info.tag}${mb} from ${info.source}?\nFile: ${info.asset}`)) {
+            showToast("Not downloaded. Get a runtime in the setup wizard (step 3) when you're ready.");
+            return;
+          }
+          showToast(`Downloading ${info.name} ${info.tag}...`);
+        }
+        const dl = info.ok ? await api("/api/runtime/download-release", "POST", { runtime_id: res.runtime_id }) : info;
         if (dl.ok) {
           if (dl.state) { STATE = dl.state; renderAll(); }
           showToast(dl.message || "Runtime downloaded. Launching...");
@@ -3230,7 +3324,11 @@ function bindEvents() {
         return;
       } finally { doPlay._fetching = false; }
     }
-    if (!res.ok) { showToast(res.error); if (res.needs_runtime) { switchTab("repositories"); } }
+    if (!res.ok) {
+      showToast(res.error);
+      if (res.needs_game) { if (window.VDGuide?.openWizard) window.VDGuide.openWizard(1); else switchTab("settings"); }
+      else if (res.needs_runtime) { switchTab("repositories"); }
+    }
     else { showToast(insideDev ? "Opening inside Developer Dashboard..." : "Launching Miami Simulator..."); if (insideDev) { switchTab("dev"); switchDevSubTab("viewport"); } await refreshState(); }
   };
   const doStop = async () => { await api("/api/stop", "POST", {}); await refreshState(); showToast("Stopped session cleanly."); };
@@ -3240,7 +3338,16 @@ function bindEvents() {
     await refreshState();
   });
 
-  $("footerPlayBtn").addEventListener("click", () => doPlay(STATE?.config?.display_mode === "dev_docked"));
+  $("footerPlayBtn").addEventListener("click", () => {
+    const pr = STATE?.play_ready;
+    if (pr && !pr.ready && pr.missing?.length) {
+      // Open the first thing PLAY still needs instead of failing.
+      const step = Number(pr.missing[0].wizard_step || 1);
+      if (window.VDGuide?.openWizard) window.VDGuide.openWizard(step); else switchTab("settings");
+      return;
+    }
+    doPlay(STATE?.config?.display_mode === "dev_docked");
+  });
   $("devLaunchInsideBtn")?.addEventListener("click", () => doPlay(true));
   $("heroSetupFilesBtn")?.addEventListener("click", () => switchTab("settings"));
   $("heroSetupWizardBtn")?.addEventListener("click", openSetupWizard);

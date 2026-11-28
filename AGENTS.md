@@ -103,7 +103,9 @@ Most customizations are **data in `app/config.example.json`**, not code. Prefer 
 10. Only claim a setting works if a runtime reads it: `app/runtime_caps.json` lists the names each runtime's source
    reads, and `tests/test_runtime_caps.py` fails when a shipped preset or mod uses a name no runtime reads.
    Runtimes start natively by default (`app/runtime_adapters.json`); a new runtime gets an adapter whose default
-   command equals its author's documented direct start (`tests/test_runtime_adapters.py`).
+   command equals its author's documented direct start (`tests/test_runtime_adapters.py`). Overrides are adapter
+   `flags` with either a CLI `arg` or a `VICTORY_*` `env`, plus a `group`; the Graphics page builds itself from them.
+   UI controls that have no effect in the current launch mode are dimmed with the reason, never left looking live.
 
 **Code and content**
 11. Standard library only in `app/`. `pywebview` stays optional. No new runtime dependencies without the maintainer's OK.
