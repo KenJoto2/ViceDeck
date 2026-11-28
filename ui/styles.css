@@ -1363,3 +1363,51 @@ body[data-settings-mode="advanced"] .settings-simple { display: none; }
 .footer-add-game { width: 100%; min-height: 38px; justify-content: center; }
 #footerAddGameBtn.hidden, #footerGameSelect.hidden { display: none; }
 .ss-pair select, .ss-row > select { min-width: 0; width: 100%; }
+
+/* Phase 13: News, themed. One accent per source; line icons; quiet chrome, color only where it means something. */
+.news-v2 { --np-pw: #f5a642; --np-gh: #a78bfa; --np-so: #f472b6; --np-up: #38d9a9; }
+.news-v2 .nh-title { display: inline-flex; align-items: center; gap: 9px; font-family: var(--font-display); font-size: 15px; letter-spacing: 0.2px; }
+.news-v2 .nh-ico { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; color: var(--vice-accent-1); background: color-mix(in srgb, var(--vice-accent-1) 14%, transparent); }
+.news-v2 .nh-ico.nh-accent2 { color: var(--np-up); background: color-mix(in srgb, var(--np-up) 14%, transparent); }
+.news-v2 .nh-ico svg { width: 15px; height: 15px; }
+.news-v2 .news-head { gap: 10px; }
+.news-v2 .news-search { width: 180px; }
+.news-mood-label { display: inline-flex; align-items: center; gap: 8px; }
+.news-src-filter { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 14px 4px; }
+.nsf { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--border-subtle); background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 650; cursor: pointer; }
+.nsf:hover { border-color: var(--border-highlight); color: var(--text-main); }
+.nsf.active { background: var(--bg-elev); color: var(--text-main); border-color: var(--border-highlight); }
+.nsf-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.nsf-portwatch .nsf-dot { background: var(--np-pw); } .nsf-github .nsf-dot { background: var(--np-gh); } .nsf-social .nsf-dot { background: var(--np-so); }
+.nsf-count { font-size: 11px; color: var(--text-subtle); font-variant-numeric: tabular-nums; }
+.news-post { --acc: var(--np-so); display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 12px; padding: 12px 12px 10px; border-radius: 12px; border: 1px solid var(--border-subtle); background: color-mix(in srgb, var(--bg-elev) 55%, transparent); transition: border-color .15s; }
+.news-post:hover { border-color: color-mix(in srgb, var(--acc) 45%, var(--border-subtle)); }
+.news-post.np-portwatch { --acc: var(--np-pw); } .news-post.np-github { --acc: var(--np-gh); }
+.np-icon { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: var(--acc); background: color-mix(in srgb, var(--acc) 13%, transparent); }
+.np-icon svg { width: 18px; height: 18px; }
+.np-head { display: flex; align-items: baseline; gap: 10px; }
+.np-kicker { font-size: 11px; font-weight: 750; letter-spacing: 0.5px; text-transform: uppercase; color: var(--acc); }
+.np-date { margin-left: auto; font-size: 11.5px; color: var(--text-subtle); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.np-title { font-size: 14.5px; font-weight: 700; color: var(--text-main); margin-top: 2px; word-break: break-word; }
+.np-body { font-size: 12.5px; color: var(--text-muted); margin-top: 3px; line-height: 1.45; }
+.np-sample { font-size: 10.5px; font-weight: 600; color: var(--text-subtle); border: 1px dashed var(--border-highlight); border-radius: 6px; padding: 0 5px; margin-left: 4px; }
+.np-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.np-spacer { flex: 1; }
+.np-score { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.np-score-bar { width: 54px; height: 4px; border-radius: 4px; background: var(--bg-input); overflow: hidden; display: inline-block; }
+.np-score-bar > span { display: block; height: 100%; background: var(--acc); }
+.np-sent { display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; font-weight: 650; }
+.np-sent svg { width: 12px; height: 12px; }
+.np-sent.pos { color: var(--accent-green); } .np-sent.neg { color: var(--accent-red); }
+.np-act { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 650; cursor: pointer; }
+.np-act svg { width: 13px; height: 13px; }
+.np-act:hover:not(.done) { color: var(--text-main); background: var(--bg-elev); border-color: var(--border-subtle); }
+.np-act.done { color: var(--accent-green); cursor: default; }
+.np-act.icon-only { padding: 0 7px; }
+.np-act:focus-visible, .nsf:focus-visible { outline: 2px solid var(--vice-accent-1); outline-offset: 2px; }
+.np-empty { padding: 18px 4px; }
+.news-v2 .news-card-entry { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; --acc: var(--np-up); }
+.news-v2 .news-card-entry.nu-release { --acc: var(--vice-accent-1); } .news-v2 .news-card-entry.nu-mods { --acc: var(--np-gh); } .news-v2 .news-card-entry.nu-portwatch { --acc: var(--np-pw); }
+.nu-icon { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: var(--acc); background: color-mix(in srgb, var(--acc) 13%, transparent); }
+.nu-icon svg { width: 16px; height: 16px; }
+.nu-kicker { font-size: 10.5px; font-weight: 750; letter-spacing: 0.5px; text-transform: uppercase; color: var(--acc); margin-bottom: 2px; }

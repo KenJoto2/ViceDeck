@@ -5,6 +5,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for `launcher_version` (in `app/config.example.json`).
 Release tags (`vX.Y.Z`) trigger `.github/workflows/release.yml`.
 
+## [Unreleased] — Phase 13: a News feed that looks like ViceDeck and does something
+
+### Changed
+- **Community feed.** Each post has a line icon and an accent color for its source (PortWatch amber, GitHub violet, X and feeds pink). The header names the source and what happened ("PortWatch · new effort spotted", "GitHub · new commits"), the repo is the title, and hashtags are no longer repeated. Sentiment only shows when a post reads positive or negative. PortWatch posts show their substance score as a small bar.
+- **Actions on every post:** Open (on GitHub), **Follow** (adds the repo to Repositories > My list without leaving News; shows "Following" once added), View post, and Copy link.
+- **Source chips with counts** (All, PortWatch, GitHub, X & feeds) replace the sentiment filter. Search stays.
+- Section headers have small icons. ViceDeck updates show a colored kind label (Release, Mods, PortWatch) with a matching icon.
+
 ## [Unreleased] — Phase 12: Simple and Advanced settings, and a GAME FILES button
 
 ### Changed

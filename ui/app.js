@@ -1988,6 +1988,51 @@ async function loadTwitterSentiment(force = false) {
   } catch (_) {}
 }
 
+// News posts: minimal line icons (24px viewBox, currentColor) and a parsed view of each post.
+const NEWS_ICONS = {
+  portwatch: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="M12 12l5.5-5.5"/></svg>',
+  github: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5.5" r="2.2"/><circle cx="6" cy="18.5" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 7.7v8.6M18 10.2c0 4-6 3.3-11 6.6"/></svg>',
+  chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 5.5h15v10h-8l-4 3.5v-3.5h-3z"/></svg>',
+  release: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z"/></svg>',
+  mods: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.8"/><rect x="13" y="4" width="7" height="7" rx="1.8"/><rect x="4" y="13" width="7" height="7" rx="1.8"/><path d="M16.5 13.5v6M13.5 16.5h6"/></svg>',
+  update: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V6M6.5 11.5L12 6l5.5 5.5"/></svg>',
+  ext: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 5h5v5M19 5l-8 8M17 14v5H5V7h5"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V5.5a1 1 0 0 0-1-1h-9a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h3"/></svg>',
+  up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 14l6-6 6 6"/></svg>',
+  down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 10l6 6 6-6"/></svg>',
+};
+let TW_SRC_FILTER = "all";
+function newsPostInfo(t) {
+  const src = `${t.source || ""} ${t.display_name || ""} ${t.handle || ""}`.toLowerCase();
+  const kind = /portwatch/.test(src) ? "portwatch" : /github|repo activity|commit/.test(src) ? "github" : "social";
+  let text = String(t.text || "");
+  const tags = (t.tags || []).map(String);
+  // Hashtags are already in the tag list: drop them from the end of the text so they are not shown twice.
+  text = text.replace(/(\s*#[\w-]+)+\s*$/u, "").trim();
+  const repoM = /(?:github\.com\/)?\b([A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]*)\b/.exec(text);
+  const repo = repoM && !/^(https?:|www\.)/i.test(repoM[1]) ? repoM[1].replace(/[.)]+$/, "") : "";
+  const scoreM = /substance\s+(\d{1,3})/i.exec(text);
+  let title = t.display_name || t.handle || "Community";
+  let body = text;
+  let kicker = kind === "portwatch" ? "PortWatch" : kind === "github" ? "GitHub" : (t.source || "Community");
+  if (kind === "portwatch" && repo) {
+    title = repo;
+    kicker = /spotted/i.test(text) ? "PortWatch · new effort spotted" : "PortWatch";
+    body = /possible effort/i.test(text) ? "Possible new effort, not reviewed yet." : text.replace(repo, "").replace(/\(.*?\)/g, "").replace(/^\W+/, "").trim();
+  } else if (kind === "github" && repo) {
+    title = repo;
+    kicker = "GitHub · new commits";
+    body = text.replace(/^New commit activity on [^:]+:\s*/i, "");
+  } else if (kind === "social") {
+    kicker = `${t.display_name || t.handle || "Post"}${t.handle && t.display_name ? ` · ${t.handle}` : ""}`;
+    title = text.length > 110 ? `${text.slice(0, 107)}...` : text;
+    body = text.length > 110 ? text : "";
+  }
+  return { t, kind, repo, score: scoreM ? Number(scoreM[1]) : null, title, body, kicker, tags, url: safeUrl(t.url) || "" };
+}
+
 function renderTwitterSentiment() {
   if (!TWITTER_STATE) return;
   const sent = TWITTER_STATE.sentiment || {};
@@ -2024,28 +2069,42 @@ function renderTwitterSentiment() {
   const listEl = $("twTweetList");
   if (!listEl) return;
   const q = ($("twSearchInput")?.value || "").trim().toLowerCase();
-  const filtered = (TWITTER_STATE.tweets || []).filter((t) => {
-    if (TW_SENT_FILTER !== "all" && t.sentiment !== TW_SENT_FILTER) return false;
-    if (q && !`${t.handle} ${t.display_name} ${t.text} ${(t.tags || []).join(" ")}`.toLowerCase().includes(q)) return false;
+  const all = (TWITTER_STATE.tweets || []).map(newsPostInfo);
+  // Source chips with live counts.
+  const counts = { all: all.length, portwatch: 0, github: 0, social: 0 };
+  all.forEach((p) => { counts[p.kind] = (counts[p.kind] || 0) + 1; });
+  document.querySelectorAll("#twSourceFilter [data-twsrc]").forEach((b) => {
+    const c = b.querySelector(".nsf-count"); if (c) c.textContent = String(counts[b.dataset.twsrc] || 0);
+    b.classList.toggle("active", b.dataset.twsrc === TW_SRC_FILTER);
+  });
+  const filtered = all.filter((p) => {
+    if (TW_SRC_FILTER !== "all" && p.kind !== TW_SRC_FILTER) return false;
+    if (q && !`${p.t.handle} ${p.t.display_name} ${p.t.text} ${(p.t.tags || []).join(" ")}`.toLowerCase().includes(q)) return false;
     return true;
   });
-  listEl.innerHTML = filtered.length ? "" : `<div class="muted">No tweets match this sentiment or keyword filter.</div>`;
-  filtered.forEach((t) => {
-    const card = document.createElement("div");
-    card.className = "tweet-card";
-    const initCh = (t.handle || t.display_name || "V").replace(/^@/, "").slice(0, 2).toUpperCase();
-    const sentCls = t.sentiment === "bullish" ? "bullish" : t.sentiment === "cautious" ? "cautious" : "neutral";
-    const safeTweetUrl = safeUrl(t.url);
-    const linkHtml = safeTweetUrl ? `<a href="${esc(safeTweetUrl)}" target="_blank" rel="noopener noreferrer" style="color:#f472b6;text-decoration:none;font-weight:700;">View on X ↗</a>` : "";
+  listEl.innerHTML = filtered.length ? "" : `<div class="muted np-empty">Nothing matches. Try another source or clear the search.</div>`;
+  const tracked = new Set((STATE?.config?.tracked_repos || []).map((r) => String(r.repo || "").toLowerCase()));
+  filtered.forEach((p) => {
+    const t = p.t;
+    const card = document.createElement("article");
+    card.className = `news-post np-${p.kind}`;
+    const isTracked = p.repo && tracked.has(p.repo.toLowerCase());
+    const sent = String(t.sentiment || "neutral").toLowerCase();
+    const sentChip = sent === "bullish" ? `<span class="np-sent pos" title="Reads positive">${NEWS_ICONS.up} Positive</span>` : sent === "cautious" ? `<span class="np-sent neg" title="Reads negative">${NEWS_ICONS.down} Negative</span>` : "";
+    const score = p.score != null ? `<span class="np-score" title="PortWatch substance score: how much real work the repo shows (0-100)">Substance <span class="np-score-bar"><span style="width:${Math.max(4, Math.min(100, p.score))}%"></span></span>${p.score}</span>` : "";
+    const actions = [
+      p.repo ? `<button type="button" class="np-act" data-np-open="https://github.com/${esc(p.repo)}" title="Open on GitHub">${NEWS_ICONS.ext}<span>Open</span></button>` : "",
+      p.repo ? (isTracked ? `<span class="np-act done" title="Already in your Repositories list">${NEWS_ICONS.check}<span>Following</span></span>` : `<button type="button" class="np-act" data-np-follow="${esc(p.repo)}" title="Add to your Repositories list">${NEWS_ICONS.plus}<span>Follow</span></button>`) : "",
+      p.url && (!p.repo || !p.url.includes(p.repo)) ? `<button type="button" class="np-act" data-np-open="${esc(p.url)}" title="Open the original post">${NEWS_ICONS.ext}<span>View post</span></button>` : "",
+      (p.repo || p.url) ? `<button type="button" class="np-act icon-only" data-np-copy="${esc(p.repo ? `https://github.com/${p.repo}` : p.url)}" title="Copy link" aria-label="Copy link">${NEWS_ICONS.copy}</button>` : "",
+    ].join("");
     card.innerHTML = `
-      <div class="tweet-avatar">${esc(initCh)}</div>
-      <div class="tweet-body-col">
-        <div class="tweet-head">
-          <div><strong style="color:#f4f6fa;">${esc(t.display_name || t.handle)}</strong> <span class="muted">${t.handle ? `${esc(t.handle)} · ` : ""}${esc(t.source || "Pulse")} · ${esc(t.age || "Today")}</span>${t.sample ? ` <span class="news-tag x-example" title="Built-in offline sample, not a post from X">SAMPLE</span>` : ""}</div>
-          <span class="sent-pill ${sentCls}">${esc(({ bullish: "Positive", cautious: "Negative" })[String(t.sentiment || "neutral").toLowerCase()] || "Neutral")}</span>
-        </div>
-        <div class="tweet-text">${esc(t.text || "")}</div>
-        <div class="tweet-foot"><span>${esc((t.tags || []).join(" "))}</span>${linkHtml}</div>
+      <div class="np-icon" aria-hidden="true">${NEWS_ICONS[p.kind === "social" ? "chat" : p.kind]}</div>
+      <div class="np-main">
+        <div class="np-head"><span class="np-kicker">${esc(p.kicker)}</span><span class="np-date">${esc(t.age || "")}</span></div>
+        <div class="np-title">${esc(p.title)}${t.sample ? ` <span class="np-sample" title="Built-in offline example, not a live post">example</span>` : ""}</div>
+        ${p.body ? `<div class="np-body">${esc(p.body)}</div>` : ""}
+        <div class="np-foot">${score}${sentChip}<span class="np-spacer"></span>${actions}</div>
       </div>`;
     listEl.appendChild(card);
   });
@@ -2089,8 +2148,11 @@ function renderHomeLower() {
   if (fullNewsEl) {
     fullNewsEl.innerHTML = "";
     (cfg.news || []).forEach((n) => {
-      const card = document.createElement("div"); card.className = "news-card-entry";
-      card.innerHTML = `<div class="news-title"><span>${esc(n.title)}</span><span class="news-tag">${esc(n.tag || "UPDATE")}</span></div><div class="news-body">${esc(n.body)}</div>`;
+      const card = document.createElement("div");
+      const tag = String(n.tag || "UPDATE").toUpperCase();
+      const k = /RELEASE|VERSION/.test(tag) ? "release" : /MOD/.test(tag) ? "mods" : /PORTWATCH/.test(tag) ? "portwatch" : "update";
+      card.className = `news-card-entry nu-${k}`;
+      card.innerHTML = `<div class="nu-icon" aria-hidden="true">${NEWS_ICONS[k]}</div><div class="nu-main"><div class="nu-kicker">${esc(tag.charAt(0) + tag.slice(1).toLowerCase())}${n.date ? ` · ${esc(n.date)}` : ""}</div><div class="news-title"><span>${esc(n.title)}</span></div><div class="news-body">${esc(n.body)}</div></div>`;
       fullNewsEl.appendChild(card);
     });
   }
@@ -4446,6 +4508,18 @@ function bindEvents() {
   $("cancelDownloadFlowBtn")?.addEventListener("click", () => $("downloadFlowModal")?.classList.add("hidden"));
   $("dlZipAgainBtn")?.addEventListener("click", () => openDownloadFlowModal(true));
   $("dlFlowOpenGuideBtn")?.addEventListener("click", () => { $("downloadFlowModal")?.classList.add("hidden"); switchTab("guide"); });
+  document.querySelectorAll("#twSourceFilter [data-twsrc]").forEach((b) => b.addEventListener("click", () => { TW_SRC_FILTER = b.dataset.twsrc || "all"; renderTwitterSentiment(); }));
+  $("twTweetList")?.addEventListener("click", async (e) => {
+    const open = e.target.closest("[data-np-open]"), fol = e.target.closest("[data-np-follow]"), cp = e.target.closest("[data-np-copy]");
+    if (open) { const r = await api("/api/open-external", "POST", { url: open.dataset.npOpen }); if (r && r.ok === false) window.open(open.dataset.npOpen, "_blank", "noopener"); }
+    if (cp) { try { await navigator.clipboard.writeText(cp.dataset.npCopy); showToast("Link copied."); } catch (_) { showToast(cp.dataset.npCopy); } }
+    if (fol) {
+      fol.disabled = true;
+      const r = await api("/api/workshop/import-repos", "POST", { text: fol.dataset.npFollow, pin: false });
+      if (r?.ok) { STATE = r.state; renderTwitterSentiment(); showToast(`Following ${fol.dataset.npFollow}. It's in Repositories > My list.`); }
+      else { fol.disabled = false; showToast(r?.error || "Could not follow that repo."); }
+    }
+  });
   document.querySelectorAll("#twSentimentFilter .seg-btn[data-twsent]").forEach((b) => {
     b.addEventListener("click", () => {
       TW_SENT_FILTER = b.dataset.twsent || "all";
