@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="update-flow.css" />
   <link rel="stylesheet" href="guide.css" />
   <link rel="stylesheet" href="agent-kit.css" />
+  <link rel="stylesheet" href="claude-console.css" />
 </head>
 <body>
   <div class="app-shell">
@@ -700,8 +701,8 @@
                 <div class="dev-viewport-box" id="devGameViewport">
                   <img id="devLiveImg" class="dev-live-img hidden" alt="Live Viewport" />
                   <div class="dev-vp-placeholder" id="devVpPlaceholder">
-                    <div class="dev-vp-title">In-Launcher Game Debug Viewport</div>
-                    <div class="muted">Click <strong>Open Inside ViceDeck</strong> to run Miami Simulator inside Developer Dashboard alongside live telemetry and process logs.</div>
+                    <div class="dev-vp-title" id="devVpTitle">Play inside ViceDeck</div>
+                    <div class="muted" id="devVpNote"><strong>Open Inside ViceDeck</strong> starts the game in this box, next to its live log. Click the game to play; <strong>Pop Out</strong> gives it its own window.</div>
                   </div>
                 </div>
               </div>
@@ -710,6 +711,11 @@
                 <div class="card-head">
                   <span>PROCESS LOG &amp; PROMPT BUNDLE</span>
                   <div class="pane-actions">
+                    <select id="logLevelSel" class="grey-input rect-sm" title="Which lines to show">
+                      <option value="important">Important</option>
+                      <option value="problems">Problems only</option>
+                      <option value="all">Everything</option>
+                    </select>
                     <input type="text" id="logFilterInput" class="rect-input rect-sm" placeholder="Filter logs..." />
                     <button class="raised-btn raised-sm" id="copyPromptBtn">Copy Prompt Bundle</button>
                   </div>
@@ -1980,5 +1986,6 @@
   <script src="settings-simple.js"></script>
   <script src="sessions.js"></script>
   <script src="home-bg.js"></script>
+  <script src="claude-console.js"></script>
 </body>
 </html>

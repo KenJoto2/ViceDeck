@@ -23,6 +23,7 @@ def test_prompts_are_answered_no_and_the_game_starts():
                             stderr=subprocess.STDOUT, text=True)
     server._answer_engine_prompts(proc)
     out = proc.stdout.read()
+    proc.stdout.close()
     proc.wait(timeout=10)
     assert "answers 'n' 'n'" in out and "game running" in out
 

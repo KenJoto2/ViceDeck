@@ -105,6 +105,13 @@ Your play folder picks it up through **Restart to Update**, because it follows y
 - Turn on GitHub Pages for a web preview of your edition.
 - Think a change would help everyone? Open a pull request to the original project too.
 
+## Or: let Claude drive the deck you're playing
+
+You don't have to fork to get help. **Developer Dashboard → Claude Console** connects Claude Desktop or Claude Code
+to your running ViceDeck. Claude can read your status, logs and FPS, track goals like *steady 60 fps*, and, if you
+turn on **Game control**, switch presets, run benchmarks and plan your own MegaFork. The console also has a prompt
+area that runs Claude right inside ViceDeck. See [CLAUDE_CONSOLE.md](CLAUDE_CONSOLE.md).
+
 ## Keep your fork current
 
 Every so often, paste the **Pull in upstream updates** prompt. The agent merges the original project's fixes into a

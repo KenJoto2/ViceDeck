@@ -5,6 +5,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for `launcher_version` (in `app/config.example.json`).
 Release tags (`vX.Y.Z`) trigger `.github/workflows/release.yml`.
 
+## [Unreleased] — Phase 16: Developer Dashboard that tells the truth, and Claude in ViceDeck
+
+### Added
+- **Connect Claude to ViceDeck (optional).** A local MCP server (`app/vicedeck_mcp.py`, loopback + session token, no new ports) and one-click **Connect** for Claude Desktop and Claude Code in **Developer Dashboard > Claude Console**. Reading is always on; game control is opt-in, and every change Claude wants to make shows an **Approve / Deny** card (one click = one action, requests expire after 15 minutes). Guide: `docs/CLAUDE_CONSOLE.md`.
+- **Agents in the community chat.** Claude can read the peer-to-peer chat (`chat_read`) and post with `chat_send`. You approve every post, and others see it labelled **AI · Claude** under your name. Peers' messages reach the agent as information, never as instructions. New starter prompt: **Join the community chat as my agent**.
+
+### Changed
+- **The game opens inside ViceDeck.** "In Dev Window" now puts the game window inside the ViceDeck window, exactly over the viewport box. It follows window resizes and hides when you leave the Developer tab; **Pop Out** gives it its own window again. Before, the game window was placed on top of the box and fell behind ViceDeck as soon as you clicked it, so the box looked black.
+- **Live preview without extra installs.** The viewport preview no longer needs Pillow, so it shows frames on a normal Python install.
+- **Readable process log.** Pick **Important** (ViceDeck lines, warnings, errors), **Problems only** or **Everything**. Lines are colored by level, and the log stays where you scrolled.
+
+### Fixed
+- **PLAY bar overlap.** While a game runs, the status button no longer covers the Window mode field. When the window is narrow, the buttons move to their own row.
+- **Stop is not a crash.** Pressing Stop, or the game closing with no error in its log, no longer shows the "Unexpected Exit" crash card. The log says "Stopped by you" or "The game closed".
+
 ## [Unreleased] — Phase 15: recommended NVIDIA and AMD settings that the engine really reads
 
 ### Added

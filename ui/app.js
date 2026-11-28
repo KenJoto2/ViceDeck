@@ -1455,6 +1455,7 @@ function getViewportRectPayload() {
   if (r.width < 120 || r.height < 80) return null;
   const dpr = window.devicePixelRatio || 1;
   return {
+    left: r.left, top: r.top, width: r.width, height: r.height, dpr,
     client_x: Math.round(r.left * dpr), client_y: Math.round(r.top * dpr),
     x: Math.round((window.screenX + r.left) * dpr), y: Math.round((window.screenY + r.top) * dpr),
     w: Math.round(r.width * dpr), h: Math.round(r.height * dpr),
@@ -1491,7 +1492,18 @@ function switchDevSubTab(subId) {
   syncLiveFramePolling();
 }
 
+function renderDevViewportNote() {
+  const t = $("devVpTitle"), n = $("devVpNote");
+  if (!t || !n) return;
+  const running = STATE?.status === "RUNNING";
+  if (!running) { t.textContent = "Play inside ViceDeck"; n.innerHTML = "<strong>Open Inside ViceDeck</strong> starts the game in this box, next to its live log. Click the game to play; <strong>Pop Out</strong> gives it its own window."; return; }
+  if (STATE?.embedded_in_launcher) { t.textContent = "The game is here"; n.textContent = "If this box stays empty, press Pop Out and tell us: some engines can't draw inside another window."; return; }
+  t.textContent = "The game is in its own window";
+  n.innerHTML = "<strong>Embed Native</strong> puts it in this box. Until then a preview shows here when Windows lets ViceDeck capture it.";
+}
+
 function syncLiveFramePolling() {
+  renderDevViewportNote();
   const devOpen = $("tab-dev")?.classList.contains("active") && $("devsub-viewport")?.classList.contains("active");
   const running = STATE?.status === "RUNNING";
   if (!PAGES_MODE && devOpen && running && !STATE?.embedded_in_launcher) {
@@ -1561,6 +1573,7 @@ function renderStatusControls(status, hw, tel) {
     $("sideStatusBadge").className = `status-badge ${bad ? "setup" : "running"}`;
     $("sideStatusText").textContent = liveTxt;
     $("footerPlayingText").textContent = liveTxt;
+    $("footerPlayingBtn").title = liveTxt;
   } else if (building) {
     $("sideStatusBadge").textContent = "BUILD"; $("sideStatusBadge").className = "status-badge";
     $("sideStatusDot").className = "status-dot building";
@@ -2207,7 +2220,7 @@ function renderChatAll() {
     if (m.type === "fork_push" && m.fork) {
       extra = `<div class="chat-fork-embed"><div class="news-title"><span>${esc(m.fork.label || m.fork.repo_key)} · <code>${esc(m.fork.branch)}</code></span><span class="news-tag">${esc(m.fork.sha || "HEAD")}</span></div><div class="news-body">${esc(m.fork.subject || "")}</div><div class="pane-actions" style="margin-top:3px;"><button class="raised-btn raised-xs" data-copy-sha="${esc(m.fork.sha || "")}">Copy SHA</button>${m.fork.remote_url ? `<button class="raised-btn raised-xs" data-copy-remote="${esc(m.fork.remote_url)}">Copy Remote</button>` : ""}</div></div>`;
     }
-    row.innerHTML = `<div class="chat-avatar">${esc(avatarInitials(m.author))}</div><div class="chat-row-body"><div class="chat-msg-head"><span class="chat-msg-author">${esc(m.author || "Peer")}</span><span class="chat-msg-time">${esc(tsStr)}</span></div><div class="chat-msg-text">${esc(m.text || "")}</div>${extra}</div>`;
+    row.innerHTML = `<div class="chat-avatar">${esc(avatarInitials(m.author))}</div><div class="chat-row-body"><div class="chat-msg-head"><span class="chat-msg-author">${esc(m.author || "Peer")}</span>${m.agent ? `<span class="chat-agent-badge" title="Written by an AI agent (${esc(m.agent)}) for ${esc(m.author || "this person")}">AI · ${esc(m.agent)}</span>` : ""}<span class="chat-msg-time">${esc(tsStr)}</span></div><div class="chat-msg-text">${esc(m.text || "")}</div>${extra}</div>`;
     feed.appendChild(row);
   });
   feed.scrollTop = feed.scrollHeight;
@@ -3079,11 +3092,33 @@ function renderMegaForkStudio() {
   });
 }
 
+// Engine lines look like "2026-11-28T22:36:03.107Z  INFO target: message". Important view keeps ViceDeck's own
+// lines ([launcher], [watch], ...), warnings, errors and plain lines (panics, prompts); Everything shows all output.
+const LOG_TRACE_RE = /^(\d{4}-\d\d-\d\dT[\d:.]+Z)\s+(TRACE|DEBUG|INFO|WARN|ERROR)\s+([\w:]+):?\s?(.*)$/;
+function logLineInfo(line) {
+  const m = LOG_TRACE_RE.exec(line);
+  if (m) return { level: m[2].toLowerCase(), time: m[1].slice(11, 19), src: m[3].replace(/^victory_gpu::/, ""), msg: m[4] };
+  const tag = /^\[(\w[\w:-]*)\]/.exec(line);
+  const lvl = /\b(error|panic|failed|fatal)\b/i.test(line) ? "error" : tag ? "vd" : line.startsWith(" ") ? "info" : "plain";
+  return { level: lvl, time: "", src: tag ? tag[1] : "", msg: line };
+}
 function renderLogs() {
   const pre = $("drawerLog"); if (!pre || !STATE) return;
   const f = ($("logFilterInput")?.value || "").trim().toLowerCase();
-  pre.textContent = (STATE.log_tail || []).filter((l) => !f || l.toLowerCase().includes(f)).slice(-120).join("\n");
-  pre.scrollTop = pre.scrollHeight;
+  const mode = $("logLevelSel")?.value || "important";
+  const atBottom = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 40;
+  const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  const rows = [];
+  for (const l of STATE.log_tail || []) {
+    if (f && !l.toLowerCase().includes(f)) continue;
+    const i = logLineInfo(l);
+    if (mode === "important" && (i.level === "info" || i.level === "debug" || i.level === "trace")) continue;
+    if (mode === "problems" && !(i.level === "warn" || i.level === "error")) continue;
+    rows.push(`<span class="lg lg-${i.level}">${i.time ? `<span class="lg-t">${i.time}</span> ` : ""}${i.src && i.time ? `<span class="lg-s">${esc(i.src)}</span> ` : ""}${esc(i.time ? i.msg : l)}</span>`);
+  }
+  const hidden = (STATE.log_tail || []).length - rows.length;
+  pre.innerHTML = rows.slice(-200).join("\n") + (mode !== "all" && hidden > 0 && !f ? `\n<span class="lg lg-note">${hidden} engine detail line(s) hidden. Pick "Everything" to see them.</span>` : "");
+  if (atBottom) pre.scrollTop = pre.scrollHeight;
 }
 
 function scheduleRenderLogs() {
@@ -3676,7 +3711,22 @@ function bindEvents() {
   const doFocus = async () => { const r = await api("/api/dev/dock-game", "POST", { mode: "center" }); showToast(r.ok ? "Focused game window." : r.error); };
   // The top-bar Focus button was removed (28 Nov); focusing stays in Developer → viewport (Pop Out) and Ctrl+K.
   $("focusGameBtn")?.addEventListener("click", doFocus);
-  $("devEmbedNativeBtn").addEventListener("click", async () => { const vp = getViewportRectPayload(); if (!vp) return showToast("Open Live Dev Viewport first."); const r = await api("/api/dev/embed-game", "POST", vp); showToast(r.message || "Embedded!"); });
+  $("devEmbedNativeBtn").addEventListener("click", async () => {
+    const vp = getViewportRectPayload(); if (!vp) return showToast("Open Live Dev Viewport first.");
+    const r = await api("/api/dev/embed-game", "POST", vp);
+    if (STATE) STATE.embedded_in_launcher = !!r.ok;
+    showToast(r.message || (r.ok ? "The game is shown inside ViceDeck." : "Could not show the game inside ViceDeck."));
+    syncLiveFramePolling();
+  });
+  // Keep an embedded game exactly over the viewport box when the window is resized or the layout moves.
+  let embedFollowT = null;
+  const followEmbed = () => {
+    if (!STATE?.embedded_in_launcher || STATE?.status !== "RUNNING" || !$("tab-dev")?.classList.contains("active")) return;
+    clearTimeout(embedFollowT);
+    embedFollowT = setTimeout(() => { const vp = getViewportRectPayload(); if (vp) api("/api/dev/embed-game", "POST", vp); }, 120);
+  };
+  window.addEventListener("resize", followEmbed);
+  if (window.ResizeObserver && $("devGameViewport")) new ResizeObserver(followEmbed).observe($("devGameViewport"));
   $("devSnapBtn").addEventListener("click", async () => { const r = await api("/api/capture-game-window", "POST", {}); showToast(r.ok ? "Snapshot saved" : r.error); });
 
   $("footerWindowSelect").addEventListener("change", (e) => applyWindowCompound(e.target.value));
@@ -3948,6 +3998,7 @@ function bindEvents() {
 
   // Dev, Agentic AI Workbench, Settings
   $("logFilterInput").addEventListener("input", renderLogs);
+  $("logLevelSel")?.addEventListener("change", renderLogs);
   $("refreshRsiBtn").addEventListener("click", loadRsiRuns);
   $("copyPromptBtn").addEventListener("click", copyPromptBundleModal);
   $("copyPromptAiBtn").addEventListener("click", copyPromptBundleModal);

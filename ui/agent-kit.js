@@ -105,6 +105,7 @@
         <div class="pane-actions">
           <button type="button" class="raised-btn raised-xs raised-play-sm" data-ak-act="fork">&#9282; Fork</button>
           <button type="button" class="raised-btn raised-xs" data-ak-act="copy-setup">Copy my setup</button>
+          <button type="button" class="raised-btn raised-xs" data-ak-act="console" title="Connect Claude Desktop / Claude Code and talk to Claude inside ViceDeck">Claude Console</button>
         </div>
       </div>
       <div class="guide-content">
@@ -181,6 +182,11 @@
     if (docLink) { docLink.href = docUrl(docLink.dataset.akDoc); return; } // follow the fork chosen after mount
     const act = e.target.closest?.("[data-ak-act]")?.dataset.akAct;
     if (act === "copy-setup") copyText(setupContext() + "\n", "Setup copied (no keys or paths included).");
+    if (act === "console") {
+      if (window.VDClaudeConsole) window.VDClaudeConsole.open();
+      else toast("The Claude Console isn't available in this build.");
+      return;
+    }
     if (act === "fork") {
       const forkBtn = byId("openEasyForkBtn") || byId("heroEasyForkBtn");
       if (forkBtn) forkBtn.click();

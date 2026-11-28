@@ -190,6 +190,17 @@ Guide → **Make it yours with an AI agent** helps you build your own edition wi
 5. **Test** with `python -m pytest -q` and `ruff check app tools tests`, then run `python app/dev.py` and click through the change.
 6. **Launch:** **▶ PLAY** in the dev copy, then commit, push, and **Restart to Update** in your play folder.
 
+### Claude Console and Claude Desktop (MCP)
+
+**Developer Dashboard → Claude Console** connects Claude to the running deck through a local MCP server (`app/vicedeck_mcp.py`). It talks to ViceDeck only over `127.0.0.1` with the session token and opens no ports.
+
+1. Under **What Claude may do**, reading is always on. Tick **Game control** to let Claude switch presets, change launch settings, toggle mods, press PLAY / Stop, run benchmarks, set goals and build a MegaFork (dry run unless you agree). It can never change the update source, edition or secrets. Every one of those changes waits for your **Approve** click (console card or an app-wide banner); one click allows one action, and requests expire after 15 minutes. **Code edits** (console only) lets it edit files and run tests in a folder you pick.
+2. **Claude Desktop → Connect** adds a `vicedeck` entry to `claude_desktop_config.json` (backup first, other servers kept); restart Claude Desktop. **Claude Code → Connect** runs `claude mcp add --scope user vicedeck ...` or gives you the command.
+3. Type in the console: **Claude here** runs Claude Code in the background with only the ViceDeck tools and streams the answer; **To Claude Desktop** queues the message for Claude Desktop (`read_console_inbox`). Every tool call shows up as a ⚙ line.
+4. Add **Goals** (e.g. *Steady 60 fps at 1080p*). Claude reads them, measures, and marks them done only with evidence.
+
+Details and troubleshooting: [`docs/CLAUDE_CONSOLE.md`](docs/CLAUDE_CONSOLE.md).
+
 Full walkthrough: [`docs/AGENT_GUIDE.md`](docs/AGENT_GUIDE.md). All prompts: [`docs/AGENT_PROMPTS.md`](docs/AGENT_PROMPTS.md), generated from `ui/agent-prompts.json` by `python tools/agent_prompts.py`.
 
 ---

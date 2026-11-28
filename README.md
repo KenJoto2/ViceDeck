@@ -248,7 +248,8 @@ Fork ViceDeck, open the fork in **Claude Code**, **Codex**, **Cursor**, **Copilo
 | --- | --- |
 | [`AGENTS.md`](AGENTS.md) | The agent: architecture, safe extension points and the rules (API stays loopback + token, secrets stay out of config, user data survives updates). `CLAUDE.md` imports it. |
 | [`docs/AGENT_GUIDE.md`](docs/AGENT_GUIDE.md) | You: the full fork → agent → test → launch walkthrough. |
-| [`docs/AGENT_PROMPTS.md`](docs/AGENT_PROMPTS.md) | 14 copy-paste prompts: rebrand, theme, add a runtime, GPU preset, mod, news sources, catalog, bug fix, upstream sync, review, release. |
+| [`docs/CLAUDE_CONSOLE.md`](docs/CLAUDE_CONSOLE.md) | Connect **Claude Desktop** or **Claude Code** to your running deck in one click (local MCP server, loopback + token only), and use the **Claude Console** in the Developer Dashboard: a prompt area, goals like *steady 60 fps*, preset and benchmark tuning, and your own MegaFork. |
+| [`docs/AGENT_PROMPTS.md`](docs/AGENT_PROMPTS.md) | 15 copy-paste prompts: rebrand, theme, add a runtime, GPU preset, mod, news sources, catalog, bug fix, upstream sync, review, release. |
 
 ---
 

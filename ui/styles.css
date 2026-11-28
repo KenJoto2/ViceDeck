@@ -1422,3 +1422,26 @@ body[data-settings-mode="advanced"] .settings-simple { display: none; }
 .lq-rec { font-size: 10px; margin-left: 4px; padding: 1px 6px; border-radius: 999px; background: rgba(80,220,160,.18); color: #7be6b8; }
 .lq-note { font-size: 11px; margin-top: 6px; }
 .lq-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+
+/* Phase 16: the running state of the PLAY bar never overlaps the fields beside it; when there is no room the
+   buttons move to their own row instead. */
+.app-footer { flex-wrap: wrap; row-gap: 10px; }
+.footer-controls { flex: 1 1 500px; min-width: 0; grid-template-columns: minmax(96px, 1fr) minmax(104px, 1.15fr) max-content minmax(104px, 1.05fr); }
+.footer-controls .footer-select { min-width: 0; width: 100%; text-overflow: ellipsis; }
+.footer-launch { margin-left: auto; }
+.hero-running-wrap .raised-playing { max-width: 230px; min-width: 150px; padding: 0 16px; font-size: 13px; display: inline-flex; align-items: center; gap: 8px; overflow: hidden; }
+.hero-running-wrap .raised-playing #footerPlayingText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hero-running-wrap .raised-stop { padding: 0 16px; white-space: nowrap; }
+
+/* Phase 16: readable process log (app.js renderLogs) */
+.vhud-log .lg { display: inline; }
+.vhud-log .lg-t { color: #7d8496; }
+.vhud-log .lg-s { color: #9b8cff; }
+.vhud-log .lg-warn { color: #ffcf6e; }
+.vhud-log .lg-error { color: #ff7b8a; font-weight: 600; }
+.vhud-log .lg-vd { color: #8fe3c0; }
+.vhud-log .lg-info, .vhud-log .lg-debug, .vhud-log .lg-trace { color: #b9bfcc; }
+.vhud-log .lg-note { color: #7d8496; font-style: italic; }
+#logLevelSel { height: 30px; font-size: 12px; }
+
+.chat-agent-badge { margin-left: 6px; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: rgba(155,140,255,.18); color: #b9adff; letter-spacing: .3px; }

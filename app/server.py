@@ -57,6 +57,7 @@ import runtime_bench  # noqa: E402
 import updater  # noqa: E402
 import p2p_mesh  # noqa: E402
 import setup_guide  # noqa: E402
+import mcp_bridge  # noqa: E402
 import launch_watch  # noqa: E402
 
 ROOT = APP_DIR.parent
@@ -2278,40 +2279,94 @@ def dock_game_window(payload: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "window_rect": rect_info}
 
 
+def _launcher_hwnd(exclude: int = 0) -> int:
+    """The ViceDeck window (Edge/Chrome app window, pywebview or tk), never the game's own window."""
+    user32 = _u32()
+    found: list[int] = []
+    proto = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+    def _cb(h, _l):
+        buf = ctypes.create_unicode_buffer(64)
+        ctypes.windll.user32.GetWindowTextW(ctypes.c_void_p(h), buf, 64)
+        if buf.value == "ViceDeck" and int(h or 0) != int(exclude or 0) and user32.IsWindowVisible(ctypes.c_void_p(h)):
+            found.append(int(h))
+        return True
+    try:
+        ctypes.windll.user32.EnumWindows(proto(_cb), 0)
+    except Exception:
+        pass
+    return found[0] if found else 0
+
+
+def _content_origin(launcher_hwnd: int) -> tuple[int, int]:
+    """Screen position of the top-left of the web page inside the ViceDeck window (below any title bar)."""
+    user32 = ctypes.windll.user32
+    best: list[tuple[int, int, int]] = []
+    proto = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+    def _cb(h, _l):
+        cls = ctypes.create_unicode_buffer(64)
+        user32.GetClassNameW(ctypes.c_void_p(h), cls, 64)
+        if cls.value == "Chrome_RenderWidgetHostHWND" and user32.IsWindowVisible(ctypes.c_void_p(h)):
+            r = RECT()
+            user32.GetWindowRect(ctypes.c_void_p(h), ctypes.byref(r))
+            best.append(((r.right - r.left) * (r.bottom - r.top), r.left, r.top))
+        return True
+    try:
+        user32.EnumChildWindows(ctypes.c_void_p(launcher_hwnd), proto(_cb), 0)
+    except Exception:
+        pass
+    if best:
+        _, x, y = max(best)
+        return x, y
+    pt = (ctypes.c_long * 2)(0, 0)
+    user32.ClientToScreen(ctypes.c_void_p(launcher_hwnd), pt)
+    return int(pt[0]), int(pt[1])
+
+
 def embed_game_in_launcher(payload: dict[str, Any]) -> dict[str, Any]:
+    """Put the game window inside the ViceDeck window, exactly over the Dev viewport box (a real child window, so
+    it moves, hides and shows with ViceDeck and takes mouse and keys when clicked). Called again to follow resizes."""
     if os.name != "nt":
-        return {"ok": True, "mode": "live_stream", "message": "Streaming Dev Viewport."}
+        return {"ok": False, "mode": "none", "message": "Showing the game inside ViceDeck needs Windows."}
     user32 = _u32()
     hwnd = STATE.game_hwnd
     if (not hwnd or not user32.IsWindow(ctypes.c_void_p(hwnd))) and STATE.game_pid:
         hwnd, _ = _select_game_hwnd(STATE.game_pid)
     if not hwnd:
-        return {"ok": True, "mode": "live_stream", "message": "Waiting for game window; streaming Dev Viewport."}
-    launcher_hwnd = user32.FindWindowW(None, "ViceDeck")
-    if launcher_hwnd and int(launcher_hwnd) != int(hwnd):
-        hp = ctypes.c_void_p(hwnd)
-        lhp = ctypes.c_void_p(launcher_hwnd)
-        cx = max(224, int(payload.get("client_x", 240)))
-        cy = max(54, int(payload.get("client_y", 220)))
-        w = max(320, int(payload.get("w", 540)))
-        h = max(180, int(payload.get("h", 304)))
+        return {"ok": False, "mode": "waiting", "message": "The game has not opened its window yet."}
+    launcher = _launcher_hwnd(exclude=int(hwnd))
+    if not launcher:
+        return {"ok": False, "mode": "none", "message": "Could not find the ViceDeck window to put the game in."}
+    dpr = float(payload.get("dpr") or 1.0)
+    if "left" in payload:
+        ox, oy = _content_origin(launcher)
+        sx, sy = ox + round(float(payload["left"]) * dpr), oy + round(float(payload["top"]) * dpr)
+        w, h = max(320, round(float(payload["width"]) * dpr)), max(180, round(float(payload["height"]) * dpr))
+    else:  # older pages
+        sx, sy = int(payload.get("x", 240)), int(payload.get("y", 220))
+        w, h = max(320, int(payload.get("w", 540))), max(180, int(payload.get("h", 304)))
+    pt = (ctypes.c_long * 2)(sx, sy)
+    ctypes.windll.user32.ScreenToClient(ctypes.c_void_p(launcher), pt)
+    cx, cy = int(pt[0]), int(pt[1])
+    hp = ctypes.c_void_p(hwnd)
+    if not STATE.embedded_in_launcher or int(user32.GetParent(hp) or 0) != int(launcher):
         style = int(user32.GetWindowLongW(hp, -16))
-        child_style = (style & ~(0x80000000 | 0x00C00000 | 0x00040000)) | 0x40000000 | 0x10000000
-        user32.SetWindowLongW(hp, -16, child_style)
-        user32.SetParent(hp, lhp)
-        user32.SetWindowPos(hp, ctypes.c_void_p(0), cx, cy, w, h, 0x0460)
-        user32.ShowWindow(hp, 5 if payload.get("show", True) else 0)
-        rect = RECT()
-        user32.GetWindowRect(hp, ctypes.byref(rect))
-        rect_info = {"x": rect.left, "y": rect.top, "w": rect.right - rect.left, "h": rect.bottom - rect.top, "visible": bool(user32.IsWindowVisible(hp)), "hwnd": int(hwnd), "embedded": True}
-        with STATE.lock:
-            STATE.game_hwnd = hwnd
-            STATE.embedded_in_launcher = True
-            STATE.telemetry["window_rect"] = rect_info
-        return {"ok": True, "mode": "native_child", "launcher_hwnd": int(launcher_hwnd), "rect": rect_info}
+        user32.SetWindowLongW(hp, -16, (style & ~(0x80000000 | 0x00C00000 | 0x00040000)) | 0x40000000 | 0x10000000)  # child, visible, no frame
+        if not user32.SetParent(hp, ctypes.c_void_p(launcher)):
+            user32.SetWindowLongW(hp, -16, style)
+            return {"ok": False, "mode": "none", "message": "Windows refused to put the game inside ViceDeck; it stays in its own window."}
+    user32.SetWindowPos(hp, ctypes.c_void_p(0), cx, cy, w, h, 0x0040 | 0x0020)  # HWND_TOP, SHOWWINDOW | FRAMECHANGED
+    rect = RECT()
+    user32.GetWindowRect(hp, ctypes.byref(rect))
+    rect_info = {"x": rect.left, "y": rect.top, "w": rect.right - rect.left, "h": rect.bottom - rect.top,
+                 "visible": bool(user32.IsWindowVisible(hp)), "hwnd": int(hwnd), "embedded": True}
     with STATE.lock:
-        STATE.embedded_in_launcher = False
-    return {"ok": True, "mode": "live_stream", "message": "Streaming live viewport frames inside Developer Dashboard"}
+        STATE.game_hwnd = hwnd
+        STATE.embedded_in_launcher = True
+        STATE.telemetry["window_rect"] = rect_info
+        STATE.telemetry["has_window"] = True
+    return {"ok": True, "mode": "native_child", "message": "The game is shown inside ViceDeck. Click it to play; Pop Out gives it its own window.", "rect": rect_info}
 
 
 def set_embedded_visibility(visible: bool) -> dict[str, Any]:
@@ -2323,12 +2378,26 @@ def set_embedded_visibility(visible: bool) -> dict[str, Any]:
     return {"ok": True, "visible": False, "embedded": False}
 
 
+def _bgra_to_png(raw: bytes, w: int, h: int) -> bytes:
+    """32-bit BGRA rows (top-down) to a PNG with the standard library only (no Pillow needed)."""
+    import struct
+    import zlib
+    rows = bytearray()
+    stride = w * 4
+    for y in range(h):
+        row = raw[y * stride:(y + 1) * stride]
+        rgb = bytearray(w * 3)
+        rgb[0::3], rgb[1::3], rgb[2::3] = row[2::4], row[1::4], row[0::4]
+        rows += b"\x00" + rgb
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(bytes(rows), 3)) + chunk(b"IEND", b""))
+
+
 def capture_live_frame_jpeg() -> bytes | None:
     if STATE.status != "RUNNING" or os.name != "nt":
-        return None
-    try:
-        from PIL import Image
-    except ImportError:
         return None
     user32 = _u32()
     hwnd = STATE.game_hwnd
@@ -2358,13 +2427,11 @@ def capture_live_frame_jpeg() -> bytes | None:
                 bmi = BITMAPINFOHEADER(ctypes.sizeof(BITMAPINFOHEADER), w, -h, 1, 32, 0, 0, 0, 0, 0, 0)
                 buf = ctypes.create_string_buffer(w * h * 4)
                 if gdi32.GetDIBits(hdc_mem, hbmp, 0, h, buf, ctypes.byref(bmi), 0):
-                    img = Image.frombuffer("RGBA", (w, h), buf, "raw", "BGRA", 0, 1).convert("RGB")
-                    if any(hi > 0 for _, hi in img.getextrema()):
-                        out_buf = io.BytesIO()
-                        img.save(out_buf, format="JPEG", quality=78)
+                    raw = buf.raw
+                    if any(raw[i] for i in range(0, len(raw), 4 * 997)):  # not an all-black frame
                         gdi32.SelectObject(hdc_mem, old_obj)
                         gdi32.DeleteObject(hbmp); gdi32.DeleteDC(hdc_mem); user32.ReleaseDC(ctypes.c_void_p(hwnd), hdc_win)
-                        return out_buf.getvalue()
+                        return _bgra_to_png(raw, w, h)
             gdi32.SelectObject(hdc_mem, old_obj)
             gdi32.DeleteObject(hbmp); gdi32.DeleteDC(hdc_mem); user32.ReleaseDC(ctypes.c_void_p(hwnd), hdc_win)
         except Exception:
@@ -2375,7 +2442,7 @@ def capture_live_frame_jpeg() -> bytes | None:
 def capture_game_window() -> dict[str, Any]:
     jpg = capture_live_frame_jpeg()
     if jpg:
-        out = LOGS_DIR / "last_game_frame.jpg"
+        out = LOGS_DIR / "last_game_frame.png"
         out.write_bytes(jpg)
         return {"ok": True, "source": "PrintWindow", "path": str(out), "size_bytes": len(jpg)}
     return {"ok": False, "error": "No active rendered window available to snapshot."}
@@ -2765,7 +2832,15 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
             with STATE.lock:
                 STATE.game_hwnd = target
             return
-        rect_info = (dock_game_window({**dev_dock, "borderless": True}).get("window_rect") if dev_dock and int(dev_dock.get("w", 0)) >= 240 else _center_and_focus_window(target, target_w, target_h, fullscreen, borderless))
+        rect_info = None
+        if dev_dock and (int(dev_dock.get("w", 0)) >= 240 or float(dev_dock.get("width", 0)) >= 120):
+            with STATE.lock:
+                STATE.game_hwnd = target
+            emb = embed_game_in_launcher(dev_dock)
+            STATE.append_log(f"[launcher] {emb.get('message')}")
+            rect_info = emb.get("rect") if emb.get("ok") else dock_game_window({**dev_dock, "borderless": True}).get("window_rect")
+        else:
+            rect_info = _center_and_focus_window(target, target_w, target_h, fullscreen, borderless)
         with STATE.lock:
             STATE.game_hwnd = target
             STATE.telemetry["window_rect"] = rect_info
@@ -2799,6 +2874,9 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
                 watch.stop(rc)
             uptime_s = max(0.0, time.time() - launch_start_ts)
             crash_info = playability.diagnose_exit_code(rc, uptime_s, recent_lines) if rc != 0 else None
+            end_note = _session_end_note(rc, proc.pid if proc else 0, recent_lines)
+            if end_note:
+                crash_info = None  # stopped by the user, or closed without any error: not a crash
             with STATE.lock:
                 job_alive = bool(STATE.job_proc and STATE.job_proc.poll() is None)
                 STATE.status = "BUILDING" if job_alive else "READY"
@@ -2808,7 +2886,7 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
                 STATE.last_crash = crash_info
                 if STATE.exit_file:
                     STATE.exit_file.unlink(missing_ok=True); STATE.exit_file = None
-            STATE.append_log(f"[launcher] Session exited with code {rc}.")
+            STATE.append_log(f"[launcher] {end_note}" if end_note else f"[launcher] Session exited with code {rc}.")
             session_flow.end_timeline(getattr(STATE, "launch_timeline", None), rc, str((crash_info or {}).get("title") or ""))
             try:
                 record_session_result(rc)
@@ -2866,7 +2944,11 @@ def _answer_engine_prompts(proc: "subprocess.Popen[str]") -> None:
             proc.stdin.flush()
             proc.stdin.close()
     except (OSError, ValueError):
-        pass  # the process already exited or closed its input: nothing to answer
+        try:  # the process already exited or closed its input: nothing to answer, just let go of the pipe
+            if proc.stdin:
+                proc.stdin.close()
+        except (OSError, ValueError):
+            pass
 
 
 def _start_launch_watch(pid: int, launch_id: str, spec: dict[str, Any], proc_env: dict[str, str]) -> "launch_watch.LaunchWatch | None":
@@ -2894,10 +2976,29 @@ def _start_launch_watch(pid: int, launch_id: str, spec: dict[str, Any], proc_env
         return None
 
 
+TRACING_LINE_RE = re.compile(r"^\d{4}-\d\d-\d\dT[\d:.]+Z\s")
+ERROR_LINE_RE = re.compile(r"\b(ERROR|panic(ked)?|fatal|failed|exception|out of memory|access violation)\b", re.I)
+
+
+def _session_end_note(rc: int, pid: int, recent_lines: list[str]) -> str:
+    """A plain line for an exit that is not a crash: the user pressed Stop, or the game closed with no error in its log."""
+    if pid and getattr(STATE, "stop_requested_pid", None) == pid:
+        return f"Stopped by you (exit code {rc})."
+    def is_error(line: str) -> bool:
+        if TRACING_LINE_RE.match(line):  # the engine's own log lines: only its ERROR level counts
+            return " ERROR " in line[:48]
+        return bool(ERROR_LINE_RE.search(line))  # plain lines, e.g. "memory allocation of 2097152 bytes failed"
+    if rc == 1 and not any(is_error(l) for l in recent_lines[-40:]):
+        return "The game closed (exit code 1). Its log shows no error before that."
+    return ""
+
+
 def stop_active_process(include_jobs: bool = False) -> dict[str, Any]:
     """Stop the running game session. Build/clone jobs keep running unless include_jobs is True."""
     killed = []
     with STATE.lock:
+        if STATE.game_proc and STATE.game_proc.poll() is None:
+            STATE.stop_requested_pid = STATE.game_proc.pid
         if STATE.exit_file:
             try:
                 STATE.exit_file.write_text("stop", encoding="utf-8")
@@ -9290,6 +9391,9 @@ class ChatHub:
             "text": text,
             "ts": ts,
         }
+        agent = re.sub(r"[^A-Za-z0-9 ._-]+", "", str(raw_msg.get("agent") or "")).strip()[:32]
+        if agent:  # written by an AI agent (MCP) for this person: everyone sees it labelled as such
+            clean["agent"] = agent
         if mtype == "fork_push" and isinstance(raw_msg.get("fork"), dict):
             fk = raw_msg["fork"]
             remote_u = str(fk.get("remote_url") or "").strip()[:240]
@@ -9336,7 +9440,7 @@ class ChatHub:
             self._relay_message(clean)
         return True, clean
 
-    def send_text(self, room_id: str, text: str) -> dict[str, Any]:
+    def send_text(self, room_id: str, text: str, agent: str = "") -> dict[str, Any]:
         clean = text.strip()
         if not clean:
             return {"ok": False, "error": "Message cannot be empty."}
@@ -9349,8 +9453,10 @@ class ChatHub:
             "text": clean[:1200],
             "ts": int(time.time()),
         }
-        self.receive_message(msg, relay=True)
-        return {"ok": True, "message": msg, "chat": self.snapshot()}
+        if agent:
+            msg["agent"] = agent
+        _, stored = self.receive_message(msg, relay=True)
+        return {"ok": True, "message": stored, "chat": self.snapshot()}
 
     def push_fork(self, room_id: str, repo_key: str, note: str = "") -> dict[str, Any]:
         try:
@@ -9636,6 +9742,16 @@ def init_session_token() -> str:
         return token
 
 
+_CLAUDE_BRIDGE: dict[str, Any] = {}
+
+
+def claude_bridge() -> "mcp_bridge.Bridge":
+    """Claude Desktop / Claude Code connection and the Dev -> Claude Console (app/mcp_bridge.py)."""
+    if "b" not in _CLAUDE_BRIDGE:
+        _CLAUDE_BRIDGE["b"] = mcp_bridge.Bridge(ROOT, lambda: STATE.port, sys.executable, log=STATE.append_log)
+    return _CLAUDE_BRIDGE["b"]
+
+
 def get_session_token() -> str:
     tok = _SESSION_TOKEN["value"]
     return tok or init_session_token()
@@ -9790,6 +9906,10 @@ class Handler(BaseHTTPRequestHandler):
     def _route_get(self) -> None:
         parsed = urlparse(self.path)
         path = parsed.path
+        if path.startswith(("/api/mcp/", "/api/console/")):
+            res = claude_bridge().handle("GET", path, parse_qs(parsed.query))
+            if res is not None:
+                return self._send_json(*res)
         if path == "/api/health":
             return self._send_json(200, {"ok": True, "status": STATE.status, "tray_active": STATE.tray_active, "dev_mode": DEV_MODE, "version": installed_launcher_version(), "boot_id": BOOT_ID, "update_phase": updater.read_update_status(ROOT).get("phase", "")})
         if path == "/api/milestones":
@@ -9910,7 +10030,7 @@ class Handler(BaseHTTPRequestHandler):
             jpg = capture_live_frame_jpeg()
             if not jpg:
                 self.send_response(204); self.send_header("Cache-Control", "no-store"); self.end_headers(); return
-            self.send_response(200); self.send_header("Content-Type", "image/jpeg"); self.send_header("Content-Length", str(len(jpg))); self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(jpg); return
+            self.send_response(200); self.send_header("Content-Type", "image/png"); self.send_header("Content-Length", str(len(jpg))); self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(jpg); return
         if path == "/api/dev/git-details":
             qs = parse_qs(parsed.query)
             repo_key = (qs.get("repo_key") or qs.get("repo") or ["launcher"])[0]
@@ -9959,6 +10079,10 @@ class Handler(BaseHTTPRequestHandler):
     def _route_post(self) -> None:
         path = urlparse(self.path).path
         body = self._read_json()
+        if path.startswith(("/api/mcp/", "/api/console/")):
+            res = claude_bridge().handle("POST", path, None, body)
+            if res is not None:
+                return self._send_json(*res)
 
         rt_err = _unknown_runtime_in_body(body)
         if rt_err:
@@ -10443,7 +10567,7 @@ class Handler(BaseHTTPRequestHandler):
                 res = CHAT_HUB.add_peer(str(body.get("name", "")), str(body.get("url", "")))
             return self._send_json(200 if res.get("ok") else 400, res)
         if path == "/api/chat/send":
-            res = CHAT_HUB.send_text(str(body.get("room_id", "general-lobby")), str(body.get("text", "")))
+            res = CHAT_HUB.send_text(str(body.get("room_id", "general-lobby")), str(body.get("text", "")), str(body.get("agent") or ""))
             return self._send_json(200 if res.get("ok") else 400, res)
         if path == "/api/chat/push-fork":
             res = CHAT_HUB.push_fork(str(body.get("room_id", "fork-approvals")), str(body.get("repo_key", "launcher")), str(body.get("note", "")))

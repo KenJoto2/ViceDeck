@@ -55,6 +55,8 @@ Set `VICEDECK_NO_AUTO_UPDATE_POLL=1` when running tests or a dev server so it do
 | `ui/index.html`, `ui/app.js`, `ui/styles.css` | Main shell, tabs, state rendering. `app/DESIGN.md` has the design tokens. |
 | `ui/guide.js`, `ui/guide.css` | Guide tab, setup wizard, guided tour. |
 | `ui/agent-kit.js`, `ui/agent-prompts.json` | The in-app agent kit (this guide's starter prompts). |
+| `app/vicedeck_mcp.py` | Stdio MCP server that Claude Desktop / Claude Code start. Proxies `/api` on 127.0.0.1 with the session token. |
+| `app/mcp_bridge.py`, `ui/claude-console.js` | Connect Claude, goals and the Dev → Claude Console (`/api/mcp/*`, `/api/console/*`). See `docs/CLAUDE_CONSOLE.md`. |
 | `tools/` | CLIs: `community.py`, `news_sources.py`, `agent_prompts.py`, `build_release.py`, `fresh_install_check.py`. |
 | `tests/` | pytest suite. Tests use fixtures and never need the network. |
 
@@ -73,6 +75,7 @@ Most customizations are **data in `app/config.example.json`**, not code. Prefer 
 | Curate the repo catalog | `tracked_repos[]` (curated) or `python tools/community.py add ...` (community list) | Run `python tools/community.py validate`. |
 | Add a Guide section | `GUIDE_SECTIONS` in `ui/guide.js` and the long form in `GUIDE.md` | Keep both saying the same facts. |
 | Add a sidebar shortcut | `ui_customization.custom_shortcuts[]` (`action`: `tab:<id>` or `devsub:<id>`) | No code needed. |
+| Add a Claude (MCP) tool | A `Tool(...)` entry in `TOOLS` in `app/vicedeck_mcp.py`, calling an existing `/api` route | Set `control=True` if it changes anything. Add a test in `tests/test_vicedeck_mcp.py`. |
 | Add a Workbench tool | `AGENT_TOOLS` in `server.py` plus its handler | Write or destructive tools must go through the approval plan. Add a test. |
 | Add an API route | `do_GET` / `do_POST` in `server.py` | It inherits the session-token guard. Never add a route that bypasses it. |
 
@@ -117,6 +120,16 @@ Most customizations are **data in `app/config.example.json`**, not code. Prefer 
 14. Keep the GitHub Pages preview working: `ui/` must still load without the server (`PAGES_MODE` in `app.js`).
 15. Windows first: use `pathlib`, hide subprocess windows (`CREATE_NO_WINDOW`), don't assume bash.
 16. Add or update a test in `tests/` for every behavior change. Tests must not need the network.
+
+**Claude / MCP bridge**
+- `app/vicedeck_mcp.py` never opens a port and reaches ViceDeck only through `127.0.0.1` with the session token.
+- Anything that changes state is a `control=True` tool, available only with `--allow-control` (the user's
+  *Game control* switch), and each call waits for the user's Approve click in ViceDeck
+  (`/api/console/approval/*`; one approval = one action). Only goal tools skip approval. `SETTABLE_KEYS` must never include the update source, edition, tracker URL or secrets.
+- MegaFork builds from MCP are dry runs by default and never `auto_build`.
+- The console passes the user's prompt to Claude Code on stdin, never on a command line, and never runs `.cmd`/`.bat`
+  shims. Code-edit tools are off unless the user ticks *Code edits* and picks a folder.
+- Connect only edits the `vicedeck` entry in Claude's config, after a backup, and refuses to touch invalid JSON.
 
 ## Before you say you're done
 

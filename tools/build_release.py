@@ -55,6 +55,7 @@ INCLUDE_FILES = [
     "CLAUDE.md",
     "docs/AGENT_GUIDE.md",
     "docs/AGENT_PROMPTS.md",
+    "docs/CLAUDE_CONSOLE.md",
     "SECURITY.md",
     "CHANGELOG.md",
 ]
