@@ -6,6 +6,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 import webbrowser
@@ -312,6 +313,84 @@ def _apply_win_icon(hwnd: int) -> None:
         pass
 
 
+APP_USER_MODEL_ID = "ViceDeck.Launcher"
+
+
+def _set_process_app_id() -> None:
+    """Give this process (pywebview / tk windows) ViceDeck's own taskbar identity, not Python's."""
+    if os.name != "nt":
+        return
+    try:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
+    except Exception:
+        pass
+
+
+def _set_window_app_id(hwnd: int) -> bool:
+    """Give one window (the Edge/Chrome app window) its own taskbar button and icon instead of grouping
+    under the browser: set its AppUserModel ID and relaunch icon through the shell property store."""
+    if os.name != "nt" or not hwnd:
+        return False
+    try:
+        from ctypes import wintypes
+
+        class GUID(ctypes.Structure):
+            _fields_ = [("d1", wintypes.DWORD), ("d2", wintypes.WORD), ("d3", wintypes.WORD), ("d4", ctypes.c_ubyte * 8)]
+
+        class PROPERTYKEY(ctypes.Structure):
+            _fields_ = [("fmtid", GUID), ("pid", wintypes.DWORD)]
+
+        class PROPVARIANT(ctypes.Structure):
+            _fields_ = [("vt", wintypes.USHORT), ("r1", wintypes.USHORT), ("r2", wintypes.USHORT), ("r3", wintypes.USHORT),
+                        ("val", ctypes.c_wchar_p), ("pad", ctypes.c_void_p)]
+
+        def guid(d1, d2, d3, d4):
+            return GUID(d1, d2, d3, (ctypes.c_ubyte * 8)(*d4))
+
+        fmt = guid(0x9F4C2855, 0x9F79, 0x4B39, (0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3))  # PKEY_AppUserModel_*
+        iid_store = guid(0x886D8EEB, 0x8CF2, 0x4446, (0x8D, 0x02, 0xCD, 0xBA, 0x1D, 0xBD, 0xCF, 0x99))
+        store = ctypes.c_void_p()
+        if ctypes.windll.shell32.SHGetPropertyStoreForWindow(wintypes.HWND(hwnd), ctypes.byref(iid_store), ctypes.byref(store)) != 0 or not store:
+            return False
+        vtbl = ctypes.cast(ctypes.cast(store, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+        proto = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(PROPERTYKEY), ctypes.POINTER(PROPVARIANT))
+        set_value = proto(vtbl[6])
+        commit = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p)(vtbl[7])
+        release = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vtbl[2])
+        launcher = ROOT / "Launch-ViceDeck.bat"
+        props = [(3, f"{ICON_PATH},0"), (4, "ViceDeck"), (2, f'"{launcher}"'), (5, APP_USER_MODEL_ID)]  # icon, name, relaunch, ID last
+        try:
+            for pid, value in props:
+                set_value(store, ctypes.byref(PROPERTYKEY(fmt, pid)), ctypes.byref(PROPVARIANT(31, 0, 0, 0, value, None)))  # VT_LPWSTR
+            commit(store)
+        finally:
+            release(store)
+        return True
+    except Exception:
+        return False
+
+
+def _find_app_window(title: str = "ViceDeck", timeout: float = 15.0) -> int:
+    if os.name != "nt":
+        return 0
+    u32 = ctypes.windll.user32
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        hwnd = u32.FindWindowW("Chrome_WidgetWin_1", title)
+        if hwnd:
+            return int(hwnd)
+        time.sleep(0.5)
+    return 0
+
+
+def _brand_app_window() -> None:
+    """Background: once the Edge/Chrome app window shows, give it ViceDeck's taskbar button and icon."""
+    hwnd = _find_app_window()
+    if hwnd:
+        _set_window_app_id(hwnd)
+        _apply_win_icon(hwnd)
+
+
 def _load_app_prefs() -> dict:
     prefs = {
         "window_mode": "auto",
@@ -506,6 +585,7 @@ def launch_app_window(port: int, owned_proc: subprocess.Popen[bytes] | None) -> 
         except OSError:
             continue
         print(f"[ViceDeck] Opened the ViceDeck window ({Path(browser).stem} app mode).", flush=True)
+        threading.Thread(target=_brand_app_window, daemon=True).start()
         # A second launch hands off to the window that is already open and exits at once, so
         # watch the profile lock as well as our own process.
         started = time.monotonic()
@@ -675,6 +755,7 @@ def main() -> None:
     if args.wait_pid:
         _wait_pid_exit(args.wait_pid)
 
+    _set_process_app_id()
     owned = ensure_server(args.port, args.dev)
     mode = "browser" if args.browser else _configured_window_mode()
     if mode == "browser":

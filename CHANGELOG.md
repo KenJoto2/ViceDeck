@@ -5,6 +5,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for `launcher_version` (in `app/config.example.json`).
 Release tags (`vX.Y.Z`) trigger `.github/workflows/release.yml`.
 
+## [Unreleased] — Phase 14: the game starts again, and ViceDeck says what is really happening
+
+### Fixed
+- **The game never appeared.** The VIctory engine asks "Download them now? [Y/n]" (NVIDIA's DLSS files) and "Turn MFG Unlocker on? [y/N]" on its console before the game starts. ViceDeck reads that console through a pipe, so nobody could answer and the game sat invisible at 0% CPU until it was killed. ViceDeck now answers No to these questions at start, so the game opens; nothing is downloaded without you. `victory get-dlss` fetches DLSS later.
+- **"Playing..." while nothing was on screen.** The play bar now shows Starting... until the game window exists, and Not responding (with how long) when the process is frozen, from the same watcher that writes the Dev log.
+- **Dev log spam.** "[watch] frozen: no output N s" was written every 3 seconds; it now appears when the state changes and at most once a minute while it stays the same.
+
+### Added
+- **Own taskbar icon.** The ViceDeck window gets its own taskbar button and the ViceDeck icon instead of grouping under Edge or Python.
+
 ## [Unreleased] — Phase 13: a News feed that looks like ViceDeck and does something
 
 ### Changed

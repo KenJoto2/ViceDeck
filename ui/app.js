@@ -1548,10 +1548,19 @@ function renderStatusControls(status, hw, tel) {
   $("sideCancelJobBtn")?.classList.toggle("hidden", !building);
 
   if (running) {
-    $("sideStatusBadge").textContent = "LIVE"; $("sideStatusBadge").className = "status-badge running";
     $("sideStatusDot").className = "status-dot running";
-    $("sideStatusText").textContent = `Playing... ${fmtTime(tel.uptime_s)}`;
-    $("footerPlayingText").textContent = `Playing... ${fmtTime(tel.uptime_s)}`;
+    // Say only what the process watcher really sees: no "Playing" while the game shows nothing.
+    const w = String(tel.watch || "");
+    let liveTxt = `Playing... ${fmtTime(tel.uptime_s)}`;
+    if (/^frozen/.test(w)) liveTxt = `Not responding (${w.replace(/^frozen:\s*/, "")})`;
+    else if (/^(stuck|failed|black screen)/.test(w)) liveTxt = w.charAt(0).toUpperCase() + w.slice(1);
+    else if (/^compiling/.test(w)) liveTxt = `Starting: ${w}`;
+    else if (!tel.window_rect && !tel.has_window && !(tel.fps > 0) && (!w || w === "starting")) liveTxt = `Starting... ${fmtTime(tel.uptime_s)}`;
+    const bad = /^(frozen|stuck|failed|black)/.test(w);
+    $("sideStatusBadge").textContent = bad ? "STUCK" : "LIVE";
+    $("sideStatusBadge").className = `status-badge ${bad ? "setup" : "running"}`;
+    $("sideStatusText").textContent = liveTxt;
+    $("footerPlayingText").textContent = liveTxt;
   } else if (building) {
     $("sideStatusBadge").textContent = "BUILD"; $("sideStatusBadge").className = "status-badge";
     $("sideStatusDot").className = "status-dot building";

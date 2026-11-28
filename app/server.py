@@ -2702,6 +2702,7 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
                 cmd,
                 cwd=spec["cwd"] if Path(spec["cwd"]).is_dir() else None,
                 env=proc_env,
+                stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
@@ -2725,7 +2726,9 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
             STATE.broadcast("status", {"status": "READY"})
             return {"ok": False, "error": err}
         STATE.game_pid = STATE.game_proc.pid
+        _answer_engine_prompts(STATE.game_proc)
         session_flow.set_step(tl, "start", "done", f"{launched_name} started (PID {STATE.game_pid})")
+        STATE.telemetry["watch"] = "starting"
         watch = _start_launch_watch(STATE.game_pid, log_file.stem, spec, proc_env)
         session_flow.set_step(tl, "in_game", "active", "Waiting for the runtime's first frame...")
 
@@ -2756,6 +2759,8 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
                 break
         if not target:
             return
+        with STATE.lock:
+            STATE.telemetry["has_window"] = True
         if native and not dev_dock:
             with STATE.lock:
                 STATE.game_hwnd = target
@@ -2847,6 +2852,23 @@ def _log_pad_hint() -> None:
         STATE.append_log(f"[input] {hint}")
 
 
+# Some runtimes ask a question on their console before the game starts (VIctory: "Download them now? [Y/n]" for
+# NVIDIA's DLSS files, "Turn MFG Unlocker on? [y/N]"). ViceDeck reads the console through a pipe, so nobody can
+# type the answer and the game sat invisible at 0% CPU forever. Answer every such question "n" up front and close
+# the input: the game starts, nothing is downloaded behind the user's back, and `victory get-dlss` fetches DLSS later.
+ENGINE_PROMPT_ANSWERS = "n\n" * 8
+
+
+def _answer_engine_prompts(proc: "subprocess.Popen[str]") -> None:
+    try:
+        if proc.stdin:
+            proc.stdin.write(ENGINE_PROMPT_ANSWERS)
+            proc.stdin.flush()
+            proc.stdin.close()
+    except (OSError, ValueError):
+        pass  # the process already exited or closed its input: nothing to answer
+
+
 def _start_launch_watch(pid: int, launch_id: str, spec: dict[str, Any], proc_env: dict[str, str]) -> "launch_watch.LaunchWatch | None":
     """Start the debug watcher for a session: verdicts go to the Dev log, the timeline to workspace/runs/<id>/watch.json."""
     try:
@@ -2859,7 +2881,14 @@ def _start_launch_watch(pid: int, launch_id: str, spec: dict[str, Any], proc_env
             STATE.append_log("[watch] Series S start without VICTORY_COMPOSE=1: menus and loading screens will be black.")
         if _runtime_flavor(rt) == "victory":  # VIctory-family runtimes read gamepads through XInput only
             threading.Thread(target=_log_pad_hint, daemon=True).start()
-        return launch_watch.LaunchWatch(pid, runs_root / f"launch_{launch_id}", log=STATE.append_log, black_risk=black_risk).start()
+        w = launch_watch.LaunchWatch(pid, runs_root / f"launch_{launch_id}", log=STATE.append_log, black_risk=black_risk)
+
+        def _on_tick(v: str) -> None:
+            with STATE.lock:
+                if STATE.game_pid == pid:
+                    STATE.telemetry["watch"] = v
+        w.on_tick = _on_tick
+        return w.start()
     except Exception as exc:  # the watcher is a diagnostic aid; never block a launch
         STATE.append_log(f"[watch] Could not start the launch watcher: {exc}")
         return None

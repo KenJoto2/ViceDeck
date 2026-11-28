@@ -232,6 +232,9 @@ class LaunchWatch:
         self.events: deque[dict[str, Any]] = deque(maxlen=200)
         self._last_line = ""
         self._last_verdict = ""
+        self._last_logged_key = ""
+        self._last_logged_at = 0.0
+        self.on_tick: Callable[[str], None] | None = None
         self._last_cpu: tuple[float, float] | None = None
         self._last_shot = 0.0
         self._stop = threading.Event()
@@ -293,9 +296,17 @@ class LaunchWatch:
             self.timeline.append(entry)
             if len(self.timeline) > 2000:
                 del self.timeline[:500]
-        if v != self._last_verdict:
-            self._last_verdict = v
+        self._last_verdict = v
+        # Log a verdict when it changes kind; a repeat of the same kind ("frozen: no output N s") at most once a minute.
+        key = re.sub(r"\d+(\.\d+)?", "#", v)
+        if key != self._last_logged_key or now - self._last_logged_at >= 60.0:
+            self._last_logged_key, self._last_logged_at = key, now
             self.log(f"[watch] {v}")
+        if self.on_tick:
+            try:
+                self.on_tick(v)
+            except Exception:
+                pass
         return v
 
     def write(self) -> Path | None:
