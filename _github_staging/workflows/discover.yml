@@ -1,0 +1,84 @@
+name: Discover repo candidates
+
+# Daily search for new repos (tools/discover_candidates.py, settings in community/discovery.json).
+# Results land in community/candidates.json (+ ui copy) via ONE rolling review PR on
+# branch discovery/daily. Candidates are review-only: they show up in the deck's
+# "Candidates" chip with + Watch / Suggest, and are never auto-accepted.
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: discover-candidates
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write        # push discovery/daily
+      pull-requests: write   # open/update the review PR
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Start from the open review branch if there is one (keeps star history)
+        run: |
+          if git ls-remote --exit-code --heads origin discovery/daily >/dev/null 2>&1; then
+            git fetch origin discovery/daily
+            git checkout -B discovery/daily origin/discovery/daily
+            git merge --no-edit "origin/${{ github.event.repository.default_branch }}" || { git merge --abort; git checkout -B discovery/daily "origin/${{ github.event.repository.default_branch }}"; }
+          else
+            git checkout -B discovery/daily
+          fi
+
+      - name: Search GitHub and rank candidates
+        run: python tools/discover_candidates.py
+
+      - name: Validate
+        run: python tools/community.py validate
+
+      - name: Open or update the review PR
+        env:
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          if git diff --quiet -- community/candidates.json ui/community/candidates.json; then
+            echo "No candidate changes."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add community/candidates.json ui/community/candidates.json
+          git commit -m "discovery: candidates $(date -u +%F)"
+          git push --force origin discovery/daily
+          python - > "$RUNNER_TEMP/pr.md" <<'PY'
+          import json
+          doc = json.load(open("community/candidates.json", encoding="utf-8"))
+          rows = doc.get("candidates", [])
+          print(f"Daily discovery run ({doc.get('generated_at')}): {len(rows)} review-only candidate(s).\n")
+          print("Nothing here is added to the community list. To list one: use **Suggest** in the deck or")
+          print("`python tools/community.py add <repo> ...`; to hide one: add it to `rejected` in `community/discovery.json`.\n")
+          print("| repo | stars | 7d growth | last push | license |\n| --- | --- | --- | --- | --- |")
+          for c in rows[:25]:
+              print(f"| [{c['repo']}]({c['url']}) | {c['stars']} | {c['growth_7d']:+d} | {c['pushed_at']} | {c['license'] or '?'} |")
+          PY
+          if gh pr view discovery/daily --json state -q .state 2>/dev/null | grep -q OPEN; then
+            gh pr edit discovery/daily --body-file "$RUNNER_TEMP/pr.md"
+          else
+            gh pr create --base "$BASE" --head discovery/daily --title "discovery: repo candidates for review" \
+              --body-file "$RUNNER_TEMP/pr.md" --label discovery \
+            || gh pr create --base "$BASE" --head discovery/daily --title "discovery: repo candidates for review" --body-file "$RUNNER_TEMP/pr.md"
+          fi

@@ -57,6 +57,7 @@ import runtime_bench  # noqa: E402
 import updater  # noqa: E402
 import p2p_mesh  # noqa: E402
 import setup_guide  # noqa: E402
+import launch_watch  # noqa: E402
 
 ROOT = APP_DIR.parent
 CONFIG_PATH = ROOT / "config.json"
@@ -455,7 +456,12 @@ VD_TO_UPSTREAM: dict[str, str] = {
     "VD_SMOOTH_MOTION": "VICTORY_SMOOTH_MOTION",
     "VD_AUTO_ENTER_GAME": "VICTORY_AUTO_ENTER_GAME",
     "VD_LOW_LATENCY": "VICTORY_LOW_LATENCY",
+    "VD_COMPOSE": "VICTORY_COMPOSE",
 }
+
+
+def _is_series_s(console_profile: str) -> bool:
+    return str(console_profile or "").strip().lower() in ("profile-s", "series-s", "s")
 # Extra names set alongside a ViceDeck setting, because current runtimes read these instead
 # (launcher study, 28 Nov 2026). Values are converted where the unit differs.
 DERIVED_SETTINGS: dict[str, str] = {
@@ -1373,6 +1379,10 @@ class LauncherState:
         win_sz = "1280x720" if safe_mode else str(cfg.get("window_size", DEFAULT_WINDOW_SIZE))
         env_map["VD_WINDOW_SIZE"] = win_sz
         env_map["VD_SHOW_AFTER"] = "1"
+        if _is_series_s(env_map["VD_CONSOLE_PROFILE"]):
+            # A Series S title presents two planes: the game, and the interface (intro, legal notices,
+            # menus, loading screens). Without compose only the game plane is shown: a black window.
+            env_map.setdefault("VD_COMPOSE", "1")
         if cfg.get("fullscreen") and not safe_mode:
             env_map["VD_FULLSCREEN"] = "1"
         else:
@@ -2370,6 +2380,8 @@ def _native_wanted_env(rt: dict[str, Any]) -> dict[str, str]:
     """
     wanted: dict[str, str] = {}
     if _runtime_flavor(rt) == "victory":
+        data_cfg = str((STATE.config.get("game") or {}).get("data_dir") or "")
+        wanted.update(runtime_adapters.native_data_dir_env(data_cfg, str(_resolve_path(data_cfg)) if data_cfg else ""))
         skip = prebuild_skip_ids(rt)
         if skip:
             wanted["VICTORY_SKIP_PIPELINES"] = shader_prebuild.skip_env_value(skip, os.environ.get("VICTORY_SKIP_PIPELINES", ""))
@@ -2446,9 +2458,13 @@ def build_launch_spec(opts: dict[str, Any] | None = None, stage_files: bool = Fa
             subs = {"{runtime_exe}": str(runtime_exe), "{game_exe}": str(game_exe), "{game_dir}": str(game_dir), "{console_profile}": cprof}
             user_args = [a for a in _split_launch_args(raw_args) if a not in ("--fullscreen", "--windowed", "--borderless")]
             cmd = runtime_adapters.native_command(adapter, subs, overrides, [*set_args, *user_args])
+            # Settings the author's own start script always sets (e.g. MiniVI's play-minivi.ps1 sets
+            # VICTORY_COMPOSE=1, without which a Series S start shows a black window).
+            author_env = runtime_adapters.author_env(adapter, cprof)
+            env_add = {**author_env, **env_add}
             proc_env = os.environ.copy()
             proc_env.update(env_add)
-            eff_env = dict(wanted)
+            eff_env = {**author_env, **wanted}
             launched_name = runtime_exe.name
             if runtime_exe.is_file():
                 cwd = str(runtime_exe.parent)
@@ -2673,6 +2689,7 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
             return {"ok": False, "error": err}
         STATE.game_pid = STATE.game_proc.pid
         session_flow.set_step(tl, "start", "done", f"{launched_name} started (PID {STATE.game_pid})")
+        watch = _start_launch_watch(STATE.game_pid, log_file.stem, spec, proc_env)
         session_flow.set_step(tl, "in_game", "active", "Waiting for the runtime's first frame...")
 
         if pin_p_cores:
@@ -2728,12 +2745,16 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
                         if time.monotonic() - last_flush > 1.0:
                             lf.flush(); last_flush = time.monotonic()
                         STATE.append_log(line)
+                        if watch:
+                            watch.feed(line)
                         clean_line = ANSI_RE.sub("", line.rstrip("\r\n"))
                         if clean_line:
                             recent_lines.append(clean_line)
                             if len(recent_lines) > 40:
                                 recent_lines = recent_lines[-40:]
             rc = proc.wait()
+            if watch:
+                watch.stop(rc)
             uptime_s = max(0.0, time.time() - launch_start_ts)
             crash_info = playability.diagnose_exit_code(rc, uptime_s, recent_lines) if rc != 0 else None
             with STATE.lock:
@@ -2771,6 +2792,40 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
         STATE.broadcast("launcher_minimize", {"reason": "play", "pid": STATE.game_proc.pid})
     return {"ok": True, "pid": STATE.game_proc.pid, "launch_mode": spec.get("launch_mode"), "first_run_note": first_run_note,
             "message": first_run_note or spec.get("launch_mode_note") or ""}
+
+
+_PAD_CACHE: dict[str, Any] = {"at": 0.0, "info": None}
+
+
+def _pad_info(max_age_s: float = 60.0) -> dict[str, Any]:
+    """Connected gamepads (cached for a minute; detection takes about a second)."""
+    if _PAD_CACHE["info"] is None or time.time() - _PAD_CACHE["at"] > max_age_s:
+        _PAD_CACHE.update(info=launch_watch.detect_pads(), at=time.time())
+    return dict(_PAD_CACHE["info"])
+
+
+def _log_pad_hint() -> None:
+    hint = _pad_info().get("hint")
+    if hint:
+        STATE.append_log(f"[input] {hint}")
+
+
+def _start_launch_watch(pid: int, launch_id: str, spec: dict[str, Any], proc_env: dict[str, str]) -> "launch_watch.LaunchWatch | None":
+    """Start the debug watcher for a session: verdicts go to the Dev log, the timeline to workspace/runs/<id>/watch.json."""
+    try:
+        runs_root = _resolve_path(STATE.config["game"].get("runs_dir", "./workspace/runs"))
+        rt = spec.get("runtime") or {}
+        cmd = [str(c) for c in spec.get("cmd") or []]
+        series_s = "series-s" in cmd or _is_series_s(str((spec.get("eff_env") or {}).get("VD_CONSOLE_PROFILE", "")))
+        black_risk = _runtime_flavor(rt) == "victory" and series_s and proc_env.get("VICTORY_COMPOSE") != "1"
+        if black_risk:
+            STATE.append_log("[watch] Series S start without VICTORY_COMPOSE=1: menus and loading screens will be black.")
+        if _runtime_flavor(rt) == "victory":  # VIctory-family runtimes read gamepads through XInput only
+            threading.Thread(target=_log_pad_hint, daemon=True).start()
+        return launch_watch.LaunchWatch(pid, runs_root / f"launch_{launch_id}", log=STATE.append_log, black_risk=black_risk).start()
+    except Exception as exc:  # the watcher is a diagnostic aid; never block a launch
+        STATE.append_log(f"[watch] Could not start the launch watcher: {exc}")
+        return None
 
 
 def stop_active_process(include_jobs: bool = False) -> dict[str, Any]:
@@ -6632,6 +6687,7 @@ def build_setup_guide() -> dict[str, Any]:
         "runtimes": choices,
         "active_runtime": active_runtime,
         "tools": {"git": shutil.which("git") is not None, "cargo": shutil.which("cargo") is not None},
+        "controllers": _pad_info(),
     }
 
 
@@ -9926,6 +9982,9 @@ class Handler(BaseHTTPRequestHandler):
                     g["mods_dir"] = str(body["mods_dir"]).strip()
                 if body.get("saves_dir"):
                     g["saves_dir"] = str(body["saves_dir"]).strip()
+                if body.get("data_dir"):
+                    # The runtime's title data folder (profile, settings, saves): VICTORY_DATA_DIR.
+                    g["data_dir"] = str(body["data_dir"]).strip().strip('"')
                 if body.get("cache_dir"):
                     STATE.get_runtime()["cache_dir"] = str(body["cache_dir"]).strip()
                 if "edition_name" in body and str(body["edition_name"]).strip():

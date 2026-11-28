@@ -121,12 +121,19 @@
     },
     "Androtim/MiniVI": {
       "verified": false,
-      "source": "apps/victory/src/main.rs has a Play command like VIctory-NVIDIA; its flags are not confirmed",
-      "native": ["{runtime_exe}", "play", "{game_exe}"],
-      "native_label": "Runtime's tuned settings (play)",
-      "env": "clears",
-      "kept_env": ["VICTORY_HOME", "VICTORY_ADAPTER", "VICTORY_CONFIG", "VICTORY_GAME_DIR", "VICTORY_CACHE_DIR", "VICTORY_DATA_DIR", "VICTORY_LOG"],
-      "set_flag": "",
+      "source": "scripts/play-minivi.ps1: 'victory run <exe> --execute --console series-s' with VICTORY_COMPOSE=1 (the CLI has no play command; checked on a local build 28 Nov 2026)",
+      "native": ["{runtime_exe}", "run", "{game_exe}", "--execute", "--console", "series-s"],
+      "native_label": "Runtime defaults (as scripts/play-minivi.ps1 starts it)",
+      "native_env": {"VICTORY_COMPOSE": "1"},
+      "env": "inherits",
+      "flags": {}
+    },
+    "DoubleGhosty/cool_fox": {
+      "verified": false,
+      "source": "Play-VIctory.cmd: 'victory run <exe> --console series-x --execute' (Series X: no separate interface plane, and on 8 GB cards series-s drops head meshes per the script's note); checked on a local build 28 Nov 2026",
+      "native": ["{runtime_exe}", "run", "{game_exe}", "--console", "series-x", "--execute"],
+      "native_label": "Runtime defaults (as Play-VIctory.cmd starts it)",
+      "env": "inherits",
       "flags": {}
     },
     "Marvisak/VIctory": {

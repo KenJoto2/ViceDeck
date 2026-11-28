@@ -422,7 +422,8 @@
   function renderRuntimeStep() {
     const g = WZ.guide; const list = byId("gwRuntimeList"); if (!list) return;
     const tools = g?.tools || {};
-    byId("gwToolsLine").innerHTML = `Git: <strong class="${tools.git ? "gw-okc" : "gw-badc"}">${tools.git ? "found" : "missing"}</strong> (needed to clone) · Rust/cargo: <strong class="${tools.cargo ? "gw-okc" : "gw-warnc"}">${tools.cargo ? "found" : "not found"}</strong> (only to build VIctory-family runtimes)`;
+    byId("gwToolsLine").innerHTML = `Git: <strong class="${tools.git ? "gw-okc" : "gw-badc"}">${tools.git ? "found" : "missing"}</strong> (needed to clone) · Rust/cargo: <strong class="${tools.cargo ? "gw-okc" : "gw-warnc"}">${tools.cargo ? "found" : "not found"}</strong> (only to build VIctory-family runtimes)`
+      + (g?.controllers?.hint ? `<div class="gw-warnc">${h(g.controllers.hint)}</div>` : "");
     if (!g?.runtimes?.families?.length) { list.innerHTML = `<div class="muted">No runtimes in your config.</div>`; return; }
     const rec = g.runtimes.recommended || {};
     const forYou = g.runtimes.for_you;

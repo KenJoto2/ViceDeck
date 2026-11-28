@@ -21,6 +21,8 @@ DIRECT = {
     "pastiijay/klbf-lab": ["C:/rt/victory.exe", "run", "--console", "series-s", "D:/Game/game_scarlett_master.exe", "--execute"],
     "tolimanl/victory-hydra": ["C:/rt/victory.exe", "run", "D:/Game/game_scarlett_master.exe", "--execute"],
     "xcl-dev/xcl": ["C:/rt/victory.exe", "run", "D:/Game"],
+    "doubleghosty/cool_fox": ["C:/rt/victory.exe", "run", "D:/Game/game_scarlett_master.exe", "--console", "series-x", "--execute"],
+    "androtim/minivi": ["C:/rt/victory.exe", "run", "D:/Game/game_scarlett_master.exe", "--execute", "--console", "series-s"],
 }
 
 
@@ -61,7 +63,7 @@ def test_play_overrides_and_env_go_through_flags():
 
 
 def test_runtime_without_set_flag_reports_what_it_drops():
-    ad = ADAPTERS["androtim/minivi"]
+    ad = {"env": "clears", "kept_env": ["VICTORY_HOME"], "set_flag": ""}
     env, args, dropped = ra.native_env(ad, {"VICTORY_SKIP_PIPELINES": "x", "VICTORY_HOME": "h"})
     assert env == {"VICTORY_HOME": "h"} and args == [] and dropped == ["VICTORY_SKIP_PIPELINES"]
 

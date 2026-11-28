@@ -1,0 +1,46 @@
+name: Feature request
+description: Suggest an idea or improvement for ViceDeck.
+title: "[feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Want a repo added to the catalog? Use **Suggest a repo for the community list** instead (or the
+        📣 Share to Community button in the app).
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe the situation or pain point, not only the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to happen?
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Home / launch
+        - Mods
+        - Repositories / community list
+        - MegaFork Studio
+        - Messages / P2P
+        - News
+        - Guide / setup
+        - Settings / updates
+        - GitHub Pages preview
+        - Other
+    validations:
+      required: false
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or workarounds you have tried
+    validations:
+      required: false

@@ -1,0 +1,101 @@
+# ViceDeck -> Fluxer bot. Copy to .github/workflows/fluxer-bot.yml
+# Needs repo secrets (Settings > Secrets and variables > Actions):
+#   FLUXER_RELEASES_WEBHOOK  webhook URL of your releases channel
+#   FLUXER_FEED_WEBHOOK      webhook URL of your repo feed channel
+# Webhook URLs look like https://api.fluxer.app/v1/webhooks/<id>/<token>
+name: Fluxer bot
+
+on:
+  release:
+    types: [published]
+  issues:
+    types: [opened, labeled]
+  push:
+    branches: [main]
+    paths: [community/repos.json]
+
+permissions:
+  contents: read
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'push'
+        with:
+          fetch-depth: 2
+
+      - name: Post to Fluxer
+        env:
+          RELEASES_HOOK: ${{ secrets.FLUXER_RELEASES_WEBHOOK }}
+          FEED_HOOK: ${{ secrets.FLUXER_FEED_WEBHOOK }}
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, time, urllib.request
+
+          ev = json.load(open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8"))
+          name = os.environ["EVENT_NAME"]
+          repo = os.environ.get("GITHUB_REPOSITORY", "")
+          PINK, GREEN, AMBER = 0xE85D99, 0x38D96B, 0xF5A642
+
+          def post(hook, embed):
+              if not hook:
+                  print("webhook secret not set, skipping"); return
+              body = json.dumps({"username": "ViceDeck", "embeds": [embed]}).encode()
+              for attempt in range(4):
+                  req = urllib.request.Request(hook, data=body, method="POST",
+                      headers={"Content-Type": "application/json", "User-Agent": "ViceDeck-Fluxer-Bot"})
+                  try:
+                      urllib.request.urlopen(req, timeout=20).read(); print("posted:", embed.get("title")); return
+                  except urllib.error.HTTPError as e:
+                      if e.code == 429:
+                          time.sleep(3 * (attempt + 1)); continue
+                      raise
+          def cut(s, n): s = (s or "").strip(); return s if len(s) <= n else s[: n - 1] + "…"
+
+          if name == "release":
+              r = ev["release"]
+              assets = r.get("assets") or []
+              dl = "\n".join(f"[{a['name']}]({a['browser_download_url']})" for a in assets[:5])
+              fields = [{"name": "Download", "value": dl, "inline": False}] if dl else []
+              post(os.environ["RELEASES_HOOK"], {
+                  "title": f"🚀 {r.get('name') or r['tag_name']}", "url": r["html_url"], "color": PINK,
+                  "description": cut(r.get("body"), 1500) or f"New ViceDeck release {r['tag_name']}.",
+                  "fields": fields, "timestamp": r.get("published_at"), "author": {"name": repo, "url": f"https://github.com/{repo}"}})
+
+          elif name == "issues":
+              i = ev["issue"]
+              labels = [l["name"] for l in i.get("labels", [])]
+              if "repo-submission" not in labels: raise SystemExit(0)
+              if ev["action"] == "labeled" and ev.get("label", {}).get("name") != "repo-submission": raise SystemExit(0)
+              post(os.environ["FEED_HOOK"], {
+                  "title": f"📥 New repo suggestion: {cut(i['title'], 200)}", "url": i["html_url"], "color": AMBER,
+                  "description": cut(i.get("body"), 600) + "\n\nStatus: **pending review**",
+                  "timestamp": i.get("created_at"), "author": {"name": i["user"]["login"]}})
+
+          elif name == "push":
+              def load(ref):
+                  try:
+                      out = subprocess.run(["git", "show", f"{ref}:community/repos.json"], capture_output=True, text=True, check=True).stdout
+                      data = json.loads(out)
+                  except Exception:
+                      return {}
+                  rows = data.get("repos", data) if isinstance(data, dict) else data
+                  return {str(e.get("repo", "")).lower(): e for e in rows if isinstance(e, dict)}
+              before = os.environ.get("BEFORE") or ""
+              old = load(before) if before and set(before) != {"0"} else load("HEAD~1")
+              new = load("HEAD")
+              for key, e in new.items():
+                  if e.get("status") != "accepted" or old.get(key, {}).get("status") == "accepted": continue
+                  bits = [b for b in (e.get("vendor"), e.get("category"), e.get("license")) if b]
+                  fields = [{"name": "Tags", "value": " · ".join(bits), "inline": True}] if bits else []
+                  if e.get("stars") is not None: fields.append({"name": "Stars", "value": f"⭐ {e['stars']}", "inline": True})
+                  post(os.environ["FEED_HOOK"], {
+                      "title": f"✅ Added to the ViceDeck feed: {e['repo']}", "url": e.get("url") or f"https://github.com/{e['repo']}",
+                      "color": GREEN, "description": cut(e.get("note"), 280) + (f"\n\nSuggested by {e['submitted_by']}" if e.get("submitted_by") else ""),
+                      "fields": fields})
+                  time.sleep(1.5)
+          PY

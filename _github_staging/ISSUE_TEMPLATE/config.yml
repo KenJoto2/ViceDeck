@@ -1,0 +1,5 @@
+# Blank issues stay enabled for bugs and ideas. Repo suggestions use repo-submission.yml.
+# No contact_links on purpose: GitHub requires absolute URLs there, and hard-coding an
+# owner would point every fork back at one repository. CONTRIBUTING.md and FORKING.md
+# live in the repo root of whichever fork you are on.
+blank_issues_enabled: true

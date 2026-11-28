@@ -665,7 +665,7 @@ async function mockPagesApi(path, method, body) {
     return { ok: true, state: buildPagesSnapshot() };
   }
   if (path === "/api/paths") {
-    db.config.game = { ...(db.config.game || {}), ...(body?.game_exe ? { exe: body.game_exe } : {}), ...(body?.mods_dir ? { mods_dir: body.mods_dir } : {}), ...(body?.saves_dir ? { saves_dir: body.saves_dir } : {}) };
+    db.config.game = { ...(db.config.game || {}), ...(body?.game_exe ? { exe: body.game_exe } : {}), ...(body?.mods_dir ? { mods_dir: body.mods_dir } : {}), ...(body?.saves_dir ? { saves_dir: body.saves_dir } : {}), ...(body?.data_dir ? { data_dir: body.data_dir } : {}) };
     if (body?.workspace_dir) db.config.workspace_dir = body.workspace_dir;
     if (body?.tracker_url !== undefined) db.config.tracker_url = body.tracker_url;
     if (body?.edition_name) db.config.edition_name = body.edition_name;
@@ -2685,6 +2685,7 @@ function renderSettings() {
   $("settingWorkspaceDir").value = cfg.workspace_dir || "./workspace";
   $("settingModsDir").value = cfg.game?.mods_dir || "./workspace/mods";
   if ($("settingSavesDir")) $("settingSavesDir").value = cfg.game?.saves_dir || "./workspace/saves";
+  if ($("settingDataDir")) $("settingDataDir").value = cfg.game?.data_dir || "./workspace/data";
   if ($("settingCacheDir")) $("settingCacheDir").value = STATE.active_runtime_info?.cache_dir || "./workspace/cache";
 
   const ap = cfg.app_prefs || {};
@@ -4557,6 +4558,7 @@ function bindEvents() {
       workspace_dir: $("settingWorkspaceDir").value,
       mods_dir: $("settingModsDir").value,
       saves_dir: $("settingSavesDir")?.value || "./workspace/saves",
+      data_dir: $("settingDataDir")?.value || "",
       cache_dir: $("settingCacheDir")?.value || "./workspace/cache",
       tracker_url: $("settingTrackerUrl").value,
       edition_name: $("settingEditionName")?.value || "ViceDeck",

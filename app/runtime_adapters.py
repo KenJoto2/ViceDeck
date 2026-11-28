@@ -143,6 +143,34 @@ def ffx_required(adapter: dict[str, Any] | None, overrides: dict[str, Any] | Non
     return "series-s" in [str(t) for t in adapter.get("native") or []]
 
 
+def author_env(adapter: dict[str, Any] | None, console_profile: str = "") -> dict[str, str]:
+    """Env vars the runtime author's own start script always sets (``native_env``).
+
+    ``native_env_series_s`` is added only when the start uses the Series S profile.
+    """
+    if not adapter:
+        return {}
+    out = {str(k): str(v) for k, v in (adapter.get("native_env") or {}).items()}
+    if str(console_profile).lower() in ("series-s", "profile-s") or "series-s" in [str(t) for t in adapter.get("native") or []]:
+        out.update({str(k): str(v) for k, v in (adapter.get("native_env_series_s") or {}).items()})
+    return out
+
+
+DEFAULT_DATA_DIR = "./workspace/data"
+
+
+def native_data_dir_env(configured: str, resolved: str) -> dict[str, str]:
+    """The game data folder (profile, game settings, saves) the user picked, for a native start.
+
+    It is the user's data, not tuning, so native mode keeps it; ViceDeck's own default is left out so the
+    runtime uses its author's default location.
+    """
+    raw = str(configured or "").strip().replace("\\", "/").rstrip("/")
+    if not raw or raw in (DEFAULT_DATA_DIR, "workspace/data"):
+        return {}
+    return {"VICTORY_DATA_DIR": str(resolved)}
+
+
 def native_env(adapter: dict[str, Any], wanted: dict[str, str]) -> tuple[dict[str, str], list[str], list[str]]:
     """Split runtime env vars ViceDeck wants to add into ``(env, set_args, dropped)`` for native mode."""
     if adapter.get("env") != "clears":

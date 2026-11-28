@@ -23,64 +23,22 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Build release ZIP
-        run: python tools/build_release.py --out dist
-
-      - name: Smoke-test the release ZIP as a fresh install
-        run: python tools/fresh_install_check.py dist/ViceDeck-*.zip
-
-      - name: Refresh curated repo stats snapshot (fails soft)
-        continue-on-error: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python tools/refresh_repo_stats.py --out ui/data/repo-stats.json
-
       - name: Prepare static UI bundle & standalone ZIP
-        env:
-          REPO: ${{ github.repository }}
-          REF_NAME: ${{ github.ref_name }}
-          SHA: ${{ github.sha }}
         run: |
-          # The Pages preview reads ui/config.example.json; keep it identical to the app defaults.
           cp app/config.example.json ui/config.example.json
-          cp app/news_sources.json ui/news_sources.json
-          mkdir -p ui/downloads
-          cp dist/ViceDeck-*.zip ui/downloads/ViceDeck-Standalone.zip
-          python - <<'PY'
-          import hashlib, json, os, pathlib
-          zip_path = pathlib.Path("ui/downloads/ViceDeck-Standalone.zip")
-          digest = hashlib.sha256(zip_path.read_bytes()).hexdigest()
-          pathlib.Path("ui/downloads/ViceDeck-Standalone.zip.sha256").write_text(f"{digest}  {zip_path.name}\n", encoding="utf-8")
-          version = json.loads(pathlib.Path("app/config.example.json").read_text(encoding="utf-8-sig")).get("launcher_version", "")
-          repo, ref = os.environ["REPO"], os.environ["REF_NAME"]
-          meta = {
-              "repo": repo,
-              "ref": ref,
-              "sha": os.environ["SHA"],
-              "version": version,
-              "zip_url": "./downloads/ViceDeck-Standalone.zip",
-              "zip_sha256": digest,
-              "zip_bytes": zip_path.stat().st_size,
-              "github_zip_url": f"https://github.com/{repo}/archive/refs/heads/{ref}.zip",
-          }
-          pathlib.Path("ui/pages-meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
-          print(json.dumps(meta, indent=2))
-          PY
-
+          mkdir -p ui/downloads /tmp/vicedeck-pkg/ViceDeck
+          cp Launch-ViceDeck.bat README.md GUIDE.md LICENSE index.html /tmp/vicedeck-pkg/ViceDeck/
+          cp -r app ui docs desktop /tmp/vicedeck-pkg/ViceDeck/
+          rm -rf /tmp/vicedeck-pkg/ViceDeck/ui/downloads /tmp/vicedeck-pkg/ViceDeck/ui/pages-meta.json /tmp/vicedeck-pkg/ViceDeck/app/__pycache__ /tmp/vicedeck-pkg/ViceDeck/desktop/target
+          (cd /tmp/vicedeck-pkg && zip -rq "$GITHUB_WORKSPACE/ui/downloads/ViceDeck-Standalone.zip" ViceDeck)
+          printf '{"repo":"%s","ref":"%s","zip_url":"./downloads/ViceDeck-Standalone.zip","github_zip_url":"https://github.com/%s/archive/refs/heads/%s.zip"}\n' \
+            "${{ github.repository }}" "${{ github.ref_name }}" "${{ github.repository }}" "${{ github.ref_name }}" > ui/pages-meta.json
       - name: Setup Pages
         uses: actions/configure-pages@v5
-
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: "./ui"
-
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

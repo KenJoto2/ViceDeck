@@ -1,0 +1,45 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      VICEDECK_NO_AUTO_UPDATE_POLL: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check tag matches launcher_version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version=$(python -c "import json;print(json.load(open('app/config.example.json',encoding='utf-8-sig'))['launcher_version'])")
+          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "::warning::Tag ${GITHUB_REF_NAME} does not match app/config.example.json launcher_version ${version}"
+          fi
+
+      - name: Build release ZIP
+        run: python tools/build_release.py
+
+      - name: Fresh-install check
+        run: python tools/fresh_install_check.py dist/ViceDeck-*.zip
+
+      - name: Publish GitHub Release assets
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/ViceDeck-*.zip
+            dist/ViceDeck-*.zip.sha256
+          generate_release_notes: true
+          fail_on_unmatched_files: true
