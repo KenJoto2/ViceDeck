@@ -142,6 +142,11 @@
 .vdu-result.hidden { display: none; }
 .vdu-result-ok { background: rgba(56, 217, 107, 0.1); border: 1px solid rgba(56, 217, 107, 0.45); }
 .vdu-result-warn { background: rgba(245, 166, 66, 0.1); border: 1px solid rgba(245, 166, 66, 0.55); }
+.vdu-files-h { margin-top: 8px; font-weight: 600; }
+.vdu-files { margin: 4px 0 0 18px; padding: 0; max-height: 140px; overflow: auto; }
+.vdu-files li { margin: 1px 0; }
+.vdu-files-note { margin-top: 8px; font-size: 11.5px; }
+.vdu-choice { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 
 .vdu-feed-row { display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
 .vdu-feed-inputs { display: flex; gap: 6px; }

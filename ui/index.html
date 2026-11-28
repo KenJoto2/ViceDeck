@@ -85,7 +85,6 @@
             <button type="button" class="raised-btn raised-xs update-restart-btn" id="restartUpdateBtn" title="Check for ViceDeck updates" aria-haspopup="dialog">↻ Updates</button>
             <button class="raised-btn raised-xs" id="openEasyForkBtn" title="Fork ViceDeck or create your own edition">⑂ Fork</button>
             <button class="raised-btn raised-xs updates-pill" id="updatesPillBtn" title="PortWatch &amp; Repo Update Sensor">🔔 0 Updates</button>
-            <button class="raised-btn raised-xs" id="topFocusBtn" title="Center / Focus Active Game Window"><span class="tray-dot" id="trayDot"></span> Focus</button>
             <button class="raised-btn raised-play-sm hidden" id="pagesDownloadTopBtn" title="Download standalone ViceDeck Windows ZIP">⬇ Download ViceDeck</button>
             <span class="dev-badge hidden" id="devModePill">DEV HOT</span>
             <span class="pages-badge hidden" id="pagesModePill" title="Running interactively in GitHub Pages Static Preview">PAGES PREVIEW</span>
@@ -146,27 +145,19 @@
           </div>
 
           <div class="home-top">
-            <div class="hero-title-lockup">
+            <div class="hero-title-lockup hidden" aria-hidden="true"><!-- Home title block removed (Campton, 28 Nov); kept hidden because app.js still fills it -->
               <span class="hero-kicker" id="heroKickerText">MIAMI SIMULATOR · AMD + NVIDIA + PROJECT MANDY HUB</span>
               <h1 class="hero-heading">Vice<span class="vice-accent">Deck</span></h1>
               <p class="hero-sub" id="heroStackSubtitle">NVIDIA 8GB Stack · NVIDIA 8GB Speed</p>
               <p class="hero-sub hidden" id="heroCustomTagline"></p>
             </div>
+            <!-- Setup and the ⋯ menu were removed from Home (Campton, 28 Nov). Their options live elsewhere:
+                 Setup wizard: Settings, Guide, the game card's setup steps, Ctrl+K. Paths & files: Settings / Ctrl+K.
+                 Fork: top bar ⑂ Fork / Ctrl+K. Background: Settings → Customize / Ctrl+K. Quick shortcuts: Ctrl+K. -->
             <div class="hero-action-strip">
               <button class="raised-btn raised-play-sm hidden" id="pagesDownloadHeroBtn">⬇ Download This Launcher</button>
-              <button class="glass-btn" id="heroSetupWizardBtn" title="Setup wizard">⚙ Setup</button>
-              <details class="home-more" id="homeMoreMenu">
-                <summary class="glass-btn" title="More">⋯</summary>
-                <div class="home-more-pop">
-                  <button type="button" id="heroSetupFilesBtn">Paths &amp; files</button>
-                  <button type="button" id="heroEasyForkBtn">⑂ Fork your own edition</button>
-                  <button type="button" id="homeBgSettingsBtn">🖼 Change background</button>
-                </div>
-              </details>
             </div>
           </div>
-          <div class="home-custom-shortcuts" id="homeCustomShortcuts"></div>
-
           <div class="home-spacer"></div>
 
           <div class="home-bottom">
@@ -185,11 +176,12 @@
                 </div>
               </div>
               <div class="feed24-body-row">
+                <div class="feed24-thumb" id="feedThumb" aria-hidden="true"></div>
                 <div class="feed24-copy">
                   <div class="feed24-title" id="feedTitle">Loading ViceDeck feed...</div>
                   <div class="feed24-desc" id="feedDesc">Checking runtimes, presets and the community feed.</div>
+                  <button class="feed-ctl feed-go" id="feedActionBtn">Inspect →</button>
                 </div>
-                <button class="feed-ctl feed-go" id="feedActionBtn">Inspect →</button>
               </div>
               <div class="feed24-bars" id="feedBars"></div>
             </div>
@@ -1446,7 +1438,7 @@
                     <input type="file" id="importBundleFile" accept=".json" class="hidden" />
                   </div>
                   <div class="pane-actions" style="margin-top:6px;">
-                    <button class="raised-btn raised-sm" id="settingsOpenUpdateModalBtn">↻ Check &amp; Restart to Update</button>
+                    <button class="raised-btn raised-sm" id="settingsOpenUpdateModalBtn">↻ Check for updates…</button>
                     <button class="raised-btn raised-sm" id="settingsOpenForkModalBtn">⑂ Fork My Edition</button>
                   </div>
                   <div style="border-top:1px solid var(--border-subtle);padding-top:10px;margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;">
@@ -1513,8 +1505,8 @@
                     </label>
                   </div>
                   <label>Edition Badge Name <input type="text" id="custEditionName" class="grey-input rect-sm" placeholder="ViceDeck" /></label>
-                  <label>Home Hero Kicker <input type="text" id="custHeroKicker" class="grey-input rect-sm" placeholder="MIAMI SIMULATOR · AMD + NVIDIA + PROJECT MANDY HUB" /></label>
-                  <label>Home Hero Tagline (Optional) <input type="text" id="custHeroTagline" class="grey-input rect-sm" placeholder="Custom tagline shown under the Home Hero title..." /></label>
+                  <label class="hidden">Home Hero Kicker <input type="text" id="custHeroKicker" class="grey-input rect-sm" placeholder="MIAMI SIMULATOR · AMD + NVIDIA + PROJECT MANDY HUB" /></label>
+                  <label class="hidden">Home Hero Tagline (Optional) <input type="text" id="custHeroTagline" class="grey-input rect-sm" placeholder="Custom tagline shown under the Home Hero title..." /></label>
                 </div>
               </div>
 
@@ -1562,7 +1554,7 @@
                     <label class="check-row"><input type="checkbox" data-cust-tab="guide" checked /> Guide</label>
                   </div>
                   <div style="border-top:1px solid var(--border-subtle);padding-top:10px;margin-top:4px;">
-                    <strong style="font-size:12px;">Home Hero Quick Shortcuts</strong>
+                    <strong style="font-size:12px;">Quick Shortcuts</strong> <span class="muted" style="font-size:11px;">(type their name in the search bar or press Ctrl+K)</span>
                     <div class="combiner-bar" style="margin-top:6px;">
                       <input type="text" id="custShortcutLabel" class="grey-input rect-sm" style="flex:1;" placeholder="Shortcut label (e.g. ★ Project Mandy)" />
                       <select id="custShortcutTarget" class="grey-input rect-sm">

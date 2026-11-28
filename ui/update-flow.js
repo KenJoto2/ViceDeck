@@ -191,7 +191,8 @@
     const ver = vlabel(S.version);
     let html = "";
     if (state === "ready") {
-      html = `<span class="vdu-side-txt"><span aria-hidden="true">⬆</span> ${escH(vlabel(remoteVersion(S.check)) || "Update")} ready</span><button type="button" class="vdu-mini vdu-mini-go" data-vdu-act="confirm">Restart to Update</button>`;
+      // Restart to Update lives only in the top bar (Campton, 28 Nov): just say it here.
+      html = `<span class="vdu-side-txt"><span aria-hidden="true">⬆</span> ${escH(vlabel(remoteVersion(S.check)) || "Update")} ready · top bar</span>`;
     } else if (state === "updating" || state === "restarting" || state === "health") {
       html = `<span class="vdu-side-txt"><span class="vdu-spin" aria-hidden="true"></span> ${escH(TOP[state].label)}</span><button type="button" class="vdu-mini" data-vdu-act="progress">View</button>`;
     } else if (state === "rolled_back") {
@@ -225,34 +226,8 @@
     const c = S.check;
     let html = "";
     let kind = "";
-    if (state === "ready") {
-      const rv = remoteVersion(c);
-      if (store("local", LATER_KEY) !== rv) {
-        kind = "ready";
-        const lines = changeLines(c);
-        const n = fileCount(c);
-        const chips = [
-          knownBad() ? `<span class="vdu-chip vdu-chip-warn">⚠ Failed to start last time</span>` : "",
-          S.version ? `<span class="vdu-chip">Installed ${escH(vlabel(S.version))}</span>` : "",
-          `<span class="vdu-chip">${escH(channelLabel(c))}</span>`,
-          n !== null ? `<span class="vdu-chip">${n} file${n === 1 ? "" : "s"} change</span>` : "",
-          Array.isArray(c?.changelog) && c.changelog.length && c.channel !== "feed" ? `<span class="vdu-chip">${c.changelog.length} commit${c.changelog.length === 1 ? "" : "s"}</span>` : "",
-          c?.remote_date ? `<span class="vdu-chip">${escH(c.remote_date)}</span>` : "",
-        ].join("");
-        html = `
-          <div class="vdu-banner-main">
-            <div class="vdu-banner-title"><span class="vdu-badge">UPDATE READY</span><strong>ViceDeck ${escH(vlabel(rv) || "update")} is ready</strong></div>
-            <div class="vdu-chips">${chips}</div>
-            ${c?.remote_subject ? `<div class="vdu-banner-sub">${escH(c.remote_subject)}</div>` : ""}
-            ${lines.length ? `<ul class="vdu-changes">${lines.map((l) => `<li>${l.sha ? `<code>${escH(l.sha)}</code> ` : ""}${l.file ? `<code>${escH(l.text)}</code>` : escH(l.text)}</li>`).join("")}</ul>` : ""}
-          </div>
-          <div class="vdu-banner-actions">
-            <button type="button" class="raised-btn raised-play-sm vdu-go" data-vdu-act="confirm">⬆ Restart to Update</button>
-            <button type="button" class="raised-btn raised-sm" data-vdu-act="later">Later</button>
-            <button type="button" class="raised-btn raised-sm" data-vdu-act="modal">View changes</button>
-          </div>`;
-      }
-    } else if (state === "rolled_back") {
+    // No "update ready" banner on Home: the top-bar button is the one place to restart.
+    if (state === "rolled_back") {
       kind = "warn";
       html = `
         <div class="vdu-banner-main">
@@ -495,7 +470,7 @@
     setStages(0);
     progMsg("Starting the update…");
     renderAll();
-    const body = { async: true, restart: true, stop_first: !!opts.stopFirst, channel: opts.channel ?? (S.check?.channel === "feed" ? "" : S.check?.channel || ""), upstream: opts.upstream ?? "" };
+    const body = { async: true, restart: true, stop_first: !!opts.stopFirst, channel: opts.channel ?? (S.check?.channel === "feed" ? "" : S.check?.channel || ""), upstream: opts.upstream ?? "", local_changes: opts.localChanges || "" };
     const r = await raw("/api/launcher/self-update", "POST", body);
     await afterStart(r, opts, "update");
   }
@@ -527,6 +502,7 @@
         progMsg("An update is already running — following it…");
         return later(pollPreRestart, 600);
       }
+      if (d.needs_choice) return choiceFlow(d.local_changes, d.error);
       return failFlow(d.error || (r.status ? `HTTP ${r.status}` : "ViceDeck did not respond."));
     }
     if (d.restarting && !d.async) return enterRestart();
@@ -542,6 +518,7 @@
     const st = p.status || {};
     S.payload = p; S.status = st;
     const idx = PHASE_STAGE[st.phase];
+    if (st.phase === "failed" && st.needs_choice) return choiceFlow(st.local_changes, st.error);
     if (st.phase === "failed") return failFlow(st.error || "The update failed.");
     if (st.phase === "done") return finishFlow(st, p);
     if (idx !== undefined) {
@@ -679,13 +656,20 @@
       showResult(`<strong>ViceDeck restarted</strong> (${escH(vlabel(st.to_version || p?.version))}).`, "ok");
     } else {
       el("vduProgTitle").textContent = "VICEDECK UPDATED";
-      showResult(`<strong>Updated from ${escH(vlabel(st.from_version) || "?")} to ${escH(vlabel(st.to_version || p?.version) || "?")}</strong>${st.files_count ? ` · ${Number(st.files_count)} files` : ""}<br>Your config, workspace, secrets and chat were kept. Something off? You can roll back for 10 minutes.`, "ok");
+      showResult(`<strong>Updated from ${escH(vlabel(st.from_version) || "?")} to ${escH(vlabel(st.to_version || p?.version) || "?")}</strong>${st.files_count ? ` · ${Number(st.files_count)} files` : ""}<br>Your config, workspace, secrets and chat were kept. Something off? You can roll back for 10 minutes.${localNote(st.local_changes)}`, "ok");
       if (p?.rollback_available) el("vduRollbackBtn").classList.remove("hidden");
     }
     el("vduProgClose").textContent = "Done";
     announce(el("vduResult")?.textContent || "Update finished.");
     renderAll();
     if (typeof checkLauncherUpdate === "function") checkLauncherUpdate(true);
+  }
+
+  function localNote(lc) {
+    if (!lc || !lc.backup) return "";
+    const kept = (lc.kept || []).length, rep = (lc.replaced || []).length;
+    const bits = [kept ? `kept your edits to ${kept} file${kept === 1 ? "" : "s"}` : "", rep ? `${rep} file${rep === 1 ? "" : "s"} took the update's version` : ""].filter(Boolean).join(", ");
+    return `<br>${bits ? escH(bits[0].toUpperCase() + bits.slice(1)) + ". " : ""}Your earlier copies are in <code>${escH(lc.backup)}</code>.`;
   }
 
   function rolledBackFlow(st) {
@@ -697,6 +681,37 @@
     el("vduProgClose").textContent = "Close";
     announce("The update failed and was rolled back automatically.");
     renderAll();
+  }
+
+  // Local edits in a git install: ask once, never dead-end. Both choices back the files up first.
+  function fileList(paths, max = 8) {
+    const list = Array.isArray(paths) ? paths : [];
+    if (!list.length) return "";
+    const more = list.length > max ? `<li class="muted">…and ${list.length - max} more</li>` : "";
+    return `<ul class="vdu-files">${list.slice(0, max).map((f) => `<li><code>${escH(f)}</code></li>`).join("")}${more}</ul>`;
+  }
+  function choiceFlow(lc, msg) {
+    lc = lc || {};
+    clearFlow();
+    ensureModals();
+    if (el("vduProgress").classList.contains("hidden")) openProgress("YOUR CHANGES");
+    el("vduProgTitle").textContent = "YOU CHANGED SOME VICEDECK FILES";
+    setStages(1, { skipped: [] });
+    progMsg("");
+    const mine = lc.mine || [], both = lc.both || [];
+    showResult(`
+      <strong>${escH(msg || "Some ViceDeck files in this folder were changed. Nothing was changed yet.")}</strong>
+      ${mine.length ? `<div class="vdu-files-h">Only you changed (kept if you choose Keep):</div>${fileList(mine)}` : ""}
+      ${both.length ? `<div class="vdu-files-h">You and the update both changed (the update's version is used, yours stays in the backup):</div>${fileList(both)}` : ""}
+      <div class="muted vdu-files-note">Every changed file is copied to <code>workspace/backups/local-changes/</code> first. Your settings, workspace, added folders and secrets are never touched.</div>
+      <div class="vdu-choice">
+        <button type="button" class="raised-btn raised-play-sm" data-vdu-act="local-keep">Keep my changes and update</button>
+        <button type="button" class="raised-btn raised-sm" data-vdu-act="local-discard">Use the update's files</button>
+        <button type="button" class="raised-btn raised-sm" data-vdu-act="close-progress">Cancel</button>
+      </div>`, "warn");
+    el("vduProgClose").textContent = "Cancel";
+    announce("Some ViceDeck files were changed locally. Choose how to update.");
+    setTimeout(() => el("vduResult")?.querySelector('[data-vdu-act="local-keep"]')?.focus(), 0);
   }
 
   function failFlow(msg) {
@@ -765,6 +780,8 @@
         return;
       }
       case "retry": closeModal("vduProgress"); return startUpdate({});
+      case "local-keep": closeModal("vduProgress"); return startUpdate({ localChanges: "keep" });
+      case "local-discard": closeModal("vduProgress"); return startUpdate({ localChanges: "discard" });
       case "keep-waiting": {
         el("vduWaitBtn").classList.add("hidden");
         el("vduResult").classList.add("hidden");

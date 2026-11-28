@@ -129,7 +129,7 @@
       actions: [{ label: "Settings: App & Updates", act: "settings:app" }],
       blocks: [
         { ul: [
-          "<strong>The topbar update button shows the state:</strong> <em>Up to date ✓</em>, <em>Restart to Update vX</em> when a new version is ready (also shown as a Home banner and in the Session panel), or <em>Rolled back ⚠</em> if the last update failed. Click it to review.",
+          "<strong>The topbar update button shows the state:</strong> <em>Up to date ✓</em>, <em>Restart to Update vX</em> when a new version is ready (the top bar is the one place to restart), or <em>Rolled back ⚠</em> if the last update failed. Click it to review.",
           "<strong>Restart to Update</strong> opens a confirm dialog listing what changes and what is kept (your <code>config.json</code>, <code>workspace/</code>, <code>.vicedeck.local.json</code>, chat, approvals). If a game is running it offers <em>Stop &amp; Restart to Update</em>.",
           "A progress window then walks through <strong>Download → Verify → Backup → Apply → Restart → Health check</strong>. If the new version fails its startup health check, the previous version is restored automatically.",
           "<strong>Roll back:</strong> for 10 minutes after an update a Roll back button restores the backed-up files and restarts. One-Click Rollback stays in Settings.",

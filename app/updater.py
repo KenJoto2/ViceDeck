@@ -685,6 +685,172 @@ def compile_check_files(root: Path, rel_paths: list[str]) -> str:
     return ""
 
 
+# ---------------------------------------------------------------------------
+# Local edits in a git checkout: never a dead end (28 Nov).
+#
+# Before a fast-forward, every tracked file the user changed (and every
+# untracked file an incoming commit would add) is sorted into:
+#   same  - already identical to the incoming version (ignoring CRLF/LF), safe to reset
+#   mine  - edited locally, and the update does not touch it: kept across the update
+#   both  - edited locally AND changed by the update: the update wins, the user's copy
+#           stays in the backup folder and is reported by name
+# Every file is copied to workspace/backups/local-changes/<stamp>/ first. Protected
+# user paths (config, workspace, secrets, chat...) are never classified or touched.
+# ---------------------------------------------------------------------------
+LOCAL_CHANGES_DIR = ("workspace", "backups", "local-changes")
+_MAX_LOCAL_BACKUPS = 5
+
+
+def _git_bytes(root: Path, args: list[str], timeout: int = 30) -> bytes | None:
+    """Run git and return raw stdout bytes, or None on failure (e.g. path not in that commit)."""
+    flags = 0x08000000 if os.name == "nt" else 0
+    try:
+        proc = subprocess.run(["git", "-C", str(root), *args], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=timeout, creationflags=flags)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return proc.stdout if proc.returncode == 0 else None
+
+
+def _git_paths(root: Path, args: list[str]) -> list[str] | None:
+    out = _git_bytes(root, [*args, "-z"], timeout=60)
+    if out is None:
+        return None
+    return [p for p in out.decode("utf-8", "surrogateescape").split("\0") if p]
+
+
+def _eol_norm(data: bytes | None) -> bytes | None:
+    return None if data is None else data.replace(b"\r\n", b"\n")
+
+
+def _safe_rel(rel: str) -> Path | None:
+    try:
+        posix = _validate_rel_path(rel)
+    except ValueError:
+        return None
+    return Path(*posix.parts)
+
+
+def classify_local_changes(root: Path, target_ref: str, protected_paths: set[str]) -> dict[str, Any]:
+    """Sort local edits against *target_ref* (usually FETCH_HEAD). Changes nothing."""
+    root_path = Path(root)
+    protected = _normalize_protected(protected_paths)
+    dirty = _git_paths(root_path, ["diff", "--name-only", "--no-renames", "HEAD"])
+    incoming = _git_paths(root_path, ["diff", "--name-only", "--no-renames", "HEAD", target_ref])
+    untracked = _git_paths(root_path, ["ls-files", "--others", "--exclude-standard"])
+    if dirty is None or incoming is None or untracked is None:
+        return {"ok": False, "error": "Could not read the checkout's local changes with git."}
+    incoming_set = set(incoming)
+    candidates = [(p, True) for p in dirty] + [(p, False) for p in untracked if p in incoming_set]
+    entries: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for rel, tracked in candidates:
+        rel = rel.replace("\\", "/")
+        if rel in seen or _is_protected_rel(rel, protected) or _safe_rel(rel) is None:
+            continue
+        seen.add(rel)
+        local_file = root_path / _safe_rel(rel)
+        local = local_file.read_bytes() if local_file.is_file() else None
+        theirs = _git_bytes(root_path, ["show", f"{target_ref}:{rel}"])
+        if _eol_norm(local) == _eol_norm(theirs):
+            kind = "same"
+        elif tracked and rel not in incoming_set:
+            kind = "mine"
+        else:
+            kind = "both"
+        entries.append({"path": rel, "kind": kind, "tracked": tracked, "existed": local is not None})
+    by = {k: [e["path"] for e in entries if e["kind"] == k] for k in ("same", "mine", "both")}
+    return {"ok": True, "entries": entries, **by, "needs_choice": bool(by["mine"] or by["both"])}
+
+
+def _prune_local_backups(base: Path) -> None:
+    try:
+        dirs = sorted([d for d in base.iterdir() if d.is_dir()], key=lambda d: d.name, reverse=True)
+    except OSError:
+        return
+    for old in dirs[_MAX_LOCAL_BACKUPS:]:
+        shutil.rmtree(old, ignore_errors=True)
+
+
+def set_aside_local_changes(root: Path, classified: dict[str, Any], stamp: str = "") -> dict[str, Any]:
+    """Back up every classified file, then return the checkout to a clean HEAD for those paths.
+
+    Returns ``{"ok", "backup_dir", "backup_rel", "entries"}``. On any copy failure nothing in
+    the checkout is changed.
+    """
+    root_path = Path(root)
+    entries = list(classified.get("entries") or [])
+    stamp = stamp or time.strftime("%Y%m%d-%H%M%S")
+    base = root_path.joinpath(*LOCAL_CHANGES_DIR)
+    backup_dir = base / stamp
+    n = 1
+    while backup_dir.exists():
+        n += 1
+        backup_dir = base / f"{stamp}-{n}"
+    try:
+        for e in entries:
+            rel = _safe_rel(e["path"])
+            src = root_path / rel
+            if e.get("existed") and src.is_file():
+                dst = backup_dir / "files" / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dst)
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        _atomic_write_json(backup_dir / "manifest.json", {"created": time.time(), "entries": entries})
+    except OSError as exc:
+        shutil.rmtree(backup_dir, ignore_errors=True)
+        return {"ok": False, "error": f"Could not back up your changed files ({exc}). Nothing was changed."}
+    in_head: list[str] = []
+    for e in entries:
+        rel = e["path"]
+        if e.get("tracked") and _git_bytes(root_path, ["cat-file", "-e", f"HEAD:{rel}"]) is not None:
+            in_head.append(rel)
+        else:
+            if e.get("tracked"):
+                _git(root_path, ["rm", "--cached", "-q", "--", rel])
+            try:
+                (root_path / _safe_rel(rel)).unlink()
+            except OSError:
+                pass
+    for i in range(0, len(in_head), 100):
+        rc, out = _git(root_path, ["checkout", "HEAD", "--", *in_head[i : i + 100]])
+        if rc != 0:
+            restore_local_changes(root_path, {"backup_dir": str(backup_dir), "entries": entries}, kinds=None)
+            return {"ok": False, "error": f"Could not reset your changed files ({out[:160]}). Your files were put back; nothing was changed."}
+    _prune_local_backups(base)
+    try:
+        rel_dir = backup_dir.relative_to(root_path).as_posix()
+    except ValueError:
+        rel_dir = str(backup_dir)
+    return {"ok": True, "backup_dir": str(backup_dir), "backup_rel": rel_dir, "entries": entries}
+
+
+def restore_local_changes(root: Path, aside: dict[str, Any], kinds: tuple[str, ...] | None = ("mine",)) -> list[str]:
+    """Put backed-up files back. ``kinds=None`` restores every entry to its original state."""
+    root_path = Path(root)
+    backup_dir = Path(str(aside.get("backup_dir") or ""))
+    restored: list[str] = []
+    for e in aside.get("entries") or []:
+        if kinds is not None and e.get("kind") not in kinds:
+            continue
+        rel = _safe_rel(e["path"])
+        if rel is None:
+            continue
+        dst = root_path / rel
+        try:
+            if e.get("existed"):
+                src = backup_dir / "files" / rel
+                if src.is_file():
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(src, dst)
+                    restored.append(e["path"])
+            elif dst.exists():
+                dst.unlink()
+                restored.append(e["path"])
+        except OSError:
+            continue
+    return restored
+
+
 def mark_boot_healthy(root: Path) -> bool:
     """Clear the pending watchdog marker if present; return True if one existed."""
     pending_path = Path(root) / _PENDING_FILENAME

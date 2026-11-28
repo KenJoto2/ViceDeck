@@ -1221,3 +1221,27 @@ body.density-compact .nav-item { height: 31px; padding: 0 8px 0 11px; font-size:
 @keyframes hazeDrift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(330%, 0, 0); } }
 .home-bg.paused .home-bg-palms .palm, .home-bg.paused .home-bg-birds .flock, .home-bg.paused .home-bg-birds .bird, .home-bg.paused .home-bg-birds .wing, .home-bg.paused .home-bg-haze span { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .home-bg-palms .palm, .home-bg-birds .flock, .home-bg-birds .bird, .home-bg-birds .wing, .home-bg-haze span { animation: none !important; } .home-bg-birds { display: none !important; } }
+
+/* Home title block removed (28 Nov): only the Setup and ⋯ buttons stay, top right.
+   Quick shortcuts (Project Mandy, Repo Vault, user-made) live at the top of the ⋯ menu. */
+#tab-home > .home-top { justify-content: flex-end; }
+.home-more-pop .home-custom-shortcuts { flex-direction: column; align-items: stretch; gap: 0; margin: 0 0 4px; padding-bottom: 4px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+.home-more-pop .home-custom-shortcuts:empty { display: none; }
+.home-more-pop .home-shortcut-chip { justify-content: flex-start; padding: 8px 10px; border-radius: 6px; background: none; border: 0; color: #e8e4f0; font-size: 12.5px; font-weight: 600; box-shadow: none; }
+.home-more-pop .home-shortcut-chip:hover { background: rgba(255, 255, 255, 0.08); }
+
+/* Home feed card (28 Nov): roomier, with a thumbnail (item image, repo preview card, shipped art or a family glyph). */
+.home-bottom { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+#tab-home .feed24-dock { padding: 14px 16px; min-height: 196px; display: flex; flex-direction: column; }
+#tab-home .feed24-body-row { align-items: stretch; gap: 14px; flex: 1; }
+.feed24-thumb { flex: 0 0 168px; height: 112px; border-radius: 10px; overflow: hidden; display: grid; place-items: center; align-self: center;
+  background: radial-gradient(circle at 30% 20%, rgba(232, 93, 153, 0.35), transparent 60%), linear-gradient(135deg, #2a1640, #10202e); border: 1px solid rgba(255, 255, 255, 0.12); }
+.feed24-thumb img { width: 100%; height: 100%; display: block; }
+.feed24-thumb.is-icon { background: #12131c; }
+.feed24-thumb.is-icon img { padding: 8px; }
+.feed24-glyph { font-size: 38px; color: rgba(255, 255, 255, 0.85); text-shadow: 0 2px 14px rgba(232, 93, 153, 0.5); }
+#tab-home .feed24-copy { display: flex; flex-direction: column; gap: 4px; }
+#tab-home .feed24-title { font-size: 15px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
+#tab-home .feed24-desc { -webkit-line-clamp: 3; margin-top: 0; }
+#tab-home .feed-go { align-self: flex-start; margin-top: auto; }
+@media (max-width: 1280px) { .feed24-thumb { flex-basis: 128px; height: 92px; } }

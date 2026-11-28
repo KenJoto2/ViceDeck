@@ -1521,7 +1521,7 @@ function renderStatusControls(status, hw, tel) {
   // Show VRAM only when it was measured; a guessed "0.0/8 GB" reads like a real reading.
   const vramMeasured = Number(hw.vram_total_mb || 0) > 0 && hw.gpu_name && !/unknown|not detected/i.test(String(hw.gpu_name));
   $("hwStatLine").textContent = `${vramMeasured ? `VRAM ${vramUsed}/${vramTot} GB` : "VRAM not detected"} · RAM ${hw.ram_used_gb}/${hw.ram_total_gb} GB`;
-  $("trayDot").className = `tray-dot ${STATE?.tray_active ? "on" : ""}`;
+  if ($("trayDot")) $("trayDot").className = `tray-dot ${STATE?.tray_active ? "on" : ""}`;
 
   const dm = STATE?.config?.display_mode || "windowed";
   const ws = STATE?.config?.window_size || DEFAULT_WINDOW_SIZE;
@@ -1696,6 +1696,7 @@ function applyUserCustomization(cfg) {
       const iconHtml = sc.icon && !String(sc.label || "").trim().startsWith(sc.icon) ? `<span>${esc(sc.icon)}</span>` : "";
       chip.innerHTML = `${iconHtml}<span>${esc(sc.label || sc.action || "Shortcut")}</span>`;
       chip.addEventListener("click", () => {
+        $("homeMoreMenu")?.removeAttribute("open");
         const act = String(sc.action || "tab:home");
         if (act.startsWith("devsub:")) {
           switchTab("dev");
@@ -1710,6 +1711,12 @@ function applyUserCustomization(cfg) {
       scBox.appendChild(chip);
     });
   }
+}
+
+function runHomeShortcut(act) {
+  if (act.startsWith("devsub:")) { switchTab("dev"); switchDevSubTab(act.slice(7)); }
+  else if (act.startsWith("reposub:")) { switchTab("repositories"); switchRepoSubTab(act.slice(8)); }
+  else if (act.startsWith("tab:")) switchTab(act.slice(4));
 }
 
 function renderCustomizeSettings() {
@@ -1833,6 +1840,7 @@ function renderFeedSlide() {
   $("feedSourceAge").textContent = [item.source, item.age].filter(Boolean).join(" · ");
   $("feedTitle").textContent = item.title || "";
   $("feedDesc").textContent = item.body || "";
+  renderFeedThumb(item);
   const actBtn = $("feedActionBtn");
   actBtn.textContent = item.cta || "Inspect →";
   actBtn.dataset.actionTab = item.action_tab || "guide";
@@ -1843,6 +1851,34 @@ function renderFeedSlide() {
     b.addEventListener("click", () => { FEED_IDX = idx; renderFeedSlide(); });
     bars.appendChild(b);
   });
+}
+
+// Feed thumbnails: the item's own image, a repo's GitHub preview card, a shipped asset, or a family glyph.
+const FEED_GLYPHS = [[/UPDATE|PORTWATCH/, "⬆"], [/TELEMETRY|BENCH/, "📈"], [/APPROVAL/, "✓"], [/COMMUNITY|HUB/, "◎"], [/P2P|MESH/, "⇄"], [/AI/, "✦"], [/GUIDE|DOCS/, "📖"], [/PULSE|X /, "✱"], [/MANDY|FEATURED/, "★"]];
+function feedThumbFor(item) {
+  const cat = String(item.category || "").toUpperCase();
+  if (item.thumb && /^(https:\/\/|assets\/)/.test(item.thumb)) return { src: item.thumb, fit: item.thumb_fit || "cover" };
+  if (item.repo && /^[\w.-]+\/[\w.-]+$/.test(item.repo)) return { src: `https://opengraph.githubassets.com/1/${item.repo}`, fit: "cover" };
+  if (/TELEMETRY|BENCH/.test(cat)) return { src: "assets/mod-fps.png", fit: "contain" };
+  if (/COMMUNITY|PRESET|HUB/.test(cat)) return { src: "assets/mod-nvidia.png", fit: "contain" };
+  if (/PORTWATCH|MANDY|FEATURED|UPDATE|RELEASE/.test(cat) || String(item.id || "").startsWith("news_")) return { src: "assets/hero-simple.jpg", fit: "cover" };
+  return null;
+}
+function renderFeedThumb(item) {
+  const box = $("feedThumb");
+  if (!box) return;
+  const cat = String(item.category || "").toUpperCase();
+  const glyph = (FEED_GLYPHS.find(([re]) => re.test(cat)) || [null, "◆"])[1];
+  const t = feedThumbFor(item);
+  box.className = "feed24-thumb";
+  box.innerHTML = `<span class="feed24-glyph">${esc(glyph)}</span>`;
+  if (!t) return;
+  const img = new Image();
+  img.alt = "";
+  img.decoding = "async";
+  img.style.objectFit = t.fit;
+  img.onload = () => { if ($("feedThumb") === box) { box.innerHTML = ""; box.classList.add(t.fit === "contain" ? "is-icon" : "is-photo"); box.appendChild(img); } };
+  img.src = t.src;
 }
 
 function renderNewsSocials() {
@@ -3127,17 +3163,28 @@ function handleSearch(query) {
     running
       ? { match: "stop quit close game", label: "Stop the game", kind: "Action", fn: () => $("footerStopBtn")?.click() }
       : { match: "play launch start game run", label: "Play (start the game)", kind: "Action", fn: () => $("footerPlayBtn")?.click() },
+    { match: "focus center game window pop out", label: "Focus the game window", kind: "Action", fn: () => $("focusGameBtn")?.click() },
     { match: "logs log output console process", label: "Open the process log", kind: "Action", fn: () => { switchTab("dev"); if (typeof switchDevSubTab === "function") switchDevSubTab("viewport"); setTimeout(() => $("logFilterInput")?.focus(), 60); } },
     { match: "preflight check verify problems", label: "Run preflight checks", kind: "Action", fn: () => { goSettings("workspace"); setTimeout(() => $("runPreflightBtn")?.click(), 60); } },
     { match: "benchmark bench fps test performance", label: "Open benchmark", kind: "Action", fn: () => { goSettings("workspace"); setTimeout(() => $("benchCard")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); } },
     { match: "graphics preset upscaler fsr launch mode settings", label: "Graphics & launch settings", kind: "Tab", fn: () => goSettings("graphics") },
     { match: "history sessions last played", label: "Session history (Home)", kind: "Tab", fn: () => { switchTab("home"); setTimeout(() => document.querySelector("[data-hgc-history]")?.click(), 80); } },
     { match: "setup wizard guide game folder", label: "Open the setup wizard", kind: "Action", fn: () => (window.VDGuide?.openWizard ? window.VDGuide.openWizard(1) : switchTab("guide")) },
-    { match: "update", label: "Restart to Update ViceDeck from Main Repo", kind: "Action", fn: () => openRestartUpdateModal() },
+    { match: "update upgrade new version", label: "Check for ViceDeck updates", kind: "Action", fn: () => ($("restartUpdateBtn") ? $("restartUpdateBtn").click() : openRestartUpdateModal()) },
+    { match: "paths files folders game folder workspace", label: "Paths & files", kind: "Tab", fn: () => goSettings("workspace") },
+    { match: "background wallpaper image home", label: "Change Home background", kind: "Tab", fn: () => { goSettings("customize"); setTimeout(() => $("homeBgCard")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); } },
+    { match: "mandy project featured leonida", label: "Project Mandy (featured)", kind: "Tab", fn: () => { switchTab("repositories"); setTimeout(() => $("mandySpotlightCard")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); } },
     { match: "fork", label: "Fork ViceDeck / Customize Edition (⑂)", kind: "Action", fn: () => openEasyForkModal("launcher") },
     { match: "megafork", label: "Open MegaFork Studio", kind: "Tab", fn: () => { switchTab("repositories"); switchRepoSubTab("megafork"); } },
     { match: "discover", label: "Run Repo Discovery Algo", kind: "Tab", fn: () => { switchTab("repositories"); switchRepoSubTab("discover"); } },
   ];
+  // The user's quick shortcuts (Settings → Customize) are palette commands now that Home has no button row.
+  const ucs = (STATE.config.ui_customization || {}).custom_shortcuts;
+  (Array.isArray(ucs) ? ucs : []).forEach((sc) => {
+    const label = String(sc.label || "").replace(/^[^\w]+\s*/, "").trim() || String(sc.action || "Shortcut");
+    if (cmds.some((c) => c.label.toLowerCase().startsWith(label.toLowerCase()))) return;
+    cmds.push({ match: label.toLowerCase(), label, kind: "Shortcut", fn: () => runHomeShortcut(String(sc.action || "tab:home")) });
+  });
   const cq = q.replace(/^>\s*/, "");
   cmds.forEach((c) => { if (q.startsWith(">") || c.match.split(" ").some((w) => w.startsWith(cq) || cq.startsWith(w)) || c.label.toLowerCase().includes(cq)) hits.push(c); });
   STATE.runtimes_info.forEach((r) => {
@@ -3410,7 +3457,8 @@ function bindEvents() {
   $("homeOpenMessagesBtn").addEventListener("click", () => switchTab("messages"));
 
   const doFocus = async () => { const r = await api("/api/dev/dock-game", "POST", { mode: "center" }); showToast(r.ok ? "Focused game window." : r.error); };
-  $("topFocusBtn").addEventListener("click", doFocus); $("focusGameBtn").addEventListener("click", doFocus);
+  // The top-bar Focus button was removed (28 Nov); focusing stays in Developer → viewport (Pop Out) and Ctrl+K.
+  $("focusGameBtn")?.addEventListener("click", doFocus);
   $("devEmbedNativeBtn").addEventListener("click", async () => { const vp = getViewportRectPayload(); if (!vp) return showToast("Open Live Dev Viewport first."); const r = await api("/api/dev/embed-game", "POST", vp); showToast(r.message || "Embedded!"); });
   $("devSnapBtn").addEventListener("click", async () => { const r = await api("/api/capture-game-window", "POST", {}); showToast(r.ok ? "Snapshot saved" : r.error); });
 

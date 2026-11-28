@@ -5,6 +5,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for `launcher_version` (in `app/config.example.json`).
 Release tags (`vX.Y.Z`) trigger `.github/workflows/release.yml`.
 
+## [Unreleased] — Phase 7 (part 4): updates that never dead-end, and a clear Home
+
+### Fixed
+- **Updating a git install with local edits no longer stops at "uncommitted changes".** ViceDeck now fetches first and sorts every changed file: files already identical to the update (ignoring line endings) are just updated; files only you changed are kept across the update; files both you and the update changed take the update's version. If you edited anything, the update dialog lists the files and offers **Keep my changes and update** or **Use the update's files**. Either way every changed file is copied to `workspace/backups/local-changes/<time>/` first (last 5 kept), untracked files an update would add are handled the same way, and protected user paths (config, workspace, added folders, secrets, chat) are never touched. A failed fast-forward or syntax check puts your files back exactly. (`updater.classify_local_changes`, `set_aside_local_changes`, `restore_local_changes`; tests in `tests/test_update_local_changes.py`.)
+
+### Changed
+- **One place to restart for an update:** the top-bar button. The Home "update ready" banner and the Session panel's Restart button are gone (the Session panel just says an update is ready). Settings → App says "Check for updates…", and Ctrl+K "update" clicks the top-bar button.
+- **Home is clear:** the title block (kicker, big title, runtime line), the Setup button, the ⋯ menu and the quick-shortcut chips were removed. Everything they opened is still there: the setup wizard (Settings, Guide, the game card's setup steps, Ctrl+K), Paths & files (Settings, Ctrl+K), Fork (top bar, Ctrl+K), Change Home background (Settings → Customize, Ctrl+K), Project Mandy (Repositories spotlight, Ctrl+K) and your quick shortcuts (Ctrl+K, by name). The runtime name stays on the game card. The web demo keeps its Download button.
+- **Top bar:** the Focus button is gone. Ctrl+K "Focus the game window" and Developer → game viewport → Pop Out do the same.
+- **The Home news card is roomier and has thumbnails:** a repo's GitHub preview card for upstream updates, shipped art for presets, telemetry and releases, and a family glyph otherwise.
+
 ## [Unreleased] — Phase 7 (part 1): an animated Home background and a calmer Home
 
 ### Added

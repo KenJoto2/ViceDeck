@@ -4425,7 +4425,7 @@ def apply_launcher_zip_upload(filename: str, content_b64: str, restart: bool = T
     }
 
 
-def apply_launcher_self_update(upstream_ovr: str = "", branch_ovr: str = "", restart: bool = True, dry_run: bool = False, restart_only: bool = False, channel_ovr: str = "") -> dict[str, Any]:
+def apply_launcher_self_update(upstream_ovr: str = "", branch_ovr: str = "", restart: bool = True, dry_run: bool = False, restart_only: bool = False, channel_ovr: str = "", local_policy: str = "") -> dict[str, Any]:
     if restart_only:
         STATE.append_log("[self-update] Restarting ViceDeck cleanly on user request.")
         if restart:
@@ -4474,18 +4474,14 @@ def apply_launcher_self_update(upstream_ovr: str = "", branch_ovr: str = "", res
 
     updated_files: list[str] = []
     backup_id = ""
+    local_out: dict[str, Any] = {}
     if mode == "git":
         is_url = upstream.startswith(("http://", "https://", "file://", "git@", "ssh://"))
         url = f"https://github.com/{upstream}.git" if "/" in upstream and not is_url else upstream
         rc_s, st_out = _run_git(ROOT, ["status", "--porcelain", "--untracked-files=no"], timeout=10)
         if rc_s != 0:
             return {"ok": False, "error": f"git status failed: {st_out[:160]}"}
-        if st_out.strip():
-            return {
-                "ok": False,
-                "error": "ViceDeck's own checkout has uncommitted changes to tracked files. Commit or stash them (git stash), then update again. Nothing was changed.",
-                "dirty_files": [ln[3:] for ln in st_out.splitlines()][:20],
-            }
+        local_policy = local_policy.strip().lower() if local_policy.strip().lower() in ("keep", "discard") else ""
         rc_h, old_head = _run_git(ROOT, ["rev-parse", "HEAD"], timeout=5)
         if rc_h != 0 or not re.match(r"^[0-9a-f]{40}$", old_head.strip()):
             return {"ok": False, "error": f"Could not read the current HEAD: {old_head[:120]}"}
@@ -4521,11 +4517,33 @@ def apply_launcher_self_update(upstream_ovr: str = "", branch_ovr: str = "", res
                 "message": f"Already up to date with {upstream} ({fetch_ref}).",
             }
         _update_progress("verifying", message="Checking the new commits fast-forward cleanly…")
+        # Local edits never dead-end the update: sort them, back them up, then decide.
+        local = updater.classify_local_changes(ROOT, "FETCH_HEAD", PROTECTED_USER_PATHS)
+        if not local.get("ok"):
+            return {"ok": False, "error": f"{local.get('error')} Nothing was changed."}
+        local_summary = {k: local[k] for k in ("same", "mine", "both")}
+        if local["needs_choice"] and not local_policy:
+            n_edit = len(local["mine"]) + len(local["both"])
+            return {
+                "ok": False,
+                "needs_choice": True,
+                "local_changes": local_summary,
+                "error": f"You changed {n_edit} ViceDeck file{'s' if n_edit != 1 else ''} in this folder. Choose Keep my changes and update, or Use the update's files. Either way your files are backed up first. Nothing was changed yet.",
+            }
+        aside: dict[str, Any] = {}
+        if local["entries"]:
+            _update_progress("backup", message=f"Backing up {len(local['entries'])} changed file(s)…")
+            aside = updater.set_aside_local_changes(ROOT, local)
+            if not aside.get("ok"):
+                return {"ok": False, "error": aside.get("error") or "Could not back up your changed files. Nothing was changed."}
+            STATE.append_log(f"[self-update] Backed up {len(local['entries'])} locally changed file(s) to {aside.get('backup_rel')} (same as update: {len(local['same'])}, kept: {len(local['mine'])}, replaced: {len(local['both'])}).")
         _update_progress("backup", backup_id=f"git:{old_head[:10]}", message=f"Recording rollback point {old_head[:10]}…")
         _update_progress("applying", message="Fast-forwarding your checkout…")
         rc_m, out_m = _run_git(ROOT, ["merge", "--ff-only", "FETCH_HEAD"], timeout=60)
         if rc_m != 0:
             _run_git(ROOT, ["merge", "--abort"], timeout=10)
+            if aside:
+                updater.restore_local_changes(ROOT, aside, kinds=None)
             return {
                 "ok": False,
                 "error": f"Your local ViceDeck history has diverged from {upstream} ({fetch_ref}), so a fast-forward update is impossible. No merge was made. Rebase or reset your checkout manually, or install a release ZIP. ({out_m[:120]})",
@@ -4533,11 +4551,19 @@ def apply_launcher_self_update(upstream_ovr: str = "", branch_ovr: str = "", res
         new_head = _run_git(ROOT, ["rev-parse", "HEAD"], timeout=5)[1].strip()
         _, diff_out = _run_git(ROOT, ["diff", "--name-only", old_head, new_head], timeout=20)
         changed = [ln.strip() for ln in diff_out.splitlines() if ln.strip()]
-        compile_err = updater.compile_check_files(ROOT, changed)
+        kept_local: list[str] = []
+        if aside and local_policy != "discard":
+            kept_local = updater.restore_local_changes(ROOT, aside, kinds=("mine",))
+        compile_err = updater.compile_check_files(ROOT, changed + kept_local)
         if compile_err:
             rc_back, out_back = _run_git(ROOT, ["reset", "--keep", old_head], timeout=30)
             back_note = "reverted to the previous version" if rc_back == 0 else f"REVERT FAILED ({out_back[:100]}); run: git reset --keep {old_head[:12]}"
+            if aside and rc_back == 0:
+                updater.restore_local_changes(ROOT, aside, kinds=None)
+                back_note += " and put your changed files back"
             return {"ok": False, "error": f"Update failed the Python syntax check ({compile_err[:200]}); {back_note}."}
+        if aside:
+            local_summary.update(backup=aside.get("backup_rel", ""), kept=kept_local, replaced=list(local["both"]) if local_policy != "discard" else list(local["both"]) + list(local["mine"]))
         updater.record_git_update(ROOT, old_head, new_head, branch)
         try:
             (ROOT / ".update_pending.json").write_text(
@@ -4548,6 +4574,7 @@ def apply_launcher_self_update(upstream_ovr: str = "", branch_ovr: str = "", res
             pass
         backup_id = f"git:{old_head[:10]}"
         updated_files = changed[:40] or ["git fast-forward complete"]
+        local_out = local_summary if aside else {}
     else:
         zip_url = info.get("zip_url") or f"https://github.com/{upstream}/archive/refs/heads/{branch}.zip"
         feed_zip = str(info.get("feed_zip_path") or "")
@@ -4606,6 +4633,7 @@ def apply_launcher_self_update(upstream_ovr: str = "", branch_ovr: str = "", res
         "backup_id": backup_id,
         "files_count": len(updated_files),
         "updated_files": updated_files[:30],
+        "local_changes": local_out,
         "message": f"Updated {len(updated_files)} file(s) from {upstream or info.get('feed')}. {'Restarting ViceDeck...' if restart else 'Ready.'}",
     }
 
@@ -5028,7 +5056,8 @@ def run_guarded_update(kind: str, body: dict[str, Any]) -> tuple[int, dict[str, 
         try:
             if kind == "self-update":
                 res = apply_launcher_self_update(
-                    str(body.get("upstream", "")), str(body.get("branch", "")), False, False, False, str(body.get("channel", ""))
+                    str(body.get("upstream", "")), str(body.get("branch", "")), False, False, False, str(body.get("channel", "")),
+                    local_policy=str(body.get("local_changes", "") or ""),
                 )
             elif kind == "zip":
                 res = apply_launcher_zip_upload(
@@ -5053,6 +5082,10 @@ def run_guarded_update(kind: str, body: dict[str, Any]) -> tuple[int, dict[str, 
             res = {"ok": False, "error": f"Update failed unexpectedly: {exc}"}
 
         if not res.get("ok"):
+            if res.get("needs_choice"):
+                # Not a failure: the user picks how to treat their edits. No scary Home banner.
+                _update_progress("failed", result="needs_choice", needs_choice=True, local_changes=res.get("local_changes") or {}, acknowledged=True, error=str(res.get("error") or ""), finished_at=time.time())
+                return 409, res
             _update_progress("failed", result="failed", error=str(res.get("error") or "Update failed."), finished_at=time.time())
             return 400, res
         to_version = installed_launcher_version()
@@ -5068,6 +5101,7 @@ def run_guarded_update(kind: str, body: dict[str, Any]) -> tuple[int, dict[str, 
                 to_version=to_version,
                 files_count=res["files_count"],
                 backup_id=str(res.get("backup_id") or ""),
+                local_changes=res.get("local_changes") or {},
                 message=f"Restarting into v{to_version or '?'}…",
             )
             res["restarting"] = True
@@ -5415,6 +5449,7 @@ def get_feed_24h() -> dict[str, Any]:
                 "source": u0.get("source") or "PortWatch",
                 "age": "New",
                 "title": f"{len(upd_list)} Upstream Update(s): {u0.get('repo')}",
+                "repo": str(u0.get("repo") or ""),
                 "body": u0.get("subject") or "New commit or effort snapshot ready to review and integrate.",
                 "action_tab": "repositories",
                 "cta": "Inspect Updates",
