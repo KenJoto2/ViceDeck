@@ -1172,22 +1172,21 @@ body.density-compact .nav-item { height: 31px; padding: 0 8px 0 11px; font-size:
 .stage.home-stage .vdu-changes, .stage.home-stage .vdu-chips, .stage.home-stage .vdu-banner-sub { display: none; }
 .stage.home-stage > :not(#tab-home):not(.tab-pane) { position: relative; z-index: 6; margin: 10px 18px 0; }
 
-/* Sidebar: frosted glass over a blurred copy of the Home background, bigger labels and bold rounded icons. */
-.sidebar { position: relative; isolation: isolate; width: 236px; padding: 14px 12px; background: rgba(22, 20, 34, 0.58); border-right: 1px solid rgba(255, 255, 255, 0.09); box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.04); overflow: hidden; }
-.sidebar::before { content: ""; position: absolute; inset: -40px; z-index: -2; background: #15131f var(--shell-bg-url, url("assets/hero-simple.jpg")) 20% 60% / cover no-repeat; filter: blur(26px) saturate(1.35) brightness(0.8); transform: translateZ(0); }
-.sidebar::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.01) 40%, rgba(10, 8, 18, 0.28)); pointer-events: none; }
-.nav-list { gap: 4px; }
-.nav-item { height: 42px; padding: 0 12px 0 14px; gap: 12px; border-radius: 12px; font-size: 14px; font-weight: 650; color: rgba(236, 232, 245, 0.78); letter-spacing: 0.1px; }
-.nav-item:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
-.nav-item.active { background: rgba(255, 255, 255, 0.13); border-color: rgba(255, 255, 255, 0.16); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 16px rgba(0, 0, 0, 0.22); backdrop-filter: blur(6px); }
-.nav-item.active::before { left: 3px; top: 11px; bottom: 11px; width: 3px; border-radius: 3px; }
+/* Sidebar: dark smoked glass. A faint, heavily blurred hint of the Home picture shows through a near-opaque tint. */
+.sidebar { position: relative; isolation: isolate; width: 236px; padding: 14px 12px; background: rgba(17, 17, 22, 0.86); border-right: 1px solid rgba(255, 255, 255, 0.06); overflow: hidden; }
+.sidebar::before { content: ""; position: absolute; inset: -60px; z-index: -2; background: #111116 var(--shell-bg-url, url("assets/hero-simple.jpg")) 15% 70% / cover no-repeat; filter: blur(40px) saturate(0.9) brightness(0.55); opacity: 0.45; transform: translateZ(0); }
+.sidebar::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), rgba(0, 0, 0, 0.18)); pointer-events: none; }
+.nav-list { gap: 3px; }
+.nav-item { height: 42px; padding: 0 12px 0 14px; gap: 12px; border-radius: 12px; font-size: 14px; font-weight: 650; color: rgba(228, 228, 236, 0.76); letter-spacing: 0.1px; }
+.nav-item:hover { background: rgba(255, 255, 255, 0.05); color: #fff; }
+.nav-item.active { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.10); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07); color: #fff; backdrop-filter: none; }
+.nav-item.active::before { left: 2px; top: 11px; bottom: 11px; width: 3px; border-radius: 3px; }
 .nav-ico, .nav-ico svg { width: 20px; height: 20px; }
-.nav-ico { color: rgba(220, 214, 235, 0.72); }
-.nav-item:hover .nav-ico { color: #fff; }
+.nav-ico { color: rgba(210, 210, 220, 0.66); }
+.nav-item:hover .nav-ico, .nav-item.active .nav-ico { color: #fff; }
 .nav-badge { border-radius: 999px; padding: 1px 7px; }
-.sidebar .session-card { background: rgba(14, 12, 24, 0.45); border-color: rgba(255, 255, 255, 0.1); border-radius: 12px; backdrop-filter: blur(8px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08); }
-.sidebar .brand-header { border-bottom-color: rgba(255, 255, 255, 0.08); }
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .sidebar { background: rgba(22, 20, 34, 0.82); } }
+.sidebar .session-card { background: rgba(255, 255, 255, 0.035); border-color: rgba(255, 255, 255, 0.08); border-radius: 10px; box-shadow: none; }
+.sidebar .brand-header { border-bottom-color: rgba(255, 255, 255, 0.06); }
 
 /* Living background extras: palm sway (default art), an occasional flock of birds, drifting haze. */
 .home-bg-palms { position: absolute; inset: 0; pointer-events: none; }
@@ -1197,24 +1196,28 @@ body.density-compact .nav-item { height: 31px; padding: 0 8px 0 11px; font-size:
 .home-bg.moving .home-bg-palms .palm { animation: palmSway var(--dur, 7s) ease-in-out var(--delay, 0s) infinite alternate; }
 @keyframes palmSway { 0% { transform: rotate(calc(var(--amp) * -1)); } 100% { transform: rotate(var(--amp)); } }
 
-.home-bg-birds { position: absolute; left: 0; top: 0; width: 100%; height: 55%; color: rgba(28, 16, 44, 0.75); overflow: visible; display: none; }
+.home-bg-birds { position: absolute; left: 0; top: 0; width: 100%; height: 50%; display: none; pointer-events: none; }
 .home-bg.scene-sky.moving .home-bg-birds { display: block; }
-.home-bg-birds .flock { opacity: 0; }
+.home-bg-birds .flock { position: absolute; left: -8%; top: 30%; opacity: 0; }
 .home-bg-birds .flock-a { animation: flyA 46s linear 4s infinite; }
 .home-bg-birds .flock-b { animation: flyB 63s linear 21s infinite; }
 .home-bg-birds .flock-c { animation: flyC 81s linear 37s infinite; }
-@keyframes flyA { 0% { transform: translate(-60px, 150px); opacity: 0; } 2% { opacity: 1; } 30% { transform: translate(1060px, 70px); opacity: 1; } 31%, 100% { transform: translate(1060px, 70px); opacity: 0; } }
-@keyframes flyB { 0% { transform: translate(1060px, 95px); opacity: 0; } 2% { opacity: .9; } 26% { transform: translate(-60px, 60px); opacity: .9; } 27%, 100% { transform: translate(-60px, 60px); opacity: 0; } }
-@keyframes flyC { 0% { transform: translate(-60px, 60px); opacity: 0; } 2% { opacity: .8; } 22% { transform: translate(1060px, 115px); opacity: .8; } 23%, 100% { transform: translate(1060px, 115px); opacity: 0; } }
-.home-bg-birds .bird use { animation: flap .55s ease-in-out var(--d, 0s) infinite alternate; transform-box: fill-box; transform-origin: center; }
-@keyframes flap { from { transform: scaleY(1); } to { transform: scaleY(-0.55); } }
-.home-bg-birds .flock-b .bird use { animation-duration: .7s; }
-
+@keyframes flyA { 0% { left: -8%; top: 36%; opacity: 0; } 1.5% { opacity: 1; } 22% { top: 22%; } 32% { left: 106%; top: 18%; opacity: 1; } 33%, 100% { left: 106%; opacity: 0; } }
+@keyframes flyB { 0% { left: 106%; top: 26%; opacity: 0; } 1.5% { opacity: .9; } 28% { left: -8%; top: 14%; opacity: .9; } 29%, 100% { left: -8%; opacity: 0; } }
+@keyframes flyC { 0% { left: -8%; top: 16%; opacity: 0; } 1.5% { opacity: .85; } 24% { left: 106%; top: 30%; opacity: .85; } 25%, 100% { left: 106%; opacity: 0; } }
+.home-bg-birds .bird { position: absolute; left: var(--x); top: var(--y); width: calc(34px * var(--s)); height: calc(20px * var(--s)); animation: bob 2.6s ease-in-out var(--d) infinite alternate; }
+.home-bg-birds .bird svg { width: 100%; height: 100%; overflow: visible; fill: rgba(26, 14, 40, 0.82); }
+.home-bg-birds .wing { transform-box: view-box; transform-origin: 0px 0px; animation: flapL .42s ease-in-out var(--d) infinite alternate; }
+.home-bg-birds .wing-r { animation-name: flapR; }
+@keyframes flapL { from { transform: rotate(-26deg); } to { transform: rotate(30deg) scaleY(.7); } }
+@keyframes flapR { from { transform: scaleX(-1) rotate(-26deg); } to { transform: scaleX(-1) rotate(30deg) scaleY(.7); } }
+@keyframes bob { from { transform: translateY(-2px); } to { transform: translateY(3px); } }
+.flock-b .wing { animation-duration: .5s; } .flock-c .wing { animation-duration: .36s; }
 .home-bg-haze { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .home-bg-haze span { position: absolute; width: 60%; height: 22%; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 210, 235, 0.13), transparent); filter: blur(8px); top: 30%; left: -60%; }
 .home-bg-haze span + span { top: 18%; width: 45%; height: 16%; background: radial-gradient(closest-side, rgba(190, 220, 255, 0.11), transparent); }
 .home-bg.moving .home-bg-haze span { animation: hazeDrift 120s linear infinite; }
 .home-bg.moving .home-bg-haze span + span { animation-duration: 170s; animation-delay: -60s; }
 @keyframes hazeDrift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(330%, 0, 0); } }
-.home-bg.paused .home-bg-palms .palm, .home-bg.paused .home-bg-birds .flock, .home-bg.paused .home-bg-birds .bird use, .home-bg.paused .home-bg-haze span { animation-play-state: paused; }
-@media (prefers-reduced-motion: reduce) { .home-bg-palms .palm, .home-bg-birds .flock, .home-bg-birds .bird use, .home-bg-haze span { animation: none !important; } .home-bg-birds { display: none !important; } }
+.home-bg.paused .home-bg-palms .palm, .home-bg.paused .home-bg-birds .flock, .home-bg.paused .home-bg-birds .bird, .home-bg.paused .home-bg-birds .wing, .home-bg.paused .home-bg-haze span { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .home-bg-palms .palm, .home-bg-birds .flock, .home-bg-birds .bird, .home-bg-birds .wing, .home-bg-haze span { animation: none !important; } .home-bg-birds { display: none !important; } }
