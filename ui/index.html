@@ -1337,6 +1337,8 @@
               </div>
               <div class="form-stack">
                 <div class="git-summary-line" id="shaderCacheStats">Files: -- · Size: -- MB · Stamped Driver: --</div>
+                <div class="prebuild-line" id="prebuildStatusLine">Shader pre-build: not run yet. 🔥 Pre-Warm runs it; if the GPU driver crashes it retries and skips the pipeline that crashed.</div>
+                <div class="hidden" id="prebuildSkipRow"><span class="muted" id="prebuildSkipText"></span> <button class="raised-btn raised-xs" id="prebuildClearSkipsBtn" title="Forget the learned skip list (e.g. after a driver update)">Clear skip list</button></div>
               </div>
             </div>
           </div>
@@ -1368,6 +1370,7 @@
                   <label class="check-row"><input type="checkbox" id="settingAutoApplyUpdates" /> Auto-apply &amp; stage launcher updates on startup</label>
                   <label class="check-row"><input type="checkbox" id="settingDevWatchLogs" /> Stream verbose diagnostic logs in console</label>
                   <label class="check-row"><input type="checkbox" id="settingAutoBackupSave" /> Auto-backup active save before checkpoint restore</label>
+                  <label class="check-row"><input type="checkbox" id="settingBackupBeforePlay" /> Back up saves before every PLAY (keeps the last 10, skipped when nothing changed)</label>
                   <label class="check-row"><input type="checkbox" id="settingSharedFolderMode" /> Shared Living Folder Mirror Mode (Sync chat/approvals to cloud drive)</label>
                   <label>Optional Shared Sync Folder <input type="text" id="settingSharedFolderPath" class="grey-input rect-sm" placeholder="e.g. D:\SharedSync\ViceDeck" /></label>
                 </div>

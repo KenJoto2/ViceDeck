@@ -5,6 +5,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for `launcher_version` (in `app/config.example.json`).
 Release tags (`vX.Y.Z`) trigger `.github/workflows/release.yml`.
 
+## [Unreleased] — Phase 2: crash-proof shader pre-build & save safety
+
+### Added
+- **Crash-proof shader pre-build** (`app/shader_prebuild.py`, idea credited to KLBF Lab): 🔥 Pre-Warm on VIctory-family runtimes runs `translate --cache --pipelines` and, when the GPU driver crashes, notes the pipeline being compiled, adds it to `workspace/cache/<runtime>/skip-pipelines.txt` and resumes (finished work stays in the runtime cache). Stops when it finishes, stops making progress, or after 6 attempts. Learned pipelines (plus a runtime's own `prebuild-crashed.txt`) are passed as `VICTORY_SKIP_PIPELINES` when you play. Status, progress and a "Clear skip list" button in Settings → Workspace → Shader Cache. `/api/prebuild/status`, `/api/prebuild/clear-skips`.
+- **Save backup before every PLAY** (`app_prefs.backup_saves_before_play`, on by default): copies the live saves to `auto_before_play_<time>` checkpoints, skipped when nothing changed, keeps the last 10 (`auto_play_backups_keep`). Shown with an "auto" tag in the saves list; Restore works as usual.
+
+### Fixed
+- Windows CI: JSON data files are kept LF (`.gitattributes`) and the community list is compared as text, so `test_repo_list_validates` passes on Windows checkouts.
+- Pre-Warm on VIctory-family runtimes no longer calls a `warm` subcommand those runtimes do not have.
+
+### Changed
+- README and docs/REPO_FAMILIES.md updated after the repo refresh (KLBF Lab row, MiniVI build-only, retired repos table).
+
 ## [Unreleased] — Phase 1 (critical): local repos & files + KLBF quick wins
 
 ### Added

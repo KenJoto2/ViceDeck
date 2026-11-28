@@ -16,7 +16,7 @@ is [`app/repo_intel.json`](../app/repo_intel.json) (also served to the Pages pre
 | Family | What it is | Mergeable? |
 |---|---|---|
 | **victory** | [Marvisak/VIctory](https://github.com/Marvisak/VIctory) and its git forks. They share the `victory-*` crate workspace and the `victory` binary. | Yes, with each other |
-| **leonida** | [ProjectLeonida/mandy](https://github.com/ProjectLeonida/mandy) (Leonida Continued) and the original Leonida. Static recompilation + Vulkan, plus a VIctory-derived D3D12 runtime in `d3d12/` with renamed `leonida-*` crates. | Only within leonida |
+| **leonida** | [ProjectLeonida/mandy](https://github.com/ProjectLeonida/mandy) (Leonida Continued). The original Leonida was deleted and its forks DMCA'd in Nov 2026. Static recompilation + Vulkan, plus a VIctory-derived D3D12 runtime in `d3d12/` with renamed `leonida-*` crates. | Only within leonida |
 | **independent** | Separate codebases with their own history: Kelvaroq, ScarlettPort, Xbox2Windows, the TomBox continuation, AnyXboxX, TuxBox, XCL. | No: run them as separate runtimes |
 | **isolated** | Reserved for code that must never be combined (for example GPL-2.0-only). No tracked repo needs it at the moment. | No |
 | **tool** | Modding tools that are not runtimes (Ultimate ASI Loader). | No |
@@ -32,9 +32,10 @@ is [`app/repo_intel.json`](../app/repo_intel.json) (also served to the Pages pre
 | fxceless/victory-fork | Cross-vendor DXIL / write-combine work, rebased on VIctory-NVIDIA on 2026-11-27. Base for cool_fox, VItoriaBr, ScarlettPort, Kelvaroq. | cross | kept |
 | DoubleGhosty/cool_fox | Pareto memory residency (16–32 GB RAM), pipeline/descriptor stability. Built on fxceless. | cross | kept |
 | TaynanGT/Vice-Tay | High-end RTX: DLSS / FSR 4 / frame generation, Agility SDK. Grew out of cool_fox. | nvidia | kept |
-| Androtim/MiniVI | 8 GB VRAM guard: VRAM-scaled headroom, readback pooling. Rebased on VIctory-NVIDIA. | nvidia | rebased |
+| Androtim/MiniVI | 8 GB VRAM guard: VRAM-scaled headroom, readback pooling. Rebased on VIctory-NVIDIA. Publishes no releases, so it is build-only. | nvidia | rebased |
 | Yaekai/victory-scarlett-3070 | RTX 3070 / 8 GB build with measured launcher defaults. | nvidia | kept |
 | uiliannn/VItoriaBr | Descriptor sync, relay/VRAM and DXIL optimiser work (PT/EN). | nvidia | not stated |
+| PastiiJay/klbf-lab | KLBF Lab: AMD Radeon fixes (RX 6000 device loss, RDNA 4 compiler workaround, water physics), FSR 4 / frame generation, own launcher. Built from fxceless/victory-fork; ready-made `KLBF-Lab-win64.zip` on Releases. | amd | kept |
 | DexNom/VIctory | "RayTime": AMD Radeon-first, FSR presets, `victory-play` / `victory-warm` helpers. | amd | snapshot? |
 | CuteBooty/victory-8gb | Series S mode on 8 GB NVIDIA cards. **No commit history**, so it can't be merged. | nvidia | none |
 | LakshanSivakumar/Native-Victory-macOS | Native macOS/Metal port. Boots to the setup screens. | cross (macOS) | kept |
@@ -54,7 +55,6 @@ Common settings use the `VICTORY_` prefix (for example `VICTORY_LOG`, `VICTORY_F
 | Repo | Gist |
 |---|---|
 | ProjectLeonida/mandy | Leonida Continued: static recompilation (x86-64 code runs natively, RDNA2 shaders → SPIR-V/Vulkan), built on your PC from your own copy with `make_game.py` → `gta6rt.exe`. Also a D3D12 runtime in `d3d12/` (`leonida.exe`, `LEONIDA_*` settings; older `VICTORY_*` names still read) that grew from VIctory. GPLv3 or later. Its README says it keeps the original project's full commit history. |
-| ItsNotRexed/Leonida | **Unreachable** on 2026-11-28 (every file returned 404). Mandy links the original as `ProjectLeonida/Leonida`, which is also 404. |
 
 ### independent, tool
 
@@ -69,8 +69,18 @@ Common settings use the `VICTORY_` prefix (for example `VICTORY_LOG`, `VICTORY_F
 | xcl-dev/xcl | Wine/Proton-style layer, no CPU emulation, works only on unpacked files you own. `xcl run <exe>`. | GPL-3.0-or-later |
 | ThirteenAG/Ultimate-ASI-Loader | Proxy DLL (`dinput8.dll`, `version.dll`, …) that loads `.asi` plugins. A tool, not a runtime. | MIT |
 
-Also unreachable on 2026-11-28: **Belobug/VIctory-Belobug-AMD**, **avatarmanz/VIctory-7900XTX**,
-**Zettrox/ztrx**. Their family values stay as the curated list had them; nothing about them is verified.
+## Retired repos
+
+A live check on 2026-11-28 removed these from the curated list. Their runtimes are marked `retired` and hidden.
+
+| Repo | Why |
+|---|---|
+| ItsNotRexed/Leonida | Deleted on 2026-11-23; Take-Two's DMCA disabled its fork network on 2026-11-24. |
+| Belobug/VIctory-Belobug-AMD | Removed by GitHub on 2026-11-27 (Terms of Service). For AMD use KLBF Lab. |
+| avatarmanz/VIctory-7900XTX | Removed by GitHub on 2026-11-27 (Terms of Service). |
+| Zettrox/ztrx | Account and repo gone since 2026-11-25. |
+
+Re-uploads of these, and repos built on them or on leaked files (for example crossducking/RAZDA4A-XEN), are on the discovery `rejected` list and are not tracked.
 
 ## Corrections made to `config.example.json`
 
@@ -85,8 +95,7 @@ Each change below is backed by a fetched file (see `app/repo_intel.json` for URL
 - **Kelvaroq runtime** (`cross_release`): launch template `run --console … --execute` → **`play --console {console_profile} {game_exe}`** (from `src/main.rs`; Kelvaroq has no `run` subcommand).
 - **`display_flags: false`** on `victory_core`, `nvidia_combined_diag`, `hydra_megafork`, `nvidia_megafork_release`, `cross_release` and `isolated_gpl2`. The `run` command in all 7 fetched VIctory-family `main.rs` files (Marvisak, MiniVI, Hydra, rorodev6, trustno1, fxceless, cool_fox), and the XCL and Kelvaroq CLIs, have no `--windowed` / `--fullscreen` / `--borderless`. Passing one made clap exit before the game started. Those runtimes toggle borderless/fullscreen in-game (F11 / Alt+Enter). Runtimes without the flag keep the old behaviour.
 
-Not changed, because the evidence wasn't clear: the `leonida_main` runtime (repo unreachable), the
-`amd_rdna_diag` runtime (Belobug unreachable), Xbox2Windows' `exe_path` (CMake project with no
+Retired on 2026-11-28: the `leonida_main` and `amd_rdna_diag` runtimes (upstreams removed; see Retired repos). Not changed, because the evidence wasn't clear: Xbox2Windows' `exe_path` (CMake project with no
 single launcher binary named), and Mandy's launch template.
 
 ## The Living ViceDeck MegaFork
@@ -105,19 +114,18 @@ Studio → Living ViceDeck MegaFork** to see each stack, dry-run it, or build it
   3. DoubleGhosty/cool_fox (cross): Pareto residency, built on (2).
   4. Androtim/MiniVI (nvidia, 8 GB guard), Yaekai/victory-scarlett-3070 (nvidia, 8 GB),
      TaynanGT/Vice-Tay (nvidia, high-end RTX), uiliannn/VItoriaBr (descriptor sync).
-  5. Optional AMD donors: DexNom/VIctory (may report *unrelated*: snapshot), Belobug and avatarmanz
-     (unreachable on 2026-11-28).
+  5. Optional AMD donors: DexNom/VIctory (may report *unrelated*: snapshot) and PastiiJay/klbf-lab
+     (replaces the removed Belobug and avatarmanz trees).
 - **Excluded:** the existing megaforks (Hydra, United, Omega, NVIDIA-Hybrid, rorodev6). They already
   cherry-pick the same commits, so merging them again mostly adds conflicts. Use them as
-  ready-made runtimes instead. Also excluded: CuteBooty/victory-8gb (no history), the macOS port, and Zettrox (unreachable).
+  ready-made runtimes instead. Also excluded: CuteBooty/victory-8gb (no history), and the macOS port.
 - Build: `cargo build --locked --release -p victory` → `target/release/victory.exe`, launched with
   `run --console {console_profile} --execute {game_exe}`, `VICTORY_` settings.
 
 ### leonida stack
 
-- **Base: ProjectLeonida/mandy.** The only reachable leonida repo.
-- **Optional donor: ItsNotRexed/Leonida.** Unreachable today. It stays in the recipe so a build reports
-  honestly whether it exists and shares history.
+- **Base: ProjectLeonida/mandy.** The only leonida repo still up. No donors: the original Leonida was
+  deleted and its forks DMCA'd, so Mandy carries some takedown risk too.
 - Build: the cargo workspace in `d3d12/` → `leonida.exe`. Mandy's Vulkan port is built by its own
   `make_game.py` from your own game copy, and ViceDeck does not run that step.
 

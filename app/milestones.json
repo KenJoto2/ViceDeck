@@ -83,7 +83,7 @@
     {
       "id": "p2_crashproof_prebuild",
       "title": "Phase 2: Crash-proof shader pre-build & save safety",
-      "status": "pending",
+      "status": "ready",
       "branch": "main",
       "phase": 2,
       "description": "Ideas credited to KLBF Lab: pre-build that resumes after a driver crash and remembers pipelines that crash (skips them next time); automatic save backup before every launch.",

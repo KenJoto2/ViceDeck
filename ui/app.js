@@ -1354,6 +1354,8 @@ async function mockPagesApi(path, method, body) {
     savePagesDB();
     return { ok: true, ui_customization: next, state: buildPagesSnapshot() };
   }
+  if (path === "/api/prebuild/status") return { ok: true, supported: true, running: false, skipped: ["39f0e9aeb156a61c"], state: { status: "done", completed_at: "preview", attempts: [{}, {}], progress: [4800, 4800] } };
+  if (path === "/api/prebuild/clear-skips") return pagesNeedsLauncher("Clearing the skip list");
   if (path.startsWith("/api/local/")) {
     // Browser preview: show what detection looks like; adding needs the local launcher.
     const sample = { ok: true, path: (body && body.path) || "C:\\Users\\you\\Downloads\\klbf-lab", name: "klbf-lab", kind: "runtime", family: "victory", flavor: "victory", confidence: 95,
@@ -2065,7 +2067,8 @@ function renderDevRuntimesAndMilestones() {
   const sList = $("savesList"); sList.innerHTML = "";
   STATE.saves.forEach((s) => {
     const row = document.createElement("div"); row.className = "save-row";
-    row.innerHTML = `<span><strong>${esc(s.name)}</strong> <span class="muted">· ${Number(s.files || 0)} files · ${Number(s.size_kb || 0)} KB</span></span><button class="raised-btn raised-xs" data-restore-save="${esc(s.name)}">Restore</button>`;
+    const autoTag = String(s.name).startsWith("auto_before_play_") ? ` <span class="gw-chip">auto · before PLAY ${esc(String(s.name).slice(17, 30).replace(/^(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2}).*/, "$1-$2-$3 $4:$5"))}</span>` : String(s.name).startsWith("pre_restore_") ? ` <span class="gw-chip">auto · before restore</span>` : "";
+    row.innerHTML = `<span><strong>${esc(s.name)}</strong>${autoTag} <span class="muted">· ${Number(s.files || 0)} files · ${Number(s.size_kb || 0)} KB</span></span><button class="raised-btn raised-xs" data-restore-save="${esc(s.name)}">Restore</button>`;
     sList.appendChild(row);
   });
 
@@ -2288,6 +2291,33 @@ function renderShaderCacheCard() {
     }
   }
   if (badge) badge.classList.toggle("hidden", sc?.driver_changed !== true);
+  loadPrebuildStatus();
+}
+
+// Crash-proof shader pre-build status (idea credited to KLBF Lab): attempts, progress, learned skip list.
+let PREBUILD_LAST = 0;
+async function loadPrebuildStatus(force = false) {
+  const line = $("prebuildStatusLine");
+  if (!line || (!force && Date.now() - PREBUILD_LAST < 4000)) return;
+  PREBUILD_LAST = Date.now();
+  const r = await api("/api/prebuild/status", "POST", {});
+  if (!r.ok) return;
+  renderPrebuild(r);
+}
+function renderPrebuild(r, live) {
+  const line = $("prebuildStatusLine");
+  if (!line) return;
+  const st = r.state || {};
+  const prog = (live && live.progress) || st.progress;
+  const pct = prog ? Math.round((prog[0] / Math.max(1, prog[1])) * 100) : null;
+  const atts = (st.attempts || []).length;
+  if (!r.supported && !live) line.textContent = "Shader pre-build: this runtime has no resumable pre-build; 🔥 Pre-Warm runs its own warm command.";
+  else if (r.running || live) line.textContent = `Shader pre-build running${pct != null ? `: ${pct}%` : ""}${live?.attempt ? ` (attempt ${live.attempt})` : ""}. If the driver crashes it resumes by itself.`;
+  else if (st.status === "done") line.textContent = `Shader pre-build finished ${st.completed_at || ""} after ${atts} attempt(s).`;
+  else if (st.status) line.textContent = `Shader pre-build: ${st.message || st.status}${pct != null ? ` (reached ${pct}%)` : ""}`;
+  const skips = r.skipped || st.skipped || [];
+  $("prebuildSkipRow")?.classList.toggle("hidden", !skips.length);
+  if ($("prebuildSkipText")) $("prebuildSkipText").textContent = `${skips.length} pipeline(s) that crashed the driver are skipped when playing.`;
 }
 
 async function previewLaunchCommand() {
@@ -2417,6 +2447,7 @@ function renderSettings() {
   if ($("settingPinPCores")) $("settingPinPCores").checked = ap.pin_p_cores !== false;
   if ($("settingHighPerfPower")) $("settingHighPerfPower").checked = !!ap.high_perf_power_plan;
   if ($("settingAutoBackupSave")) $("settingAutoBackupSave").checked = ap.auto_backup_before_restore !== false;
+  if ($("settingBackupBeforePlay")) $("settingBackupBeforePlay").checked = ap.backup_saves_before_play !== false;
   if ($("settingSharedFolderMode")) $("settingSharedFolderMode").checked = !!ap.shared_folder_mode;
   if ($("settingSharedFolderPath")) $("settingSharedFolderPath").value = ap.shared_folder_path || "";
   renderShaderCacheCard();
@@ -3419,6 +3450,11 @@ function bindEvents() {
   });
   $("crashExportDiagBtn")?.addEventListener("click", downloadDiagnosticsBundle);
   $("exportDiagZipBtn")?.addEventListener("click", downloadDiagnosticsBundle);
+  $("prebuildClearSkipsBtn")?.addEventListener("click", async () => {
+    const r = await api("/api/prebuild/clear-skips", "POST", {});
+    showToast(r.message || r.error);
+    loadPrebuildStatus(true);
+  });
   $("prewarmShaderCacheBtn")?.addEventListener("click", async () => {
     const btn = $("prewarmShaderCacheBtn");
     if (btn) btn.disabled = true;
@@ -4115,6 +4151,7 @@ function bindEvents() {
         pin_p_cores: $("settingPinPCores")?.checked !== false,
         high_perf_power_plan: !!$("settingHighPerfPower")?.checked,
         auto_backup_before_restore: $("settingAutoBackupSave")?.checked !== false,
+        backup_saves_before_play: $("settingBackupBeforePlay")?.checked !== false,
         update_channel: $("updateChannelSel")?.value || STATE?.config?.app_prefs?.update_channel || "branch",
         shared_folder_mode: !!$("settingSharedFolderMode")?.checked,
         shared_folder_path: $("settingSharedFolderPath")?.value || "",
@@ -4274,7 +4311,12 @@ function connectSSE() {
     if (d.file === "styles.css") { const link = $("mainCss"); if (link) link.href = `styles.css?v=${d.ts}`; showToast("Hot-reloaded styles.css"); }
     else location.reload();
   });
-  es.addEventListener("job_done", async (ev) => { const d = JSON.parse(ev.data); showToast(`Job ${d.kind} finished (exit ${d.exit_code}).`); await refreshState(); });
+  es.addEventListener("job_done", async (ev) => {
+    const d = JSON.parse(ev.data);
+    if (d.prebuild) { showToast(d.prebuild.message || `Shader pre-build ${d.prebuild.status}.`); loadPrebuildStatus(true); }
+    else showToast(`Job ${d.kind} finished (exit ${d.exit_code}).`);
+    await refreshState();
+  });
   es.addEventListener("updates_found", (ev) => { try { UPDATES_STATE = JSON.parse(ev.data); renderUpdatesSensor(); renderRepositories(); } catch (_) {} });
   es.addEventListener("launcher_update", (ev) => {
     try {
@@ -4289,6 +4331,7 @@ function connectSSE() {
       if (d?.update_available) showToast(`ViceDeck update ready (${String(d.remote_sha || "").slice(0, 8)})!`);
     } catch (_) {}
   });
+  es.addEventListener("prebuild", (ev) => { try { renderPrebuild({ supported: true, running: true }, JSON.parse(ev.data)); } catch (_) {} });
   es.addEventListener("crash_triage", (ev) => {
     try {
       const d = JSON.parse(ev.data);

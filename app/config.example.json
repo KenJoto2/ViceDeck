@@ -83,6 +83,8 @@
     "pin_p_cores": true,
     "high_perf_power_plan": false,
     "auto_backup_before_restore": true,
+    "backup_saves_before_play": true,
+    "auto_play_backups_keep": 10,
     "update_channel": "branch"
   },
   "custom_env": {},

@@ -44,6 +44,7 @@ import newsfeed  # noqa: E402
 import playability  # noqa: E402
 import runtime_fetch  # noqa: E402
 import local_sources  # noqa: E402
+import shader_prebuild  # noqa: E402
 import updater  # noqa: E402
 import p2p_mesh  # noqa: E402
 import setup_guide  # noqa: E402
@@ -1675,6 +1676,8 @@ def restore_save_slot(slot_name: str) -> str:
             item.unlink()
     copied = 0
     for item in src.iterdir():
+        if item.name == ".vicedeck_fingerprint":
+            continue  # bookkeeping for automatic backups, not a game file
         dst = live_dir / item.name
         if item.is_dir():
             shutil.copytree(item, dst)
@@ -1699,6 +1702,57 @@ def snapshot_live_save(slot_name: str) -> str:
     shutil.copytree(live_dir, dst)
     STATE.sync_shared_folder(("saves",))
     return f"Saved live checkpoint as '{clean_name}'."
+
+
+AUTO_PLAY_PREFIX = "auto_before_play_"
+
+
+def _tree_fingerprint(root: Path) -> str:
+    h = hashlib.sha256()
+    for f in sorted(p for p in root.rglob("*") if p.is_file()):
+        st = f.stat()
+        h.update(f"{f.relative_to(root).as_posix()}|{st.st_size}|{int(st.st_mtime)}\n".encode())
+    return h.hexdigest()[:16]
+
+
+def backup_saves_before_play() -> dict[str, Any]:
+    """Copy the live save folder to a checkpoint before every PLAY (idea credited to KLBF Lab).
+
+    Skipped when the live saves are unchanged since the last automatic backup; keeps the newest
+    ``app_prefs.auto_play_backups_keep`` (default 10) automatic backups. Never touches manual ones.
+    """
+    ap = STATE.config.get("app_prefs") or {}
+    if not bool(ap.get("backup_saves_before_play", True)):
+        return {"ok": True, "skipped": "off"}
+    try:
+        live_dir = _resolve_path(STATE.config["game"]["live_save_dir"])
+        saves_dir = _resolve_path(STATE.config["game"]["saves_dir"])
+    except Exception:
+        return {"ok": False, "error": "Save folders are not configured."}
+    if not live_dir.is_dir() or not any(p.is_file() for p in live_dir.rglob("*")):
+        return {"ok": True, "skipped": "no live saves yet"}
+    if saves_dir.resolve().is_relative_to(live_dir.resolve()) or live_dir.resolve().is_relative_to(saves_dir.resolve()):
+        return {"ok": False, "error": "Checkpoint folder overlaps the live save folder."}
+    fp = _tree_fingerprint(live_dir)
+    saves_dir.mkdir(parents=True, exist_ok=True)
+    autos = sorted((d for d in saves_dir.iterdir() if d.is_dir() and not d.is_symlink() and d.name.startswith(AUTO_PLAY_PREFIX)), key=lambda d: d.name)
+    if autos and (autos[-1] / ".vicedeck_fingerprint").is_file() and (autos[-1] / ".vicedeck_fingerprint").read_text(encoding="utf-8").strip() == fp:
+        return {"ok": True, "skipped": "unchanged", "backup": autos[-1].name}
+    name = time.strftime(f"{AUTO_PLAY_PREFIX}%Y%m%d_%H%M%S")
+    dst = _slot_path(saves_dir, name)
+    if dst.exists():
+        return {"ok": True, "skipped": "exists", "backup": name}
+    try:
+        shutil.copytree(live_dir, dst)
+        (dst / ".vicedeck_fingerprint").write_text(fp, encoding="utf-8")
+    except Exception as exc:
+        shutil.rmtree(dst, ignore_errors=True)
+        return {"ok": False, "error": f"Save backup failed: {exc}"}
+    keep = max(1, int(ap.get("auto_play_backups_keep", 10) or 10))
+    autos.append(dst)
+    for old in autos[:-keep]:
+        shutil.rmtree(old, ignore_errors=True)
+    return {"ok": True, "backup": name}
 
 
 def stage_overlay_mods(safe_mode: bool = False) -> list[str]:
@@ -2177,6 +2231,12 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
         if not game_exe.is_file():
             return {"ok": False, "error": f"Miami Simulator executable not found at '{game_exe}'. Configure your path via Setup Wizard or Settings -> Workspace & Preflight."}
 
+        bk = backup_saves_before_play()
+        if bk.get("backup") and not bk.get("skipped"):
+            STATE.append_log(f"[saves] Backed up live saves as '{bk['backup']}' before launch.")
+        elif not bk.get("ok"):
+            STATE.append_log(f"[saves] {bk.get('error')} (launching anyway)")
+
         overlay_files = spec["overlay_files"]
         if overlay_files:
             STATE.append_log(f"[launcher] Staged {len(overlay_files)} living overlay file(s).")
@@ -2188,6 +2248,10 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
         STATE.exit_file = exit_sentinel
         eff_env["VD_EXIT_FILE"] = str(exit_sentinel)
         proc_env = _build_runtime_proc_env(eff_env, env_prefix=spec.get("env_prefix", "VICTORY_"))
+        skip_ids = prebuild_skip_ids(rt) if _runtime_flavor(rt) == "victory" else []
+        if skip_ids:
+            proc_env["VICTORY_SKIP_PIPELINES"] = shader_prebuild.skip_env_value(skip_ids, proc_env.get("VICTORY_SKIP_PIPELINES", ""))
+            STATE.append_log(f"[launcher] Skipping {len(skip_ids)} pipeline(s) that crashed the shader compiler during pre-build.")
 
         cmd = spec["cmd"]
         launched_name = spec["launched_name"]
@@ -2355,6 +2419,9 @@ def cancel_background_job() -> dict[str, Any]:
         if not proc or proc.poll() is not None:
             return {"ok": False, "error": "No background job is running."}
         kind = STATE.job_kind
+        flag = getattr(STATE, "prebuild_cancel", None)
+        if isinstance(flag, dict):
+            flag["stop"] = True
         try:
             playability.kill_process_tree(proc.pid)
         except Exception as exc:
@@ -6386,6 +6453,158 @@ def warm_shaders_cmd(rt: dict[str, Any], exe: Path, game_dir: Path) -> list[str]
     return [str(exe), "shaders", str(game_dir)]
 
 
+PREBUILD_STATE_PATH = CACHE_DIR / "prebuild_state.json"
+
+
+def _prebuild_load() -> dict[str, Any]:
+    try:
+        data = json.loads(PREBUILD_STATE_PATH.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _prebuild_save(rid: str, st: dict[str, Any]) -> None:
+    allst = _prebuild_load()
+    st = dict(st)
+    st["attempts"] = list(st.get("attempts") or [])[-12:]
+    allst[rid] = st
+    try:
+        PREBUILD_STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        tmp = PREBUILD_STATE_PATH.with_suffix(".tmp")
+        tmp.write_text(json.dumps(allst, indent=2), encoding="utf-8")
+        tmp.replace(PREBUILD_STATE_PATH)
+    except Exception:
+        pass
+
+
+def _prebuild_skip_file(rt: dict[str, Any]) -> Path:
+    return _resolve_path(str(rt.get("cache_dir") or f"./workspace/cache/{rt.get('id')}")) / "skip-pipelines.txt"
+
+
+def prebuild_skip_ids(rt: dict[str, Any]) -> list[str]:
+    """Pipelines to skip for this runtime: ViceDeck's learned list + the runtime's own crash files."""
+    exe = _find_runtime_exe(rt)
+    game_dir = _resolve_path(STATE.config.get("game", {}).get("game_dir", ""))
+    extra = shader_prebuild.crash_file_candidates(game_dir, exe.parent if exe.is_file() else Path(), _resolve_path(str(rt.get("repo_path") or "")))
+    return shader_prebuild.merge_crash_files([_prebuild_skip_file(rt), *extra])
+
+
+def prebuild_status(rid: str = "") -> dict[str, Any]:
+    with STATE.lock:
+        rt = STATE.get_runtime(rid or None)
+    st = _prebuild_load().get(rt["id"]) or {}
+    return {"ok": True, "runtime_id": rt["id"], "supported": _runtime_flavor(rt) == "victory", "state": st,
+            "skipped": prebuild_skip_ids(rt), "running": STATE.job_kind == f"prebuild:{rt['id']}"}
+
+
+def clear_prebuild_skips(rid: str = "") -> dict[str, Any]:
+    with STATE.lock:
+        rt = STATE.get_runtime(rid or None)
+    f = _prebuild_skip_file(rt)
+    f.unlink(missing_ok=True)
+    st = _prebuild_load().get(rt["id"]) or {}
+    st["skipped"] = []
+    _prebuild_save(rt["id"], st)
+    return {"ok": True, "message": "Cleared ViceDeck's skip list. Run the pre-build again to re-test those pipelines."}
+
+
+def start_prebuild(rid: str = "", max_attempts: int = shader_prebuild.DEFAULT_MAX_ATTEMPTS) -> dict[str, Any]:
+    """Run the runtime's resumable pipeline pre-build, retrying after driver crashes (KLBF Lab idea).
+
+    Each attempt: ``translate --cache --pipelines`` with VICTORY_SKIP_PIPELINES = learned crashers.
+    After a non-zero exit, the pipeline being compiled is added to the skip list and it runs again
+    (the runtime's cache keeps finished work), until it ends cleanly, stops making progress, or
+    ``max_attempts`` is reached. Cancel stops the current attempt and the retries.
+    """
+    with STATE.lock:
+        rt = STATE.get_runtime(rid or None)
+        if STATE.job_proc and STATE.job_proc.poll() is None:
+            return {"ok": False, "error": "Another build/warm job is currently running."}
+        exe = _find_runtime_exe(rt)
+        game_dir = _resolve_path(STATE.config["game"]["game_dir"])
+        eff_env, _mods = STATE.resolve_effective_env(safe_mode=False)
+    if not exe.is_file():
+        return {"ok": False, "needs_runtime": True, "error": f"Runtime '{rt.get('name', rt['id'])}' is not built or downloaded yet (expected at {exe})."}
+    if not game_dir.is_dir():
+        return {"ok": False, "error": f"Game folder not found: {game_dir}. Set it in the setup wizard first."}
+    if _runtime_flavor(rt) != "victory":
+        return start_background_job(f"shaders:{rt['id']}", warm_shaders_cmd(rt, exe, game_dir), game_dir)
+    kind = f"prebuild:{rt['id']}"
+    head = ""
+    try:
+        head = f"{exe.stat().st_size}-{int(exe.stat().st_mtime)}"
+    except OSError:
+        pass
+    prev = _prebuild_load().get(rt["id"]) or {}
+    st = shader_prebuild.new_state(rt["id"], head)
+    st["skipped"] = prebuild_skip_ids(rt)
+    if prev.get("runtime_head") == head and prev.get("status") in ("running", "failed", "cancelled"):
+        st["resumed_from"] = prev.get("progress")
+    cancel_flag = {"stop": False}
+    STATE.prebuild_cancel = cancel_flag
+
+    def _attempt_env() -> dict[str, str]:
+        env = _build_runtime_proc_env(dict(eff_env), env_prefix=str(rt.get("env_prefix") or "VICTORY_"))
+        if st["skipped"]:
+            env["VICTORY_SKIP_PIPELINES"] = shader_prebuild.skip_env_value(st["skipped"], env.get("VICTORY_SKIP_PIPELINES", ""))
+        return env
+
+    def _run() -> None:
+        while True:
+            n = len(st["attempts"]) + 1
+            cmd = warm_shaders_cmd(rt, exe, game_dir)
+            with STATE.lock:
+                STATE.status = "BUILDING"; STATE.job_kind = kind
+                STATE.append_log(f"[prebuild] Attempt {n}: $ {' '.join(cmd)}" + (f" (skipping {len(st['skipped'])} pipeline(s))" if st["skipped"] else ""))
+                try:
+                    proc = subprocess.Popen(cmd, cwd=str(game_dir), env=_attempt_env(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                            text=True, bufsize=1, errors="replace", creationflags=_no_win_flag(), start_new_session=(os.name != "nt"))
+                except Exception as exc:
+                    st["status"], st["message"] = "failed", f"Could not start the pre-build: {exc}"
+                    break
+                STATE.job_proc = proc
+            lines: list[str] = []
+            last_emit = 0.0
+            for line in proc.stdout or []:
+                STATE.append_log(line)
+                lines.append(line.rstrip("\n"))
+                if len(lines) > 400:
+                    del lines[:200]
+                prog = shader_prebuild.parse_progress(line)
+                if prog and time.time() - last_emit > 1.0:
+                    last_emit = time.time()
+                    st["progress"] = list(prog)
+                    STATE.broadcast("prebuild", {"runtime_id": rt["id"], "attempt": n, "progress": st["progress"]})
+            rc = proc.wait()
+            att = shader_prebuild.record_attempt(st, rc, lines, cancelled=cancel_flag["stop"], at=time.strftime("%Y-%m-%d %H:%M:%S"))
+            if att.get("suspect"):
+                shader_prebuild.save_skip(_prebuild_skip_file(rt), st["skipped"], note=f"{rt.get('name', rt['id'])}")
+                STATE.append_log(f"[prebuild] Attempt {n} crashed (exit {rc}) while compiling pipeline {att['suspect']}; it will be skipped." + (f" {att['hint']}" if att.get("hint") else ""))
+            elif rc != 0 and not cancel_flag["stop"]:
+                STATE.append_log(f"[prebuild] Attempt {n} ended with exit {rc}." + (f" {att['hint']}" if att.get("hint") else ""))
+            again, why = shader_prebuild.should_retry(st, max_attempts)
+            _prebuild_save(rt["id"], st)
+            if not again:
+                if why:
+                    st["status"], st["message"] = "failed", why
+                break
+            STATE.append_log("[prebuild] Resuming pre-build (finished pipelines are kept in the cache)...")
+        _prebuild_save(rt["id"], st)
+        with STATE.lock:
+            game_alive = STATE.game_proc is not None and STATE.game_proc.poll() is None
+            STATE.status = "RUNNING" if game_alive else "READY"
+            STATE.job_kind = "game" if game_alive else ""
+        STATE.append_log(f"[prebuild] {st.get('message') or st.get('status')}")
+        STATE.broadcast("job_done", {"kind": kind, "exit_code": 0 if st.get("status") == "done" else 1, "prebuild": st})
+
+    _prebuild_save(rt["id"], st)
+    threading.Thread(target=_run, daemon=True).start()
+    STATE.broadcast("status", {"status": "BUILDING", "job_kind": kind})
+    return {"ok": True, "kind": kind, "skipping": len(st["skipped"]), "resumed_from": st.get("resumed_from"),
+            "message": f"Pre-building shaders for {rt.get('name', rt['id'])}. It retries by itself if the driver crashes."}
+
+
 def find_downloadable_runtime(exclude_id: str = "", max_checks: int = 6) -> dict[str, Any]:
     """Find another configured runtime that publishes a Windows release (same code family first).
 
@@ -8586,7 +8805,11 @@ class Handler(BaseHTTPRequestHandler):
                 encoding="utf-8",
             )
             started_job = False
-            if rt.get("supports_warm_cache", True) and runtime_exe.is_file() and game_exe.is_file():
+            if _runtime_flavor(rt) == "victory" and runtime_exe.is_file() and game_dir.is_dir():
+                job_res = start_prebuild(rt["id"])
+                started_job = bool(job_res.get("ok"))
+                msg = job_res.get("message") if started_job else f"Prepared shader cache directory ({job_res.get('error', 'busy')})."
+            elif rt.get("supports_warm_cache", True) and runtime_exe.is_file() and game_exe.is_file():
                 job_res = start_background_job(
                     f"warm:{rt['id']}",
                     [str(runtime_exe), "warm", "--used"],
@@ -9078,6 +9301,7 @@ class Handler(BaseHTTPRequestHandler):
                             "pin_p_cores",
                             "high_perf_power_plan",
                             "auto_backup_before_restore",
+                            "backup_saves_before_play",
                         ):
                             ap[k_str] = bool(av)
                             if k_str == "close_launcher_on_play":
@@ -9259,8 +9483,12 @@ class Handler(BaseHTTPRequestHandler):
             exe = _find_runtime_exe(rt)
             if not exe.is_file():
                 return self._send_json(400, {"ok": False, "needs_runtime": True, "error": f"Runtime '{rt.get('name', rt['id'])}' is not built or downloaded yet (expected at {exe})."})
-            gdir = _resolve_path(STATE.config["game"]["game_dir"])
-            return self._send_json(200, start_background_job(f"shaders:{rt['id']}", warm_shaders_cmd(rt, exe, gdir), gdir))
+            res = start_prebuild(rt["id"])
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/prebuild/status":
+            return self._send_json(200, prebuild_status(str(body.get("runtime_id") or "")))
+        if path == "/api/prebuild/clear-skips":
+            return self._send_json(200, clear_prebuild_skips(str(body.get("runtime_id") or "")))
         if path == "/api/runtime/warm-psos":
             rt = STATE.get_runtime(body.get("runtime_id"))
             exe = _find_runtime_exe(rt)

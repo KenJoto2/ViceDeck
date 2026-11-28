@@ -6,7 +6,7 @@ The same list lives in `app/milestones.json`, which the app shows under Mileston
 | Phase | Name | Status |
 | --- | --- | --- |
 | 1 | **Local repos & files + KLBF quick wins** (critical) | ✅ ready |
-| 2 | Crash-proof shader pre-build & save safety | planned |
+| 2 | Crash-proof shader pre-build & save safety | ✅ ready |
 | 3 | Benchmark & evolving game profiles | planned |
 | 4 | Upscaler, frame gen & VRAM auto-tier | planned |
 

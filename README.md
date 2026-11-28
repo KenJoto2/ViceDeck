@@ -59,7 +59,7 @@ Switch any hardware module on or off (`NVIDIA 8GB VRAM Guard`, `AMD RDNA Wave64`
 
 ### 3. Project Mandy Spotlight, Repo Combinator, License Firewall & Local Vault
 
-Manage `29+` curated PortWatch repositories led prominently by **Project Mandy (`ProjectLeonida/mandy`)** (`FEATURED · LEONIDA CONTINUED`, GPL-3.0 static recompilation + Vulkan SPIR-V pipeline for **Miami Simulator**) alongside `ItsNotRexed/Leonida`, `Marvisak/VIctory`, `Belobug/VIctory-Belobug-AMD`, `R0Y00/Xbox2Windows`, `stellarr-studio/kelvaroq`, `ToLIManl/VIctory-Hydra`, and any custom repo you drop, paste, or clone locally:
+Manage `25+` curated PortWatch repositories (checked live against GitHub, with dead repos retired) plus a community list of 45+ rising forks, led prominently by **Project Mandy (`ProjectLeonida/mandy`)** (`FEATURED · LEONIDA CONTINUED`, GPL-3.0 static recompilation + Vulkan SPIR-V pipeline for **Miami Simulator**) alongside `Marvisak/VIctory`, `trustno1-coder/VIctory-NVIDIA`, `PastiiJay/klbf-lab`, `R0Y00/Xbox2Windows`, `stellarr-studio/kelvaroq`, `ToLIManl/VIctory-Hydra`, and any custom repo you drop, paste, or clone locally:
 
 - **Project Mandy Spotlight & 1-Click Runtime Activation:** Save `ProjectLeonida/mandy` locally into `./workspace/repos/`, inspect commits, or set `project_mandy` active directly from the featured Spotlight banner.
 - **Local Repo Vault (`./workspace/repos/`):** Clone any repository locally, initialize fresh local git projects (`+ New Local Repo`), configure `origin`/custom remotes, pull updates, commit all changes, push upstream using ephemeral session PAT headers, or export a clean source `.zip`.
@@ -74,7 +74,7 @@ Manage `29+` curated PortWatch repositories led prominently by **Project Mandy (
 
 ### 4. Personal MegaFork Studio & PortWatch Discovery Algo
 
-Stitch your own multi-fork runtime locally without manual command-line merges: pick a mainline base (`ItsNotRexed/Leonida`, `Marvisak/VIctory`, `xcl-dev/xcl`, or `ToLIManl/VIctory-Hydra`), check off compatible **AMD** and **NVIDIA** donor forks, dry-run or build onto a clean `megafork/<slug>` branch with automatic conflict rollback, compile with `cargo build`, and activate it in one click. The **Living ViceDeck MegaFork** card below it is a curated, version-controlled stack (`megafork/vicedeck-living.json`): one recipe per code family, with forks that can't merge with the base reported instead of forced in, and every donor passing the License Firewall.
+Stitch your own multi-fork runtime locally without manual command-line merges: pick a mainline base (`ProjectLeonida/mandy`, `Marvisak/VIctory`, `xcl-dev/xcl`, or `ToLIManl/VIctory-Hydra`), check off compatible **AMD** and **NVIDIA** donor forks, dry-run or build onto a clean `megafork/<slug>` branch with automatic conflict rollback, compile with `cargo build`, and activate it in one click. The **Living ViceDeck MegaFork** card below it is a curated, version-controlled stack (`megafork/vicedeck-living.json`): one recipe per code family, with forks that can't merge with the base reported instead of forced in, and every donor passing the License Firewall.
 
 <img src="docs/screenshots/09-megafork-studio.png" alt="Personal MegaFork Studio" width="100%" />
 
