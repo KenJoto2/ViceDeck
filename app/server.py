@@ -5576,13 +5576,15 @@ def get_feed_24h() -> dict[str, Any]:
             sent = tw["sentiment"]
             items.insert(0, {
                 "id": "tw_sentiment_pulse",
-                "category": f"X PULSE · {sent.get('overall', 'BULLISH').upper()}",
-                "source": f"{sent.get('bullish_pct', 0)}% Bullish · {sent.get('total', 0)} live posts",
+                # Counted posts come from PortWatch, GitHub repo activity, RSS and any X feed that answered:
+                # say "community pulse", not "X sentiment", unless they really are X posts.
+                "category": f"COMMUNITY PULSE · {str(sent.get('overall') or 'Mixed').upper()}",
+                "source": f"{sent.get('bullish_pct', 0)}% positive · {sent.get('total', 0)} recent posts (PortWatch, GitHub, news)",
                 "age": tw.get("updated") or "",
-                "title": f"Community X / Twitter Sentiment: {sent.get('overall', 'Bullish')} ({', '.join(sent.get('trending_tags', [])[:3])})",
-                "body": (tw.get("tweets") or [{}])[0].get("text", "Live community updates across PortWatch, RDNA3, and 8GB stacks."),
+                "title": f"Community mood: {sent.get('overall') or 'Mixed'}" + (f" ({', '.join(sent.get('trending_tags', [])[:3])})" if sent.get("trending_tags") else ""),
+                "body": next((t.get("text", "") for t in (tw.get("tweets") or []) if not t.get("sample")), ""),
                 "action_tab": "news",
-                "cta": "Open X Feed",
+                "cta": "Open News",
             })
     except Exception:
         pass
@@ -6548,6 +6550,27 @@ def _portable_preview_path(raw: str) -> str:
         return raw
 
 
+# Settings controls that only act through an environment setting the runtime has to read.
+SETTINGS_CONTROL_KEYS = ("VD_FPS_CAP", "VD_SHADER_BACKEND", "VD_DLSS_FSR_MODE", "VD_RAYTRACING_MODE",
+                         "VD_TEXTURE_STREAMING_MB", "VD_ASYNC_COMPUTE", "VD_LOW_LATENCY", "VD_SMOOTH_MOTION",
+                         "VD_AUTO_ENTER_GAME")
+
+
+def control_reach(rt: dict[str, Any], native: bool = False) -> dict[str, Any]:
+    """Per Settings control: True = the runtime reads it, False = it does nothing, None = unknown runtime."""
+    if native:
+        return {k: False for k in SETTINGS_CONTROL_KEYS}
+    _slug, names = runtime_caps.reads_for(rt)
+    if names is None:
+        return {k: None for k in SETTINGS_CONTROL_KEYS}
+    out: dict[str, Any] = {}
+    for k in SETTINGS_CONTROL_KEYS:
+        name = runtime_caps.setting_name(k, VD_TO_UPSTREAM)
+        alt = DERIVED_SETTINGS.get(k, "")
+        out[k] = bool(name and name in names) or bool(alt and alt in names)
+    return out
+
+
 def settings_reach(eff_env: dict[str, Any] | None = None, rt: dict[str, Any] | None = None) -> dict[str, Any]:
     """Which preset / graphics settings the runtime reads (runtime_caps.json), plus its own settings file if any."""
     rt = rt or STATE.get_runtime()
@@ -6556,13 +6579,14 @@ def settings_reach(eff_env: dict[str, Any] | None = None, rt: dict[str, Any] | N
     if mode == "native" and adapter:
         rep = {"runtime": adapter["slug"].lower(), "known": True, "checked": runtime_adapters.load().get("checked", ""), "used": [], "ignored": [],
                "launch_mode": "native", "summary": runtime_adapters.describe(adapter, "native") + " ViceDeck's preset is not applied in this mode; switch to Custom to use it.",
-               "settings_file": adapter.get("settings_file", "")}
+               "settings_file": adapter.get("settings_file", ""), "controls": control_reach(rt, native=True)}
         return rep
     if eff_env is None:
         eff_env, _ = STATE.resolve_effective_env()
     rep = runtime_caps.reach_report(eff_env, rt, VD_TO_UPSTREAM, DERIVED_SETTINGS)
     rep["launch_mode"] = "custom"
     rep["summary"] = runtime_caps.summary_line(rep)
+    rep["controls"] = control_reach(rt)
     exe = _find_runtime_exe(rt)
     rep["settings_file"] = ""
     for d in [exe.parent] if exe.is_file() else []:

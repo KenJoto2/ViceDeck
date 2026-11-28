@@ -1247,3 +1247,35 @@ body.density-compact .nav-item { height: 31px; padding: 0 8px 0 11px; font-size:
 #tab-home .feed24-desc { -webkit-line-clamp: 3; margin-top: 0; }
 #tab-home .feed-go { align-self: flex-start; margin-top: auto; }
 @media (max-width: 1280px) { .feed24-thumb { flex-basis: 128px; height: 92px; } }
+
+/* ---- Play bar: responsive layout (never squash or overlap controls) ---- */
+.app-footer { height: auto; min-height: 92px; padding: 10px 22px; }
+.footer-controls {
+  flex: 1 1 auto; display: grid; overflow: visible; gap: 10px 14px; align-items: end;
+  grid-template-columns: minmax(130px, 1fr) minmax(140px, 1.15fr) max-content minmax(140px, 1.05fr);
+}
+.footer-stack-field { min-width: 0; }
+.footer-select { width: 100%; max-width: 260px; min-width: 0; }
+.footer-lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#footerPlayModeSeg { flex-wrap: nowrap; }
+#footerPlayModeSeg .seg-btn { white-space: nowrap; }
+.footer-stack-field.native-dim .footer-select:disabled { cursor: not-allowed; }
+#footerPlayBtn { white-space: nowrap; }
+@media (max-width: 1240px) {
+  .footer-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .footer-select { max-width: none; }
+  #footerPlayModeSeg { width: 100%; }
+  #footerPlayModeSeg .seg-btn { flex: 1 1 0; padding: 0 8px; }
+  .footer-launch .raised-play { min-width: 170px; }
+}
+@media (max-width: 1100px) {
+  .app-footer { padding: 8px 14px; gap: 12px; }
+  .footer-select { height: 36px; }
+  #footerPlayModeSeg { height: 36px; }
+  #footerPlayModeSeg .seg-btn { height: 30px; font-size: 12px; }
+  .footer-launch .raised-play { min-width: 150px; padding-left: 16px; padding-right: 16px; }
+}
+/* Settings controls the active runtime does not read (see markControlReach in app.js). */
+.reach-off > select, .reach-off > input:not([type="checkbox"]) { opacity: 0.5; }
+.reach-off { color: var(--text-muted); }
+.reach-tag { margin-left: 6px; vertical-align: middle; font-size: 10px; display: inline-block; width: auto; align-self: flex-start; }

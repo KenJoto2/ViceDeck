@@ -5,6 +5,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for `launcher_version` (in `app/config.example.json`).
 Release tags (`vX.Y.Z`) trigger `.github/workflows/release.yml`.
 
+## [Unreleased] — Phase 9: setup that never stalls, a play bar that fits, no placebo controls
+
+### Fixed
+- **Setup wizard Next can no longer fail silently.** It shows "Saving...", waits at most 15 s, and if the step could not be saved it says why in the wizard (for example when ViceDeck's background service has stopped) instead of doing nothing. A render error after a successful save no longer blocks moving to the next step. When the backend stops answering, the app keeps the last good screen and says so once, instead of rendering an empty state.
+- **The PLAY bar fits any window size.** Its controls sit in a grid that moves to two rows below 1240 px, labels and values truncate cleanly, and Single Player / Multiplayer are never cut off.
+- A config-recovery notice called an undefined function and could break the state refresh.
+
+### Changed
+- **No placebo controls in Settings and the PLAY bar.** In native launch mode (the runtime's own settings) the footer PROFILE and WINDOW MODE, and Settings → FPS cap, shader backend, upscaler, ray tracing, texture pool, the four engine checkboxes, process priority, P-core pinning, window size and display mode are disabled with a "set by runtime" / "off in native mode" tag, because ViceDeck really does not apply them there. In Custom mode, each engine control the active runtime does not read (per `app/runtime_caps.json`) is dimmed and tagged "no effect here", with the runtime named in the tooltip. (`/api/settings/reach` now returns `controls`; `server.control_reach`.)
+- The Home news card no longer calls PortWatch, GitHub and RSS posts "X / Twitter sentiment": it reads **Community pulse** and names its sources, and its preview text is never a built-in sample.
+
 ## [Unreleased] — Phase 8: a standalone window, every time
 
 ### Fixed

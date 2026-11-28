@@ -17,6 +17,21 @@
   const h = (s) => (typeof esc === "function" ? esc(s) : String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])));
   const byId = (id) => document.getElementById(id);
   const toast = (m) => { if (typeof showToast === "function") showToast(m); };
+  const withTimeout = (promise, ms) => Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve([{ ok: false, error: "timeout" }]), ms))])
+    .then((v) => v);
+  // One visible line in the wizard footer for a step that could not be saved (never a silent dead button).
+  function wizardError(msg) {
+    let el = byId("gwStepError");
+    if (!el) {
+      const foot = byId("gwNextBtn")?.parentElement;
+      if (!foot) return;
+      el = document.createElement("div");
+      el.id = "gwStepError"; el.className = "gw-status gw-error gw-step-error hidden"; el.setAttribute("role", "alert");
+      foot.parentElement.insertBefore(el, foot);
+    }
+    el.textContent = msg || "";
+    el.classList.toggle("hidden", !msg);
+  }
   const gotoTab = (t) => { if (typeof switchTab === "function") switchTab(t); };
 
   // ---------------------------------------------------------------------------
@@ -628,20 +643,44 @@
       const p = e.target.closest("[data-gwstep]"); if (!p) return;
       const n = Number(p.dataset.gwstep); if (n < WZ.step) goStep(n);
     });
-    byId("gwNextBtn").addEventListener("click", async () => {
-      if (WZ.step === 1) {
-        const exe = byId("gwGameExe").value.trim();
-        await api("/api/paths", "POST", { ...(exe ? { game_exe: exe } : {}), workspace_dir: byId("gwWorkspaceDir").value });
-      } else if (WZ.step === 2) {
-        const dm = byId("gwDisplayModeSel").value;
-        await api("/api/settings", "POST", { active_preset: byId("gwPresetSel").value, display_mode: dm, fullscreen: dm === "fullscreen", app_prefs: { ...(STATE?.config?.app_prefs || {}), window_mode: byId("gwWindowModeSel").value } });
-      } else if (WZ.step === 3) {
-        if (WZ.selectedRuntime) await api("/api/settings", "POST", { active_runtime: WZ.selectedRuntime });
-        if (byId("gwInstallCoopChk")?.checked) await api("/api/mods/warehouse/install", "POST", { id: "mp_p2p_coop_bridge" });
-        if (byId("gwInstallAsiChk")?.checked) await api("/api/mods/warehouse/install", "POST", { id: "loader_ultimate_asi" });
+    byId("gwNextBtn").addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
+      if (btn.disabled) return;
+      const from = WZ.step;
+      const label = btn.textContent;
+      btn.disabled = true; btn.textContent = "Saving...";
+      wizardError("");
+      try {
+        const saves = [];
+        if (from === 1) {
+          const exe = byId("gwGameExe").value.trim();
+          saves.push(api("/api/paths", "POST", { ...(exe ? { game_exe: exe } : {}), workspace_dir: byId("gwWorkspaceDir").value.trim() || "./workspace" }));
+        } else if (from === 2) {
+          const dm = byId("gwDisplayModeSel").value;
+          const body = { display_mode: dm, fullscreen: dm === "fullscreen", app_prefs: { ...(STATE?.config?.app_prefs || {}), window_mode: byId("gwWindowModeSel").value } };
+          if (byId("gwPresetSel").value) body.active_preset = byId("gwPresetSel").value;
+          saves.push(api("/api/settings", "POST", body));
+        } else if (from === 3) {
+          if (WZ.selectedRuntime) saves.push(api("/api/settings", "POST", { active_runtime: WZ.selectedRuntime }));
+          if (byId("gwInstallCoopChk")?.checked) saves.push(api("/api/mods/warehouse/install", "POST", { id: "mp_p2p_coop_bridge" }));
+          if (byId("gwInstallAsiChk")?.checked) saves.push(api("/api/mods/warehouse/install", "POST", { id: "loader_ultimate_asi" }));
+        }
+        const results = await withTimeout(Promise.all(saves), 15000);
+        const bad = results.find((r) => !r || r.ok === false);
+        if (bad) {
+          wizardError(bad.error === "timeout" || /Failed to fetch|Connection|NetworkError/i.test(String(bad.error || ""))
+            ? "ViceDeck's background service is not answering, so nothing was saved. Close this window and start Launch-ViceDeck.bat again."
+            : `Could not save this step: ${bad.error || "unknown error"}`);
+          return;
+        }
+        try { if (typeof refreshState === "function") await withTimeout(refreshState(), 8000); } catch (_) { /* the step is saved; a render hiccup must not block the wizard */ }
+        goStep(from + 1);
+      } catch (err) {
+        wizardError(`Could not save this step: ${err?.message || err}`);
+      } finally {
+        btn.disabled = false;
+        if (WZ.step === from) btn.textContent = label;
       }
-      if (typeof refreshState === "function") await refreshState();
-      goStep(WZ.step + 1);
     });
     byId("gwSkipRuntimeBtn").addEventListener("click", () => goStep(4));
     byId("gwRuntimeList").addEventListener("change", (e) => {

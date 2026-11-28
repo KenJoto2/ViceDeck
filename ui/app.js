@@ -1596,8 +1596,10 @@ function renderNativeTruth() {
     if (!field) return;
     field.classList.toggle("native-dim", native);
     field.title = native ? NATIVE_TIP : "";
+    // In native mode the runtime ignores this setting, so the control is disabled rather than left as a placebo.
+    const sel = $(id); if (sel) sel.disabled = native;
     const lbl = field.querySelector(".footer-lbl");
-    if (lbl) lbl.textContent = native ? `${base} · RUNTIME DECIDES` : base;
+    if (lbl) lbl.textContent = native ? `${base} · SET BY RUNTIME` : base;
   });
   const chip = $("quickModsNativeChip");
   if (chip) chip.classList.toggle("hidden", !native);
@@ -2476,10 +2478,47 @@ async function loadSettingsReach() {
   const el = $("settingsReachLine");
   if (!el) return;
   const r = await api("/api/settings/reach", "POST", {});
+  markControlReach(r?.ok ? r.reach : null);
   if (!r?.ok || r.reach?.launch_mode === "native") { el.textContent = ""; return; }  // native: the launch mode note says it
   const ign = r.reach?.ignored || [];
   el.innerHTML = `${ign.length ? "⚠ " : r.reach?.known ? "✓ " : ""}${esc(r.reach?.summary || "")}`;
   el.title = ign.length ? `Not read by ${r.reach.runtime}: ${ign.map((i) => i.key).join(", ")}` : (r.reach?.known ? `Checked ${r.reach.checked}` : "");
+}
+// Each Settings control that only works through a runtime setting says so when the active runtime ignores it.
+// Native mode: the runtime's own settings apply, so those controls are disabled instead of left as placebos.
+const CONTROL_REACH_IDS = {
+  VD_FPS_CAP: "settingFpsCap", VD_SHADER_BACKEND: "settingShaderBackend", VD_DLSS_FSR_MODE: "settingDlssFsr",
+  VD_RAYTRACING_MODE: "settingRaytracing", VD_TEXTURE_STREAMING_MB: "settingTexPoolMb", VD_ASYNC_COMPUTE: "settingAsyncCompute",
+  VD_LOW_LATENCY: "settingLowLatency", VD_SMOOTH_MOTION: "settingSmoothMotion", VD_AUTO_ENTER_GAME: "settingAutoEnter",
+};
+function markControlReach(reach) {
+  const controls = reach?.controls || {};
+  const native = reach?.launch_mode === "native";
+  const rt = reach?.runtime || "this runtime";
+  Object.entries(CONTROL_REACH_IDS).forEach(([key, id]) => {
+    const input = $(id); if (!input) return;
+    const holder = input.closest("label") || input.parentElement;
+    let tag = holder.querySelector(".reach-tag");
+    const state = controls[key];
+    input.disabled = native;
+    holder.classList.toggle("reach-off", state === false);
+    if (state !== false) { tag?.remove(); holder.removeAttribute("title"); return; }
+    if (!tag) { tag = document.createElement("span"); tag.className = "news-tag reach-tag"; holder.appendChild(tag); }
+    tag.textContent = native ? "set by runtime" : "no effect here";
+    holder.title = native ? NATIVE_TIP : `${rt} does not read this setting, so it does nothing with this runtime. It still applies to runtimes that read it.`;
+  });
+  // ViceDeck applies these itself, except in native mode (the author's exact start: no priority or core pinning).
+  ["settingProcessPriority", "settingPinPCores", "settingWindowSize", "settingDisplayMode"].forEach((id) => {
+    const input = $(id); if (!input) return;
+    const holder = input.closest("label") || input.parentElement;
+    input.disabled = native;
+    holder.classList.toggle("reach-off", native);
+    let tag = holder.querySelector(".reach-tag");
+    if (!native) { tag?.remove(); holder.removeAttribute("title"); return; }
+    if (!tag) { tag = document.createElement("span"); tag.className = "news-tag reach-tag"; holder.appendChild(tag); }
+    tag.textContent = "off in native mode";
+    holder.title = "Native launch starts the runtime exactly as its author does, so ViceDeck does not change process priority, pin cores or move and resize the game window. Switch the launch mode to Custom to use this.";
+  });
 }
 document.addEventListener("change", (e) => {
   if (e.target?.id === "settingPreset" || e.target?.id === "settingRuntime") setTimeout(loadSettingsReach, 500);
@@ -3328,8 +3367,15 @@ async function copyPromptBundleModal() {
 }
 
 async function refreshState() {
-  STATE = await api("/api/state"); renderAll();
-  if (STATE?.config_recovery && !window.__vdCfgRecoveryShown) { window.__vdCfgRecoveryShown = true; toast(STATE.config_recovery); }
+  const next = await api("/api/state");
+  if (!next || (next.ok === false && !next.config)) {
+    // Backend not answering: keep the last good state on screen instead of rendering an empty one.
+    if (!window.__vdBackendDownShown) { window.__vdBackendDownShown = true; showToast("ViceDeck's background service is not answering. Start Launch-ViceDeck.bat again."); }
+    return;
+  }
+  window.__vdBackendDownShown = false;
+  STATE = next; renderAll();
+  if (STATE?.config_recovery && !window.__vdCfgRecoveryShown) { window.__vdCfgRecoveryShown = true; showToast(STATE.config_recovery); }
 }
 
 function bindEvents() {
