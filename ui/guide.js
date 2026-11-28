@@ -298,7 +298,13 @@
     if (!modal || !byId("gwPane1")) return;
     if (!STATE?.config && typeof refreshState === "function") await refreshState();
     const cfg = STATE?.config || {};
-    byId("gwGameExe").value = cfg.game?.exe || "";
+    // The shipped placeholder path is not a real choice: show an empty field instead of a red "not found".
+    const exeCfg = String(cfg.game?.exe || "");
+    byId("gwGameExe").value = exeCfg;
+    if (/^\.?[\\/]?workspace[\\/]miami-simulator[\\/]MiamiSimulator\.exe$/i.test(exeCfg)) {
+      const chk = await api("/api/setup/check-exe", "POST", { path: exeCfg });
+      if (!chk?.ok) byId("gwGameExe").value = "";
+    }
     byId("gwWorkspaceDir").value = cfg.workspace_dir || "./workspace";
     byId("gwWindowModeSel").value = cfg.app_prefs?.window_mode || "auto";
     byId("gwDisplayModeSel").value = ["windowed", "borderless", "fullscreen"].includes(cfg.display_mode) ? cfg.display_mode : "windowed";
@@ -351,6 +357,13 @@
   async function checkExeNow() {
     const input = byId("gwGameExe"); const box = byId("gwExeStatus"); const sug = byId("gwExeSuggest");
     if (!input || !box) return;
+    if (!input.value.trim()) {
+      WZ.exeOk = false;
+      box.className = "gw-status";
+      box.innerHTML = `<span class="gw-ico" aria-hidden="true">•</span><span>Not set yet. Press <strong>Find it for me</strong>, or <strong>Browse...</strong> to the game's .exe (or its folder). You can also skip this and set it later.</span>`;
+      sug?.classList.add("hidden");
+      return;
+    }
     const r = await api("/api/setup/check-exe", "POST", { path: input.value });
     WZ.exeOk = !!r?.ok;
     const level = r?.level || (r?.ok ? "ok" : "error");
@@ -604,7 +617,11 @@
           sug.innerHTML = list.map((p) => `<button type="button" class="raised-btn raised-xs gw-sug" data-gw-sug="${h(p)}" title="${h(p)}">${h(p)}</button>`).join("");
           sug.classList.remove("hidden");
         }
-        toast(r?.message || r?.error || "Search finished.");
+        if (!list.length) {
+          const box = byId("gwExeStatus");
+          if (box) { box.className = "gw-status gw-warn"; box.innerHTML = `<span class="gw-ico" aria-hidden="true">!</span><span>${h(r?.message || "Not found.")}</span>`; }
+        }
+        toast(list.length > 1 ? `Found ${list.length} copies. Pick one below.` : (r?.message || r?.error || "Search finished."));
       } finally { btn.disabled = false; btn.textContent = "Find it for me"; }
     });
     byId("gwSteps").addEventListener("click", (e) => {

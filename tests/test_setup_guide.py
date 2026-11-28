@@ -82,3 +82,15 @@ def test_runtime_choices() -> None:
     rts[3]["exe_exists"] = True
     out2 = setup_guide.runtime_choices(rts, "unknown")
     assert out2["recommended"]["nvidia"] == "nv_diag" and out2["for_you"] == "mandy"
+
+
+def test_find_game_next_to_vicedeck(tmp_path):
+    """People often unzip ViceDeck next to the game: the folder ViceDeck sits in is searched too."""
+    from setup_guide import default_game_roots, find_game_exes
+    vd = tmp_path / "ViceDeck"
+    vd.mkdir()
+    game = tmp_path / "Odd Games" / "Miami Sim (copy)" / "MiamiSimulator.exe"
+    game.parent.mkdir(parents=True)
+    game.write_bytes(b"MZ")
+    roots = default_game_roots(home=tmp_path / "nohome", drives="", extra=[vd.parent])
+    assert str(game) in find_game_exes(roots)

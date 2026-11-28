@@ -179,10 +179,15 @@ def runtime_choices(runtimes: list[dict[str, Any]], user_vendor: str = "unknown"
 GAME_EXE_NAMES = ("game_scarlett_master.exe", "miamisimulator.exe", "miami simulator.exe")
 
 
-def default_game_roots(home: Path | None = None, drives: str = "CDEFGH") -> list[Path]:
-    """Usual places a game folder lives on Windows: Steam, Xbox app, Epic, plus Downloads/Desktop/Games."""
+def default_game_roots(home: Path | None = None, drives: str = "CDEFGH", extra: list[Path] | None = None) -> list[Path]:
+    """Usual places a game folder lives on Windows: Steam, Xbox app, Epic, plus Downloads/Desktop/Games.
+
+    *extra* adds caller-chosen folders, e.g. the folder ViceDeck was unzipped into (people often put
+    the game right next to it)."""
     home = home or Path.home()
-    roots = [home / "Downloads", home / "Desktop", home / "Games", home / "Documents"]
+    roots = [home / "Downloads", home / "Desktop", home / "Games", home / "Documents",
+             home / "OneDrive" / "Desktop", home / "OneDrive" / "Documents"]
+    roots += [Path(p) for p in (extra or [])]
     if os.name == "nt":
         for d in drives:
             base = Path(f"{d}:/")

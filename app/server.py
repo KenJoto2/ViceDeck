@@ -9709,9 +9709,9 @@ class Handler(BaseHTTPRequestHandler):
                 STATE.save_config()
             return self._send_json(200, build_setup_guide())
         if path == "/api/setup/find-exe":
-            hits = setup_guide.find_game_exes(setup_guide.default_game_roots())
+            hits = setup_guide.find_game_exes(setup_guide.default_game_roots(extra=[ROOT.parent]))
             return self._send_json(200, {"ok": True, "found": hits,
-                                         "message": f"Found {len(hits)} match(es)." if hits else "Not found in the usual Steam, Xbox app, Epic, Downloads or Desktop folders. Use Browse..."})
+                                         "message": f"Found {len(hits)} match(es)." if hits else "Not found next to ViceDeck or in the usual Steam, Xbox app, Epic, Downloads, Desktop or Documents folders. Use Browse... to pick the .exe or the game folder."})
         if path == "/api/setup/check-exe":
             return self._send_json(200, setup_guide.assess_game_exe(str(body.get("path") or ""), ROOT))
         if path == "/api/paths":
