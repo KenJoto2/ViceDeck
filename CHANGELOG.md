@@ -14,6 +14,8 @@ Release tags (`vX.Y.Z`) trigger `.github/workflows/release.yml`.
 ### Changed
 - **Home is decluttered:** one full-height stage instead of a framed hero plus two cards. The title sits top left; **Setup** and a **⋯** menu (paths and files, fork your edition, change background) replace three buttons; the game card and a slimmer news dock sit at the bottom; **Quick mods** and **Community** moved into two buttons that open a panel on demand. On Home, the update banner is one line ("View changes" still lists everything).
 - Pinned shortcuts no longer show their icon twice when the label already starts with it.
+- **A livelier background:** on the default art the palm crowns sway gently (each crown is the same picture, masked and rocked a fraction of a degree around its trunk), a small flock of birds crosses the sky now and then, and soft haze drifts by. Birds also fly over the skyline; none of it runs on your own image, while a game runs, off Home or with reduced motion.
+- **Sidebar:** frosted glass over a blurred copy of the Home picture, larger labels (14 px, 42 px rows, rounder) and new bold, rounded minimalist icons.
 
 ## [Unreleased] — Phase 6: compatibility verdicts, runtimes' own benchmarks and a command palette
 

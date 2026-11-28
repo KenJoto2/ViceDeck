@@ -29,9 +29,46 @@
     if (!img || url === wantUrl) return;
     wantUrl = url;
     const probe = new Image();
-    probe.onload = () => { if (wantUrl === url) { img.style.setProperty("--home-bg-url", `url("${url}")`); shownUrl = url; } };
+    probe.onload = () => {
+      if (wantUrl !== url) return;
+      img.style.setProperty("--home-bg-url", `url("${url}")`); shownUrl = url;
+      document.documentElement.style.setProperty("--shell-bg-url", `url("${url}")`); // frosted sidebar uses the same picture
+
+      byId("homeBg")?.classList.toggle("scene-sky", url === SRC.default || url === SRC.skyline);
+      layoutPalms();
+    };
     probe.onerror = () => { if (wantUrl === url && url !== FALLBACK) { wantUrl = ""; setImage(FALLBACK); } };
     probe.src = url;
+  }
+
+  // Palm sway (default art only): each crown is the same picture, masked to that crown and rocked a fraction of a
+  // degree around its trunk base. Crown positions are in source-image pixels and mapped through background "cover".
+  const ART = { w: 1376, h: 768, posY: 0.62, palms: [
+    { x: 745, y: 215, r: 120, bx: 770, by: 515, amp: 0.55, dur: 7.5 },
+    { x: 848, y: 282, r: 92, bx: 812, by: 505, amp: 0.7, dur: 6.2 },
+    { x: 395, y: 272, r: 88, bx: 405, by: 498, amp: 0.65, dur: 6.8 },
+    { x: 178, y: 288, r: 78, bx: 168, by: 470, amp: 0.75, dur: 5.9 },
+    { x: 1292, y: 322, r: 92, bx: 1305, by: 500, amp: 0.6, dur: 7.1 },
+    { x: 712, y: 352, r: 62, bx: 720, by: 495, amp: 0.8, dur: 5.4 },
+  ] };
+
+  function layoutPalms() {
+    const img = byId("homeBgImg"), box = byId("homeBgPalms");
+    if (!img || !box) return;
+    const on = shownUrl === SRC.default;
+    box.classList.toggle("hidden", !on);
+    if (!on) return;
+    const W = img.clientWidth, H = img.clientHeight;
+    if (!W || !H) return;
+    const k = Math.max(W / ART.w, H / ART.h);           // background-size: cover
+    const ox = (W - ART.w * k) / 2, oy = (H - ART.h * k) * ART.posY;  // background-position: center 62%
+    if (box.childElementCount !== ART.palms.length) box.innerHTML = ART.palms.map(() => '<div class="palm"></div>').join("");
+    [...box.children].forEach((el, i) => {
+      const p = ART.palms[i];
+      const cx = ox + p.x * k, cy = oy + p.y * k, r = p.r * k;
+      el.style.cssText = `--cx:${cx.toFixed(0)}px;--cy:${cy.toFixed(0)}px;--r:${r.toFixed(0)}px;--amp:${p.amp}deg;--dur:${p.dur}s;--delay:${(-i * 1.7).toFixed(1)}s;`
+        + `transform-origin:${(ox + p.bx * k).toFixed(0)}px ${(oy + p.by * k).toFixed(0)}px;`;
+    });
   }
 
   function moving(c) {
@@ -165,6 +202,8 @@
     const pane = byId("tab-home");
     pane?.addEventListener("pointermove", onMove, { passive: true });
     document.addEventListener("visibilitychange", syncMotion);
+    let rz = 0;
+    window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(layoutPalms, 150); }, { passive: true });
     reduceMq.addEventListener?.("change", () => { apply(); renderSettings(); });
     document.addEventListener("click", (e) => {
       const t = e.target;
@@ -207,7 +246,7 @@
       window[name] = w;
     };
     wrap("renderAll", () => { apply(); counts(); renderSettings(); });
-    wrap("switchTab", () => syncMotion());
+    wrap("switchTab", (tab) => { syncMotion(); if (tab === "home") layoutPalms(); });
     apply(); counts(); renderSettings();
   }
 
