@@ -47,10 +47,12 @@ Switch any hardware module on or off (`NVIDIA 8GB VRAM Guard`, `AMD RDNA Wave64`
 
 ---
 
-### 3. Repo Combinator, License Firewall & Watchlist Dropzone
+### 3. Project Mandy Spotlight, Repo Combinator, License Firewall & Local Vault
 
-Manage `28+` curated PortWatch repositories (`ItsNotRexed/Leonida`, `Marvisak/VIctory`, `Belobug/VIctory-Belobug-AMD`, `R0Y00/Xbox2Windows`, `stellarr-studio/kelvaroq`, `ToLIManl/VIctory-Hydra`, and more) alongside any custom repo you drag-and-drop or paste into the watchlist:
+Manage `29+` curated PortWatch repositories led prominently by **Project Mandy (`ProjectLeonida/mandy`)** (`FEATURED · LEONIDA CONTINUED`, GPL-3.0 static recompilation + Vulkan SPIR-V pipeline for **Miami Simulator**) alongside `ItsNotRexed/Leonida`, `Marvisak/VIctory`, `Belobug/VIctory-Belobug-AMD`, `R0Y00/Xbox2Windows`, `stellarr-studio/kelvaroq`, `ToLIManl/VIctory-Hydra`, and any custom repo you drop, paste, or clone locally:
 
+- **Project Mandy Spotlight & 1-Click Runtime Activation:** Save `ProjectLeonida/mandy` locally into `./workspace/repos/`, inspect commits, or set `project_mandy` active directly from the featured Spotlight banner.
+- **Local Repo Vault (`./workspace/repos/`):** Clone any repository locally, initialize fresh local git projects (`+ New Local Repo`), configure `origin`/custom remotes, pull updates, commit all changes, push upstream using ephemeral session PAT headers, or export a clean source `.zip`.
 - **How the Repo Combinator works:** Choose a target runtime branch, select any `GPL-3.0` fork, load its recent commits, and either **Cherry-Pick** directly or submit commits to the **Approvals Queue** for teammates to review.
 - **Automatic License Firewall:** Any `GPL-2.0-only` standalone runtime (such as `xcl-dev/xcl`) is automatically tagged **ISOLATED** and blocked from cross-branch mixes into `GPL-3.0` builds.
 - **Watchlist Dropzone & `Ctrl+K`:** Drop `.txt`, `.json`, `.url` files or paste GitHub URLs anywhere over ViceDeck to watch, classify, and pin (`★`) custom forks immediately.
@@ -83,9 +85,12 @@ Run and inspect **Miami Simulator** directly inside ViceDeck without juggling se
 
 ---
 
-### 6. Approval-Gated Agentic AI Workbench (`16` Tools)
+### 6. My Agents, Friend Agents & Agentic AI Workbench (`19` Tools)
 
-Pick a quick objective (`Auto-Tune My GPU`, `Discover Top Forks`, `Check & Integrate Updates`, `Build My MegaFork`, `Audit Approvals`) or describe any custom task. ViceDeck runs its offline local planner—or your local **Ollama** / **LM Studio** endpoint stored strictly in gitignored `.vicedeck.local.json`—to propose explicit tool calls across `16` inspectable deck tools (`/api/agent/tools`, including `install_warehouse_mod` and `run_preflight`) and pauses for your confirmation before executing a single step.
+Pick a quick objective (`Auto-Tune My GPU`, `Discover Top Forks`, `Check & Integrate Updates`, `Build My MegaFork`, `Audit Approvals`), dispatch prompts to your **Custom Agents & Friend Agents**, or describe any task. ViceDeck supports:
+
+- **My Agents & Friend Agents Roster:** Add personal agents or import teammates' portable JSON Agent Cards (`openai_compat`, `vicedeck_peer`, or built-in offline `heuristic`), test connectivity with **`Ping`**, share secret-free cards into P2P chat (**`Share Peer`**), and dispatch live context runs—while keeping every API key strictly isolated inside gitignored `.vicedeck.local.json`.
+- **Approval-Gated `19`-Tool Planner:** Propose explicit tool calls across `19` inspectable deck tools (`/api/agent/tools`, including `save_repo_locally`, `run_custom_agent`, `download_runtime_release`, `install_warehouse_mod`, and `run_preflight`) with confirmation before execution.
 
 <img src="docs/screenshots/05-agentic-workbench.png" alt="Approval-Gated Agentic AI Workbench" width="100%" />
 
@@ -99,9 +104,9 @@ Skip third-party chat servers: ViceDeck runs an HTTP + **UDP `18429`** beacon fo
 
 ---
 
-### 8. 5-Tab Settings Control Center & Launch Preflight
+### 8. 6-Tab Settings Control Center, Customizer & Auto-Update
 
-Full command over your installation across five focused tabs: **Graphics & Launch** (Shader Backend, DLSS/FSR, Raytracing, FPS Cap, Texture Streaming Pool, Windows Process Priority, Custom `shlex` CLI Flags, **Preview Launch Command**), **Multiplayer & P2P** (Nickname, Role, Port `18435`, Tickrate, Relay URL, UDP `18429` toggle), **Workspace & Preflight** (`Browse...` pickers + 7-point readiness checks), **App, Updates & Edition** (Window host mode, **Restart-to-Update**, **1-Click Easy Fork**, Factory Reset), and **Environment & CLI** (`VD_*` → `VICTORY_*` overrides).
+Full command over your installation across six focused tabs: **Graphics & Launch** (Shader Backend, DLSS/FSR, Raytracing, FPS Cap, Texture Streaming Pool, Low-Overhead Game Mode, P-Core Affinity, Power Plan, Custom `shlex` CLI Flags), **Multiplayer & P2P** (Nickname, Role, Isolated P2P Port `18430` + Mesh Passphrase, Bind Port `18435`, UDP `18429` toggle), **Workspace & Preflight** (`Browse...` pickers, Shader Cache Hygiene, Diagnostic ZIP export, 12-point checks), **App, Updates & Edition** (5-stage **Atomic Restart-to-Update** with rollback, branch/release channels, Auto-Check / Auto-Apply toggles), **Environment & CLI**, and **Customize & Theme** (live accent swatches, custom colors, compact density, font scale, personal edition branding, sidebar tab visibility, and pinned Home shortcuts).
 
 <img src="docs/screenshots/07-settings.png" alt="5-Tab Settings Control Center" width="100%" />
 

@@ -95,6 +95,18 @@
       </header>
 
       <main class="stage">
+        <div class="auto-update-banner hidden" id="autoUpdateBanner" role="status">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;flex:1;">
+            <span class="mandy-kicker-badge">UPDATE READY</span>
+            <div id="autoUpdateBannerText" style="font-size:12.5px;min-width:0;"></div>
+          </div>
+          <div class="pane-actions">
+            <button class="raised-btn raised-play-sm" id="autoBannerPullBtn">↻ Pull Update &amp; Restart Now</button>
+            <button class="raised-btn raised-sm" id="autoBannerModalBtn">Changelog</button>
+            <button class="win-ctl" id="autoBannerDismissBtn" title="Dismiss update banner">✕</button>
+          </div>
+        </div>
+
         <!-- HOME -->
         <section class="tab-pane active" id="tab-home">
           <div class="crash-triage-banner hidden" id="crashTriageBanner" role="alert">
@@ -121,9 +133,10 @@
 
             <div class="hero-top-row">
               <div class="hero-title-lockup">
-                <span class="hero-kicker">MIAMI SIMULATOR · AMD + NVIDIA RUNTIME HUB</span>
+                <span class="hero-kicker" id="heroKickerText">MIAMI SIMULATOR · AMD + NVIDIA + PROJECT MANDY HUB</span>
                 <h1 class="hero-heading">Vice<span class="vice-accent">Deck</span></h1>
                 <p class="hero-sub" id="heroStackSubtitle">NVIDIA 8GB Stack · NVIDIA 8GB Speed</p>
+                <p class="hero-sub hidden" id="heroCustomTagline" style="margin-top:2px;"></p>
               </div>
               <div class="hero-action-strip">
                 <button class="raised-btn raised-play-sm hidden" id="pagesDownloadHeroBtn">⬇ Download This Launcher</button>
@@ -132,6 +145,7 @@
                 <button class="raised-btn raised-outline" id="heroEasyForkBtn">⑂ Fork Edition</button>
               </div>
             </div>
+            <div class="home-custom-shortcuts" id="homeCustomShortcuts"></div>
 
             <div class="feed24-dock">
               <div class="feed24-head">
@@ -238,6 +252,29 @@
               </div>
               <button class="raised-btn raised-sm" id="toggleAddRepoBtn">+ Add Repo</button>
               <button class="raised-btn raised-play-sm" id="scanWorkshopBtn">⟳ Sync Tracker</button>
+            </div>
+          </div>
+
+          <div class="mandy-spotlight" id="mandySpotlightCard">
+            <div class="mandy-spotlight-head">
+              <div style="display:flex;flex-direction:column;gap:5px;min-width:0;flex:1;">
+                <div class="mandy-meta-pills">
+                  <span class="mandy-kicker-badge">FEATURED · LEONIDA CONTINUED</span>
+                  <span class="lic-pill lic-gpl3">GPL-3.0</span>
+                  <span class="vendor-pill cross">Static Recompilation + Vulkan SPIR-V</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                  <strong style="font-size:16px;color:#fff;">Project Mandy</strong>
+                  <code style="font-size:12px;color:#f3c6df;">ProjectLeonida/mandy</code>
+                </div>
+                <div class="muted" style="font-size:12px;line-height:1.4;">Official Leonida continuation with full commit history, native x86-64 static recompilation, and RDNA2-to-SPIR-V Vulkan translation for Miami Simulator.</div>
+              </div>
+              <div class="mandy-spotlight-actions">
+                <button class="raised-btn raised-sm" id="mandySaveLocalBtn">💾 Save Locally</button>
+                <button class="raised-btn raised-play-sm" id="mandySetRuntimeBtn">⚡ Activate Runtime</button>
+                <button class="raised-btn raised-sm" id="mandyCommitsBtn">↻ Pull / Inspect Commits</button>
+                <button class="raised-btn raised-xs" id="mandyOpenGithubBtn">↗ GitHub</button>
+              </div>
             </div>
           </div>
 
@@ -450,7 +487,9 @@
                   <label>Custom MegaFork Name <input type="text" id="mfNameInput" class="grey-input" value="My Custom MegaFork" /></label>
                   <div class="two-col">
                     <label>Base Mainline Repository
-                      <select id="mfBaseSelect" class="grey-input"></select>
+                      <select id="mfBaseSelect" class="grey-input">
+                        <option value="ProjectLeonida/mandy">★ FEATURED · ProjectLeonida/mandy (Static Recomp + Vulkan SPIR-V)</option>
+                      </select>
                     </label>
                     <label>Target GPU Stack
                       <select id="mfVendorSelect" class="grey-input">
@@ -656,7 +695,13 @@
                   </div>
                   <div class="custom-env-row" style="padding:0;border:none;">
                     <select id="devRemoteSelect" class="grey-input"><option value="origin">origin</option></select>
+                    <button class="raised-btn raised-sm" id="devPullBtn">Pull ↓</button>
                     <button class="raised-btn raised-play-sm" id="devPushBtn">Push Branch ↑</button>
+                  </div>
+                  <div class="git-remote-bar">
+                    <input type="text" id="devRemoteNameInput" class="grey-input rect-sm" style="width:95px;" value="origin" placeholder="origin" />
+                    <input type="text" id="devRemoteUrlInput" class="grey-input rect-sm" style="flex:1;" placeholder="https://github.com/user/repo.git or owner/repo" />
+                    <button class="raised-btn raised-xs" id="devSetRemoteBtn">Set Remote</button>
                   </div>
                   <pre class="env-preview" id="devGitLogBox" style="max-height:150px;"></pre>
                 </div>
@@ -672,6 +717,25 @@
                   <span class="muted" id="gitDirtyLabel">--</span>
                   <button class="raised-btn raised-sm" id="packageExeBtn">Freeze ViceDeck.exe</button>
                 </div>
+              </div>
+            </div>
+
+            <div class="grey-card" style="margin-bottom:12px;">
+              <div class="card-head">
+                <span>LOCAL REPO VAULT (./WORKSPACE/REPOS/)</span>
+                <span class="muted" style="font-size:11px;">Create, clone, pull, commit, push, or export any repo locally</span>
+              </div>
+              <div class="form-stack">
+                <div class="combiner-bar">
+                  <input type="text" id="newLocalRepoName" class="grey-input rect-sm" style="flex:1;" placeholder="New local repo name (e.g. my-shader-fix)" />
+                  <input type="text" id="newLocalRepoRemote" class="grey-input rect-sm" style="flex:1.4;" placeholder="Optional remote (https://github.com/user/repo.git)" />
+                  <button class="raised-btn raised-play-sm" id="createLocalRepoBtn">+ New Local Repo</button>
+                </div>
+                <div class="combiner-bar">
+                  <input type="text" id="saveAnyRepoInput" class="grey-input rect-sm" style="flex:1;" placeholder="Clone or pull any GitHub URL or owner/repo (e.g. ProjectLeonida/mandy)..." />
+                  <button class="raised-btn raised-sm" id="saveAnyRepoBtn">💾 Clone / Pull Repo</button>
+                </div>
+                <div class="local-repo-grid" id="localRepoVaultGrid"></div>
               </div>
             </div>
 
@@ -708,6 +772,81 @@
           </div>
 
           <div class="dev-subpane" id="devsub-ai">
+            <div class="grey-card" style="margin-bottom:12px;">
+              <div class="card-head" style="flex-wrap:wrap;gap:8px;">
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                  <span>MY AGENTS &amp; FRIEND AGENTS</span>
+                  <div class="seg-group seg-sm" id="agentFilterSeg">
+                    <button class="seg-btn active" data-agentfilter="all">All</button>
+                    <button class="seg-btn" data-agentfilter="mine">Mine</button>
+                    <button class="seg-btn" data-agentfilter="friend">Friends</button>
+                  </div>
+                </div>
+                <div class="pane-actions">
+                  <button class="raised-btn raised-play-sm" id="addMyAgentBtn">+ Add My Agent</button>
+                  <button class="raised-btn raised-sm" id="addFriendAgentBtn">+ Add Friend Agent</button>
+                  <button class="raised-btn raised-xs" id="importAgentCardBtn">Import Agent Card</button>
+                </div>
+              </div>
+              <div class="form-stack">
+                <div class="agent-editor-panel hidden" id="importAgentCardBox">
+                  <strong style="font-size:12px;">Paste Secret-Free Agent Card JSON (`vicedeck_agent_card`)</strong>
+                  <textarea id="importAgentCardInput" class="grey-input" rows="3" style="font-family:Consolas,monospace;font-size:11.5px;resize:vertical;" placeholder='{"vicedeck_agent_card":1,"name":"Friend Shader Agent","owner_handle":"@alex","role":"tuner","transport":"vicedeck_peer","endpoint":"http://peer-ip:18420"}'></textarea>
+                  <div class="pane-actions">
+                    <button class="raised-btn raised-play-sm" id="importAgentCardSubmitBtn">Import Card</button>
+                    <button class="raised-btn raised-xs" id="importAgentCardCancelBtn">Cancel</button>
+                  </div>
+                </div>
+
+                <div class="agent-editor-panel hidden" id="agentEditorForm">
+                  <input type="hidden" id="agentEditId" />
+                  <div class="two-col">
+                    <label>Agent Name <input type="text" id="agentEditName" class="grey-input rect-sm" placeholder="e.g. My Shader Tuner" /></label>
+                    <label>Owner Type
+                      <select id="agentEditOwnerType" class="grey-input rect-sm">
+                        <option value="mine">Mine (Local / Personal)</option>
+                        <option value="friend">Friend (Shared Peer / Card)</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div class="two-col">
+                    <label>Owner Handle <input type="text" id="agentEditOwnerHandle" class="grey-input rect-sm" placeholder="local or @teammate" /></label>
+                    <label>Role
+                      <select id="agentEditRole" class="grey-input rect-sm">
+                        <option value="tuner">Tuner</option>
+                        <option value="builder">Builder</option>
+                        <option value="debugger">Debugger</option>
+                        <option value="coder">Coder</option>
+                        <option value="reviewer">Reviewer</option>
+                        <option value="custom">Custom</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div class="two-col">
+                    <label>Transport
+                      <select id="agentEditTransport" class="grey-input rect-sm">
+                        <option value="openai_compat">OpenAI-Compatible (/v1)</option>
+                        <option value="vicedeck_peer">ViceDeck P2P Peer</option>
+                        <option value="heuristic">Offline Heuristic</option>
+                      </select>
+                    </label>
+                    <label>Endpoint URL <input type="text" id="agentEditEndpoint" class="grey-input rect-sm" placeholder="http://127.0.0.1:11434/v1 or http://peer-ip:18420" /></label>
+                  </div>
+                  <div class="two-col">
+                    <label>Model ID <input type="text" id="agentEditModel" class="grey-input rect-sm" placeholder="llama3.1 / peer-relay" /></label>
+                    <label>API Key / Secret (saved strictly in .vicedeck.local.json) <input type="password" id="agentEditKey" class="grey-input rect-sm" placeholder="Optional API key or mesh secret" /></label>
+                  </div>
+                  <label>System Prompt / Directive <textarea id="agentEditSystemPrompt" class="grey-input" rows="2" style="resize:vertical;" placeholder="Instructions for this agent..."></textarea></label>
+                  <div class="pane-actions">
+                    <button class="raised-btn raised-play-sm" id="agentSaveBtn">Save Agent</button>
+                    <button class="raised-btn raised-sm" id="agentCancelBtn">Cancel</button>
+                  </div>
+                </div>
+
+                <div class="agent-roster-grid" id="agentRosterGrid"></div>
+              </div>
+            </div>
+
             <div class="two-col">
               <div class="grey-card">
                 <div class="card-head">
@@ -721,6 +860,10 @@
                     <button class="raised-btn raised-xs" data-agent-goal="Check PortWatch for updates and aggregate compatible forks">Check &amp; Integrate Updates</button>
                     <button class="raised-btn raised-xs" data-agent-goal="Preview building my custom MegaFork stack">Build My MegaFork</button>
                     <button class="raised-btn raised-xs" data-agent-goal="Audit pending commit approvals">Audit Approvals</button>
+                  </div>
+                  <div class="path-browse-row">
+                    <select id="targetAgentSelect" class="grey-input rect-sm" style="flex:1;" title="Select custom or friend agent to dispatch"></select>
+                    <button class="raised-btn raised-sm" id="runCustomAgentBtn">Dispatch Selected Agent</button>
                   </div>
                   <input type="text" id="agentGoalInput" class="grey-input" placeholder="Describe goal (e.g. Setup workspace, tune AMD RDNA3, aggregate forks)..." />
                   <label class="check-row"><input type="checkbox" id="agentUseLlmChk" /> Use Configured LLM Endpoint if available (falls back to Local Agent offline)</label>
@@ -994,6 +1137,7 @@ Launch-ViceDeck.bat --install-extras</pre>
             <button class="seg-btn" data-setsub="workspace">Workspace &amp; Preflight</button>
             <button class="seg-btn" data-setsub="app">App, Updates &amp; Edition</button>
             <button class="seg-btn" data-setsub="env">Environment &amp; CLI</button>
+            <button class="seg-btn" data-setsub="customize">Customize &amp; Theme</button>
           </div>
 
           <!-- Subtab 1: Graphics & Launch -->
@@ -1253,6 +1397,7 @@ Launch-ViceDeck.bat --install-extras</pre>
                   <label>PortWatch / Community Tracker JSON URL <input type="text" id="settingTrackerUrl" class="grey-input rect-sm" placeholder="https://portwatch-vi.xyz/data/tracker.json" /></label>
                   <label class="check-row"><input type="checkbox" id="settingAutoOpenBrowser" /> Auto-open web deck on backend start</label>
                   <label class="check-row"><input type="checkbox" id="settingAutoCheckUpdates" /> Background check PortWatch &amp; upstream commits</label>
+                  <label class="check-row"><input type="checkbox" id="settingAutoApplyUpdates" /> Auto-apply &amp; stage launcher updates on startup</label>
                   <label class="check-row"><input type="checkbox" id="settingDevWatchLogs" /> Stream verbose diagnostic logs in console</label>
                   <label class="check-row"><input type="checkbox" id="settingAutoBackupSave" /> Auto-backup active save before checkpoint restore</label>
                   <label class="check-row"><input type="checkbox" id="settingSharedFolderMode" /> Shared Living Folder Mirror Mode (Sync chat/approvals to cloud drive)</label>
@@ -1300,6 +1445,83 @@ Launch-ViceDeck.bat --install-extras</pre>
               </div>
               <div class="env-chips" id="envCustomChips"></div>
               <pre class="env-preview" id="effectiveEnvBox" style="max-height:240px;"></pre>
+            </div>
+          </div>
+
+          <!-- Subtab 6: Customize & Theme -->
+          <div class="settings-subpane" id="settingsSub-customize">
+            <div class="two-col" style="margin-bottom:12px;">
+              <div class="grey-card">
+                <div class="card-head">
+                  <span>THEME PRESETS, ACCENTS &amp; LAYOUT DENSITY</span>
+                  <div class="pane-actions">
+                    <button class="raised-btn raised-xs" id="resetCustomizeBtn">Reset Theme Defaults</button>
+                    <button class="raised-btn raised-play-sm" id="saveCustomizeBtn">Apply &amp; Save Theme</button>
+                  </div>
+                </div>
+                <div class="form-stack">
+                  <div class="theme-swatch-grid" id="themeSwatchGrid">
+                    <button type="button" class="theme-swatch active" data-theme-preset="vice_neon"><span class="swatch-dot" style="background:linear-gradient(135deg,#e85d99,#7b5cf6);"></span>Vice Neon</button>
+                    <button type="button" class="theme-swatch" data-theme-preset="mandy_cyber"><span class="swatch-dot" style="background:linear-gradient(135deg,#06b6d4,#ec4899);"></span>Mandy Cyber</button>
+                    <button type="button" class="theme-swatch" data-theme-preset="emerald_matrix"><span class="swatch-dot" style="background:linear-gradient(135deg,#10b981,#0ea5e9);"></span>Emerald Matrix</button>
+                    <button type="button" class="theme-swatch" data-theme-preset="sunset_gold"><span class="swatch-dot" style="background:linear-gradient(135deg,#f59e0b,#ef4444);"></span>Sunset Gold</button>
+                    <button type="button" class="theme-swatch" data-theme-preset="crimson_stealth"><span class="swatch-dot" style="background:linear-gradient(135deg,#ef4444,#64748b);"></span>Crimson Stealth</button>
+                  </div>
+                  <div class="two-col">
+                    <label>Primary Accent Color <input type="color" id="custAccentPrimary" class="grey-input rect-sm" value="#e85d99" style="height:34px;padding:3px;" /></label>
+                    <label>Secondary Accent Color <input type="color" id="custAccentSecondary" class="grey-input rect-sm" value="#7b5cf6" style="height:34px;padding:3px;" /></label>
+                  </div>
+                  <div class="two-col">
+                    <label>Layout Density
+                      <select id="custDensitySelect" class="grey-input rect-sm">
+                        <option value="comfortable">Comfortable (Default)</option>
+                        <option value="compact">Compact (High Info Density)</option>
+                      </select>
+                    </label>
+                    <label>UI Font Scale (<span id="custFontScaleVal">100%</span>)
+                      <input type="range" id="custFontScaleRange" min="85" max="120" step="1" value="100" />
+                    </label>
+                  </div>
+                  <label>Edition Badge Name <input type="text" id="custEditionName" class="grey-input rect-sm" placeholder="ViceDeck" /></label>
+                  <label>Home Hero Kicker <input type="text" id="custHeroKicker" class="grey-input rect-sm" placeholder="MIAMI SIMULATOR · AMD + NVIDIA + PROJECT MANDY HUB" /></label>
+                  <label>Home Hero Tagline (Optional) <input type="text" id="custHeroTagline" class="grey-input rect-sm" placeholder="Custom tagline shown under the Home Hero title..." /></label>
+                </div>
+              </div>
+
+              <div class="grey-card">
+                <div class="card-head"><span>SIDEBAR TABS &amp; HOME QUICK SHORTCUTS</span></div>
+                <div class="form-stack">
+                  <div class="muted" style="font-size:11.5px;">Choose which sidebar navigation tabs remain visible (Home &amp; Settings are always pinned):</div>
+                  <div class="tab-vis-grid" id="custTabVisGrid">
+                    <label class="check-row"><input type="checkbox" data-cust-tab="mods" checked /> Mods</label>
+                    <label class="check-row"><input type="checkbox" data-cust-tab="repositories" checked /> Repositories</label>
+                    <label class="check-row"><input type="checkbox" data-cust-tab="messages" checked /> Messages</label>
+                    <label class="check-row"><input type="checkbox" data-cust-tab="dev" checked /> Developer Dashboard</label>
+                    <label class="check-row"><input type="checkbox" data-cust-tab="news" checked /> News</label>
+                    <label class="check-row"><input type="checkbox" data-cust-tab="guide" checked /> Guide</label>
+                  </div>
+                  <div style="border-top:1px solid var(--border-subtle);padding-top:10px;margin-top:4px;">
+                    <strong style="font-size:12px;">Home Hero Quick Shortcuts</strong>
+                    <div class="combiner-bar" style="margin-top:6px;">
+                      <input type="text" id="custShortcutLabel" class="grey-input rect-sm" style="flex:1;" placeholder="Shortcut label (e.g. ★ Project Mandy)" />
+                      <select id="custShortcutTarget" class="grey-input rect-sm">
+                        <option value="tab:repositories">Tab: Repositories</option>
+                        <option value="tab:mods">Tab: Mods</option>
+                        <option value="tab:messages">Tab: Messages</option>
+                        <option value="tab:dev">Tab: Developer Dashboard</option>
+                        <option value="devsub:git">Dev: Git &amp; Local Vault</option>
+                        <option value="devsub:ai">Dev: AI &amp; Agents</option>
+                        <option value="devsub:viewport">Dev: Live Viewport</option>
+                        <option value="tab:news">Tab: News</option>
+                        <option value="tab:guide">Tab: Guide</option>
+                        <option value="tab:settings">Tab: Settings</option>
+                      </select>
+                      <button class="raised-btn raised-sm" id="addCustShortcutBtn">+ Add Shortcut</button>
+                    </div>
+                    <div class="shortcut-pill-row" id="custShortcutsList" style="margin-top:8px;"></div>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </section>

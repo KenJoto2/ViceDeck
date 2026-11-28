@@ -28,6 +28,19 @@ let WIZ_STEP = 1;
 let TWITTER_STATE = null;
 let TW_SENT_FILTER = "all";
 let RESOLVED_DL_TARGET = null;
+let AGENT_FILTER = "all";
+let AGENT_PING_STATUS = {};
+let AUTO_UPDATE_BANNER_DISMISSED = false;
+let LAST_SEEN_UPDATE_SHA = "";
+let CUST_SHORTCUTS_DRAFT = null;
+
+const THEME_PRESETS = {
+  vice_neon: { primary: "#e85d99", secondary: "#7b5cf6", label: "Vice Neon" },
+  mandy_cyber: { primary: "#06b6d4", secondary: "#ec4899", label: "Mandy Cyber" },
+  emerald_matrix: { primary: "#10b981", secondary: "#0ea5e9", label: "Emerald Matrix" },
+  sunset_gold: { primary: "#f59e0b", secondary: "#ef4444", label: "Sunset Gold" },
+  crimson_stealth: { primary: "#ef4444", secondary: "#64748b", label: "Crimson Stealth" },
+};
 
 const $ = (id) => document.getElementById(id);
 
@@ -75,7 +88,7 @@ function showToast(msg) {
 }
 
 // Built-in GitHub Pages / Static Preview Backend Simulator
-const PAGES_STORE_KEY = "vicedeck_pages_preview_v8";
+const PAGES_STORE_KEY = "vicedeck_pages_preview_v9";
 let PAGES_DB = null;
 let LAUNCHER_UPD_INFO = null;
 
@@ -138,6 +151,7 @@ function defaultStaticConfig() {
       auto_open_browser: true,
       dev_watch_logs: false,
       auto_check_updates: true,
+      auto_apply_updates: false,
       shared_folder_mode: false,
       shared_folder_path: "",
       low_overhead_game_mode: true,
@@ -146,9 +160,10 @@ function defaultStaticConfig() {
       auto_backup_before_restore: true,
       update_channel: "branch",
     },
-    twitter_feed: { handles: ["@PortWatchVI", "@ItsNotRexed", "@MarvisakDev", "@BelobugAMD", "@ViceDeckHub"], topics: ["#PortWatch", "#MiamiSimulator", "#VIctory", "#Leonida", "#RDNA3", "#VRAM8GB"], rss_urls: [] },
+    twitter_feed: { handles: ["@ProjectLeonida", "@PortWatchVI", "@ItsNotRexed", "@MarvisakDev", "@BelobugAMD", "@ViceDeckHub"], topics: ["#ProjectMandy", "#PortWatch", "#MiamiSimulator", "#VIctory", "#Leonida", "#RDNA3", "#VRAM8GB"], rss_urls: [] },
     custom_env: {},
     runtimes: [
+      { id: "project_mandy", name: "Project Mandy (Leonida Continued · Vulkan SPIR-V)", vendor: "cross", upstream: "ProjectLeonida/mandy", branch: "main", license: "GPL-3.0", combinable: true, featured: true, notes: "Official Leonida continuation: native x86-64 static recompilation and RDNA2-to-SPIR-V Vulkan translation for Miami Simulator." },
       { id: "nvidia_combined_diag", name: "NVIDIA 8GB Stack (Androtim/MiniVI Diag)", vendor: "nvidia", upstream: "Androtim/MiniVI", branch: "main", license: "GPL-3.0-or-later", notes: "8 GB VRAM reclamation & async pipeline stack." },
       { id: "leonida_main", name: "Leonida (#1 PortWatch 32k+ Mainline)", vendor: "cross", upstream: "ItsNotRexed/Leonida", branch: "main", license: "GPL-3.0-or-later", notes: "#1 starred cross-vendor PortWatch mainline runtime." },
       { id: "victory_core", name: "VIctory Upstream Core (Marvisak Main)", vendor: "cross", upstream: "Marvisak/VIctory", branch: "main", license: "GPL-3.0-or-later", notes: "Upstream core mainline repository (13.7k+ stars)." },
@@ -172,6 +187,7 @@ function defaultStaticConfig() {
       { id: "amd_rdna_wave64", name: "AMD RDNA Wave64 & Upscaler", version: "v1.5", author: "ViceDeck AMD Team", enabled: false, icon: "assets/mod-fps.png", description: "Wave64 compute dispatch tuning for Radeon GPUs.", env_overrides: { VD_AMD_WAVE64: "1" }, config_fields: [] },
     ],
     tracked_repos: [
+      { repo: "ProjectLeonida/mandy", tag: "Project Mandy · Leonida Continued (Static Recomp + Vulkan SPIR-V)", category: "main", vendor: "cross", license: "GPL-3.0", combinable: true, featured: true, pinned: true, badge: "FEATURED · MANDY" },
       { repo: "Marvisak/VIctory", tag: "Upstream Core Mainline", category: "main", vendor: "cross", license: "GPL-3.0-or-later", combinable: true },
       { repo: "stellarr-studio/kelvaroq", tag: "Mainline Playable Runtime", category: "main", vendor: "nvidia", license: "GPL-3.0-or-later", combinable: true },
       { repo: "Belobug/VIctory-Belobug-AMD", tag: "AMD Mainline (#1 PortWatch)", category: "main", vendor: "amd", license: "GPL-3.0-or-later", combinable: true },
@@ -192,7 +208,26 @@ function defaultStaticConfig() {
       { repo: "JMAN730/project-flamingo", tag: "Project Flamingo Fork", category: "fork", vendor: "cross", license: "GPL-3.0-or-later", combinable: true },
       { repo: "xcl-dev/xcl", tag: "Standalone Only (GPL-2.0 Firewall)", category: "standalone", vendor: "standalone", license: "GPL-2.0-only", combinable: false },
     ],
+    agents: [
+      { id: "vicedeck_builtin_tuner", name: "ViceDeck GPU & Build Agent", owner_type: "mine", owner_handle: "local", role: "tuner", transport: "heuristic", endpoint: "", model: "vicedeck-local", system_prompt: "Analyze GPU headroom, shader caches, runtime builds, and Miami Simulator launch flags concisely.", allowed_tools: ["get_hardware", "run_preflight", "preview_launch", "apply_preset"], enabled: true, shareable: true, created_at: "2026-11-27" },
+      { id: "sample_friend_agent", name: "Friend Peer Co-Op Agent (Template)", owner_type: "friend", owner_handle: "teammate", role: "reviewer", transport: "vicedeck_peer", endpoint: "", model: "peer-relay", system_prompt: "Inspect shared fork commits, mod conflicts, and multiplayer session readiness.", allowed_tools: ["run_preflight", "get_state"], enabled: false, shareable: true, created_at: "2026-11-27" },
+    ],
+    ui_customization: {
+      theme_preset: "vice_neon",
+      accent_primary: "#e85d99",
+      accent_secondary: "#7b5cf6",
+      density: "comfortable",
+      font_scale: 100,
+      hero_kicker: "MIAMI SIMULATOR · AMD + NVIDIA + PROJECT MANDY HUB",
+      hero_tagline: "",
+      hidden_tabs: [],
+      custom_shortcuts: [
+        { id: "sc_mandy", label: "★ Project Mandy", action: "tab:repositories", icon: "★" },
+        { id: "sc_vault", label: "Repo Vault", action: "devsub:git", icon: "⎇" },
+      ],
+    },
     news: [
+      { title: "Featured: Project Mandy (ProjectLeonida/mandy) Integrated", body: "Official Leonida continuation with full commit history: native x86-64 static recompilation and RDNA2-to-SPIR-V Vulkan translation for Miami Simulator.", tag: "FEATURED · MANDY" },
       { title: "ViceDeck GitHub Pages Interactive Preview", body: "Full client-side preview running cleanly in your browser. Extract ZIP & run Launch-ViceDeck.bat for live local hardware & Git orchestration.", tag: "PAGES" },
       { title: "AMD + NVIDIA Presets & Stack Aggregator", body: "Switch hardware profiles, inspect GPL-2.0 firewall boundaries, install Mod ZIPs, and test Agentic AI plans directly.", tag: "FEATURES" },
     ],
@@ -273,9 +308,47 @@ async function initPagesDB() {
       update_backups: [
         { backup_id: "20261127_preview", created_at: Math.floor(Date.now() / 1000) - 3600, file_count: 12 },
       ],
+      local_repos: [
+        {
+          slug: "mandy-preview",
+          repo_key: "local:mandy-preview",
+          name: "mandy-preview",
+          path: "./workspace/repos/mandy-preview",
+          branch: "main",
+          dirty_count: 0,
+          last_commit: "a1b2c3d Project Mandy preview snapshot (Today)",
+          remotes: [{ name: "origin", url: "https://github.com/ProjectLeonida/mandy.git" }],
+          origin_url: "https://github.com/ProjectLeonida/mandy.git",
+          size_mb: 4.2,
+        },
+      ],
+      agent_keys: {},
+      launcher_update: {
+        ok: true,
+        update_available: false,
+        branch: cfg.launcher_branch || "main",
+        tag: "v2.4.0",
+        remote_sha: "c9f1a82e1b",
+        remote_subject: "Project Mandy spotlight, Agent Roster & Local Repo Vault",
+        upstream: cfg.launcher_upstream || "",
+        channel: cfg.app_prefs?.update_channel || "branch",
+      },
       last_crash: null,
     };
   }
+  const defCfg = defaultStaticConfig();
+  PAGES_DB.config = PAGES_DB.config || defCfg;
+  if (!Array.isArray(PAGES_DB.config.tracked_repos)) PAGES_DB.config.tracked_repos = defCfg.tracked_repos;
+  if (!PAGES_DB.config.tracked_repos.some((r) => String(r.repo || "").toLowerCase() === "projectleonida/mandy")) {
+    PAGES_DB.config.tracked_repos.unshift(defCfg.tracked_repos[0]);
+  }
+  if (!Array.isArray(PAGES_DB.config.runtimes)) PAGES_DB.config.runtimes = defCfg.runtimes;
+  if (!PAGES_DB.config.runtimes.some((r) => r.id === "project_mandy")) {
+    PAGES_DB.config.runtimes.unshift(defCfg.runtimes[0]);
+  }
+  if (!Array.isArray(PAGES_DB.config.agents) || !PAGES_DB.config.agents.length) PAGES_DB.config.agents = defCfg.agents;
+  PAGES_DB.config.ui_customization = { ...defCfg.ui_customization, ...(PAGES_DB.config.ui_customization || {}) };
+  PAGES_DB.config.app_prefs = { ...defCfg.app_prefs, ...(PAGES_DB.config.app_prefs || {}) };
   PAGES_DB.saves = PAGES_DB.saves || [{ name: "checkpoint_preview_01", files: 4, size_kb: 128 }];
   PAGES_DB.runtime_status = PAGES_DB.runtime_status || {};
   PAGES_DB.logs = PAGES_DB.logs || ["[pages-preview] GitHub Pages static preview mode active."];
@@ -283,6 +356,31 @@ async function initPagesDB() {
   PAGES_DB.git = PAGES_DB.git || {
     launcher: { label: "ViceDeck Preview", branch: "main", dirty_count: 0, remotes: ["origin"], status_lines: [], commits: ["main | Interactive GitHub Pages Preview"] },
     runtime: { label: "Active Runtime Preview", branch: "main", dirty_count: 0, remotes: ["origin"], status_lines: [], commits: ["main | Curated PortWatch Runtime Snapshot"] },
+  };
+  PAGES_DB.local_repos = PAGES_DB.local_repos || [
+    {
+      slug: "mandy-preview",
+      repo_key: "local:mandy-preview",
+      name: "mandy-preview",
+      path: "./workspace/repos/mandy-preview",
+      branch: "main",
+      dirty_count: 0,
+      last_commit: "a1b2c3d Project Mandy preview snapshot (Today)",
+      remotes: [{ name: "origin", url: "https://github.com/ProjectLeonida/mandy.git" }],
+      origin_url: "https://github.com/ProjectLeonida/mandy.git",
+      size_mb: 4.2,
+    },
+  ];
+  PAGES_DB.agent_keys = PAGES_DB.agent_keys || {};
+  PAGES_DB.launcher_update = PAGES_DB.launcher_update || {
+    ok: true,
+    update_available: false,
+    branch: PAGES_DB.config.launcher_branch || "main",
+    tag: "v2.4.0",
+    remote_sha: "c9f1a82e1b",
+    remote_subject: "Project Mandy spotlight, Agent Roster & Local Repo Vault",
+    upstream: PAGES_DB.config.launcher_upstream || "",
+    channel: PAGES_DB.config.app_prefs?.update_channel || "branch",
   };
   PAGES_DB.shader_cache = PAGES_DB.shader_cache || {
     cache_dir: "./workspace/cache",
@@ -301,12 +399,32 @@ function savePagesDB() {
   try { localStorage.setItem(PAGES_STORE_KEY, JSON.stringify(PAGES_DB)); } catch (_) {}
 }
 
+function sanitizePagesAgent(a, keysMap) {
+  return {
+    id: String(a.id || ""),
+    name: String(a.name || ""),
+    owner_type: a.owner_type === "friend" ? "friend" : "mine",
+    owner_handle: String(a.owner_handle || ""),
+    role: String(a.role || "custom"),
+    transport: String(a.transport || "heuristic"),
+    endpoint: String(a.endpoint || ""),
+    model: String(a.model || ""),
+    system_prompt: String(a.system_prompt || ""),
+    allowed_tools: Array.isArray(a.allowed_tools) ? a.allowed_tools : [],
+    enabled: a.enabled !== false,
+    shareable: !!a.shareable,
+    created_at: String(a.created_at || "2026-11-27"),
+    has_key: !!(a.id && keysMap && keysMap[a.id]),
+  };
+}
+
 function buildPagesSnapshot() {
   const c = PAGES_DB.config;
   const p = c.presets[c.active_preset] || Object.values(c.presets)[0] || { env: {} };
   const eff = { ...(p.env || {}), VD_WINDOW_SIZE: c.window_size || "800x450", ...(c.custom_env || {}) };
   if (c.master_mods_enabled) (c.mods || []).forEach((m) => { if (m.enabled) Object.assign(eff, m.env_overrides || {}); });
   const rtStatus = PAGES_DB.runtime_status || {};
+  const keysMap = PAGES_DB.agent_keys || {};
   return {
     config: c,
     status: PAGES_DB.status,
@@ -325,6 +443,7 @@ function buildPagesSnapshot() {
     workspace_folders: [
       { key: "overlay", label: "Mods Overlay", path: "./workspace/mods/overlay", exists: PAGES_DB.ws_init, file_count: PAGES_DB.ws_init ? 1 : 0 },
       { key: "runtimes", label: "Shared Runtimes", path: "./workspace/runtimes", exists: PAGES_DB.ws_init, file_count: 0 },
+      { key: "repos", label: "Local Repo Vault", path: "./workspace/repos", exists: true, file_count: (PAGES_DB.local_repos || []).length },
       { key: "saves", label: "Save Checkpoints", path: "./workspace/saves", exists: PAGES_DB.ws_init, file_count: (PAGES_DB.saves || []).length },
       { key: "runs", label: "Telemetry Runs", path: "./workspace/runs", exists: PAGES_DB.ws_init, file_count: 0 },
       { key: "game", label: "Game Target Dir", path: "./workspace/miami-simulator", exists: PAGES_DB.ws_init, file_count: 0 },
@@ -336,6 +455,10 @@ function buildPagesSnapshot() {
     launcher_upstream: c.launcher_upstream || "",
     launcher_branch: c.launcher_branch || "main",
     ai_config: PAGES_DB.ai_config,
+    agents: (c.agents || []).map((a) => sanitizePagesAgent(a, keysMap)),
+    local_repos: PAGES_DB.local_repos || [],
+    ui_customization: c.ui_customization || defaultStaticConfig().ui_customization,
+    launcher_update: PAGES_DB.launcher_update || { update_available: false },
     shader_cache: PAGES_DB.shader_cache,
     mod_conflicts: computePagesModConflicts(c.mods || [], c.master_mods_enabled !== false),
     rate_limit: PAGES_DB.rate_limit,
@@ -611,31 +734,56 @@ async function mockPagesApi(path, method, body) {
     return { ok: true, remote_name: "my-fork", remote_url: `https://github.com/${body?.github_user || "you"}/${body?.fork_repo_name || "vicedeck"}.git`, branch: body?.branch || "custom/my-vicedeck", browser_fork_url: "https://github.com/Marvisak/VIctory/fork", message: `Preview configured fork remote -> https://github.com/${body?.github_user || "you"}/${body?.fork_repo_name || "vicedeck"}.git` };
   }
   if (path.startsWith("/api/dev/git-details")) {
-    const repoKey = path.includes("repo=runtime") ? "runtime" : "launcher";
-    const g = (db.git && db.git[repoKey]) || { label: "ViceDeck Preview", branch: "main", dirty_count: 0, remotes: ["origin"], status_lines: [], commits: ["main | Interactive GitHub Pages Preview"] };
+    const qm = path.match(/[?&]repo=([^&]+)/);
+    const repoKey = qm ? decodeURIComponent(qm[1]) : (path.includes("repo=runtime") ? "runtime" : "launcher");
+    if (repoKey.startsWith("local:")) {
+      const slug = repoKey.slice(6);
+      const lr = (db.local_repos || []).find((x) => x.slug === slug);
+      if (!lr) return { ok: false, error: `Local repository '${slug}' not found.` };
+      const g = (db.git && db.git[repoKey]) || {
+        label: lr.name || slug,
+        branch: lr.branch || "main",
+        dirty_count: lr.dirty_count || 0,
+        remotes: (lr.remotes || []).map((r) => r.name || "origin"),
+        origin_url: lr.origin_url || "",
+        status_lines: [],
+        commits: [lr.last_commit || `${lr.branch || "main"} | Local Repo Vault Snapshot`],
+      };
+      return { ok: true, ...g, remotes: g.remotes?.length ? g.remotes : ["origin"] };
+    }
+    const key = repoKey === "runtime" ? "runtime" : "launcher";
+    const g = (db.git && db.git[key]) || { label: "ViceDeck Preview", branch: "main", dirty_count: 0, remotes: ["origin"], status_lines: [], commits: ["main | Interactive GitHub Pages Preview"] };
     return { ok: true, ...g };
   }
   if (path === "/api/dev/git-branch") {
-    const repoKey = body?.repo === "runtime" ? "runtime" : "launcher";
+    const repoKey = String(body?.repo || "launcher");
     const br = String(body?.branch || "").trim() || "feature/preview-fork";
-    db.git[repoKey] = db.git[repoKey] || { label: repoKey === "runtime" ? "Active Runtime Preview" : "ViceDeck Preview", branch: "main", dirty_count: 0, remotes: ["origin"], status_lines: [], commits: [] };
+    db.git[repoKey] = db.git[repoKey] || { label: repoKey.startsWith("local:") ? repoKey.slice(6) : (repoKey === "runtime" ? "Active Runtime Preview" : "ViceDeck Preview"), branch: "main", dirty_count: 0, remotes: ["origin"], status_lines: [], commits: [] };
     db.git[repoKey].branch = br;
+    if (repoKey.startsWith("local:")) {
+      const lr = (db.local_repos || []).find((x) => x.slug === repoKey.slice(6));
+      if (lr) lr.branch = br;
+    }
     db.logs.push(`[git] Switched ${repoKey} branch to ${br} (preview).`);
     savePagesDB();
     return { ok: true, branch: br, message: `Switched ${repoKey} to branch '${br}' in preview.` };
   }
   if (path === "/api/dev/git-commit") {
-    const repoKey = body?.repo === "runtime" ? "runtime" : "launcher";
+    const repoKey = String(body?.repo || "launcher");
     const msg = String(body?.message || "").trim() || "Preview checkpoint commit";
-    db.git[repoKey] = db.git[repoKey] || { label: repoKey === "runtime" ? "Active Runtime Preview" : "ViceDeck Preview", branch: "main", dirty_count: 0, remotes: ["origin"], status_lines: [], commits: [] };
+    db.git[repoKey] = db.git[repoKey] || { label: repoKey.startsWith("local:") ? repoKey.slice(6) : (repoKey === "runtime" ? "Active Runtime Preview" : "ViceDeck Preview"), branch: "main", dirty_count: 0, remotes: ["origin"], status_lines: [], commits: [] };
     db.git[repoKey].commits.unshift(`${db.git[repoKey].branch || "main"} | ${msg}`);
     db.git[repoKey].dirty_count = 0;
+    if (repoKey.startsWith("local:")) {
+      const lr = (db.local_repos || []).find((x) => x.slug === repoKey.slice(6));
+      if (lr) { lr.dirty_count = 0; lr.last_commit = `${db.git[repoKey].branch || "main"} ${msg}`; }
+    }
     db.logs.push(`[git] Committed on ${repoKey}: ${msg}`);
     savePagesDB();
     return { ok: true, message: `Committed '${msg}' in preview.` };
   }
   if (path === "/api/dev/git-push") {
-    const repoKey = body?.repo === "runtime" ? "runtime" : "launcher";
+    const repoKey = String(body?.repo || "launcher");
     const rem = body?.remote || "origin";
     db.logs.push(`[git] Simulated push (${repoKey} -> ${rem}).`);
     savePagesDB();
@@ -1000,6 +1148,237 @@ async function mockPagesApi(path, method, body) {
     if (Array.isArray(b.mods)) db.config.mods = b.mods;
     savePagesDB(); return { ok: true, state: buildPagesSnapshot() };
   }
+  if (path === "/api/agents") {
+    const snap = buildPagesSnapshot();
+    return { ok: true, agents: snap.agents };
+  }
+  if (path === "/api/agents/save") {
+    const nm = String(body?.name || "").trim();
+    if (!nm) return { ok: false, error: "Agent name is required." };
+    db.config.agents = db.config.agents || [];
+    db.agent_keys = db.agent_keys || {};
+    let aid = String(body?.id || "").trim();
+    if (!aid) {
+      aid = nm.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "agent";
+      let uniq = aid, n = 2;
+      while (db.config.agents.some((x) => x.id === uniq)) uniq = `${aid}-${n++}`;
+      aid = uniq;
+    }
+    const rec = {
+      id: aid,
+      name: nm,
+      owner_type: body?.owner_type === "friend" ? "friend" : "mine",
+      owner_handle: String(body?.owner_handle || "").trim(),
+      role: String(body?.role || "custom").trim().toLowerCase(),
+      transport: String(body?.transport || (body?.endpoint ? "openai_compat" : "heuristic")).trim().toLowerCase(),
+      endpoint: String(body?.endpoint || "").trim(),
+      model: String(body?.model || "").trim(),
+      system_prompt: String(body?.system_prompt || ""),
+      allowed_tools: Array.isArray(body?.allowed_tools) ? body.allowed_tools : [],
+      enabled: body?.enabled !== false,
+      shareable: !!body?.shareable,
+      created_at: new Date().toISOString().slice(0, 10),
+    };
+    const idx = db.config.agents.findIndex((x) => x.id === aid);
+    if (idx >= 0) db.config.agents[idx] = { ...db.config.agents[idx], ...rec };
+    else db.config.agents.push(rec);
+    if (body?.clear_key) delete db.agent_keys[aid];
+    else if (body?.api_key && String(body.api_key).trim()) db.agent_keys[aid] = String(body.api_key).trim();
+    savePagesDB();
+    const snap = buildPagesSnapshot();
+    return { ok: true, agent: sanitizePagesAgent(rec, db.agent_keys), agents: snap.agents, state: snap };
+  }
+  if (path === "/api/agents/delete") {
+    const aid = String(body?.id || "").trim();
+    db.config.agents = (db.config.agents || []).filter((x) => x.id !== aid);
+    if (db.agent_keys) delete db.agent_keys[aid];
+    savePagesDB();
+    const snap = buildPagesSnapshot();
+    return { ok: true, removed: true, agents: snap.agents, state: snap };
+  }
+  if (path === "/api/agents/ping") {
+    const a = (db.config.agents || []).find((x) => x.id === body?.id);
+    if (!a) return { ok: false, status: 404, latency_ms: 0, detail: "Agent not found" };
+    if (a.transport === "heuristic") return { ok: true, status: 200, latency_ms: 0, detail: "Built-in offline heuristic ready" };
+    if (!a.endpoint) return { ok: false, status: 0, latency_ms: 0, detail: "Agent endpoint is not configured" };
+    return { ok: true, status: 200, latency_ms: 14, detail: `Preview reachable (${a.transport})` };
+  }
+  if (path === "/api/agents/run") {
+    const a = (db.config.agents || []).find((x) => x.id === body?.id);
+    if (!a) return { ok: false, error: "Selected agent not found." };
+    const p = String(body?.prompt || "Run diagnostic check").trim();
+    const reply = `[${a.name} | role=${a.role} | mode=${a.transport || "heuristic"} (Pages Preview)]\n• Goal: ${p}\n• Active Preset: ${db.config.active_preset} | Runtime: ${db.config.active_runtime}\n• Directive: ${a.system_prompt || "Standard diagnostic assistant."}\n• Guidance: Preview execution complete; launch locally via Launch-ViceDeck.bat for live LLM/peer network dispatch.`;
+    return { ok: true, agent_id: a.id, agent_name: a.name, owner_type: a.owner_type, role: a.role, mode: a.transport || "heuristic", reply, latency_ms: 12 };
+  }
+  if (path === "/api/agents/import") {
+    const card = body?.card && typeof body.card === "object" ? body.card : body;
+    const nm = String(card?.name || "").trim();
+    if (!nm) return { ok: false, error: "Agent card must include a non-empty 'name'." };
+    db.config.agents = db.config.agents || [];
+    let base = nm.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "friend-agent";
+    let aid = base, n = 2;
+    while (db.config.agents.some((x) => x.id === aid)) aid = `${base}-${n++}`;
+    const rec = {
+      id: aid,
+      name: nm,
+      owner_type: "friend",
+      owner_handle: String(card?.owner_handle || "friend").trim(),
+      role: String(card?.role || "custom").trim().toLowerCase(),
+      transport: String(card?.transport || (card?.endpoint ? "vicedeck_peer" : "heuristic")).trim().toLowerCase(),
+      endpoint: String(card?.endpoint || "").trim(),
+      model: String(card?.model || "").trim(),
+      system_prompt: String(card?.system_prompt || ""),
+      allowed_tools: Array.isArray(card?.allowed_tools) ? card.allowed_tools : [],
+      enabled: true,
+      shareable: false,
+      created_at: new Date().toISOString().slice(0, 10),
+    };
+    db.config.agents.push(rec);
+    savePagesDB();
+    const snap = buildPagesSnapshot();
+    return { ok: true, agent: sanitizePagesAgent(rec, db.agent_keys), agents: snap.agents, state: snap };
+  }
+  if (path === "/api/agents/share-peer") {
+    const a = (db.config.agents || []).find((x) => x.id === body?.id);
+    if (!a) return { ok: false, error: "Agent not found." };
+    const rid = body?.room_id || "general-lobby";
+    const card = {
+      vicedeck_agent_card: 1,
+      name: a.name,
+      owner_handle: a.owner_handle || db.chat?.handle || "Pilot",
+      role: a.role,
+      transport: a.transport,
+      endpoint: a.endpoint,
+      model: a.model,
+      system_prompt: a.system_prompt,
+      allowed_tools: a.allowed_tools || [],
+    };
+    (db.chat.messages_by_room[rid] = db.chat.messages_by_room[rid] || []).push({
+      id: String(Date.now()),
+      author: db.chat?.handle || "PreviewPilot",
+      text: `Shared Agent Card [${a.name}] (${a.role}): ${JSON.stringify(card)}`,
+      ts: Math.floor(Date.now() / 1000),
+    });
+    savePagesDB();
+    return { ok: true, message: `Shared '${a.name}' card (secret-free) to #${rid}!`, chat: db.chat };
+  }
+  if (path === "/api/repos/local") {
+    return { ok: true, repos: db.local_repos || [] };
+  }
+  if (path === "/api/repos/save-local") {
+    const raw = String(body?.repo || "").trim();
+    if (!raw) return { ok: false, error: "Repository slug or URL is required." };
+    const norm = raw.includes("://") || raw.startsWith("git@") ? raw : `https://github.com/${raw.replace(/\.git$/i, "")}.git`;
+    const slug = (norm.split("/").pop() || "repo").replace(/\.git$/i, "").replace(/[^A-Za-z0-9._-]+/g, "-") || "repo";
+    db.local_repos = db.local_repos || [];
+    let existing = db.local_repos.find((x) => x.slug.toLowerCase() === slug.toLowerCase());
+    const action = existing ? "updated" : "cloned";
+    if (!existing) {
+      existing = {
+        slug,
+        repo_key: `local:${slug}`,
+        name: slug,
+        path: `./workspace/repos/${slug}`,
+        branch: body?.branch || "main",
+        dirty_count: 0,
+        last_commit: `a1b2c3d Synced ${raw} (Today)`,
+        remotes: [{ name: "origin", url: norm }],
+        origin_url: norm,
+        size_mb: 3.6,
+      };
+      db.local_repos.unshift(existing);
+    } else {
+      existing.last_commit = `f4e5d6c Pulled latest ${raw} (Today)`;
+    }
+    db.git[`local:${slug}`] = db.git[`local:${slug}`] || {
+      label: slug,
+      branch: existing.branch,
+      dirty_count: 0,
+      remotes: ["origin"],
+      origin_url: norm,
+      status_lines: [],
+      commits: [existing.last_commit],
+    };
+    db.logs.push(`[repos] ${action === "cloned" ? "Cloned" : "Updated"} '${slug}' into ./workspace/repos/${slug} (preview).`);
+    savePagesDB();
+    return { ok: true, action, slug, repo_key: `local:${slug}`, repo: existing, repos: db.local_repos, message: `Preview: ${action} '${slug}' in ./workspace/repos/.`, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/repos/init-local") {
+    const nm = String(body?.name || "").trim();
+    if (!nm) return { ok: false, error: "Repository name is required." };
+    const slug = nm.replace(/\s+/g, "-").replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "new-repo";
+    db.local_repos = db.local_repos || [];
+    if (db.local_repos.some((x) => x.slug.toLowerCase() === slug.toLowerCase())) {
+      return { ok: false, error: `Repository '${slug}' already exists.` };
+    }
+    const remUrl = String(body?.remote_url || "").trim();
+    const normRem = remUrl ? (remUrl.includes("://") || remUrl.startsWith("git@") ? remUrl : `https://github.com/${remUrl.replace(/\.git$/i, "")}.git`) : "";
+    const entry = {
+      slug,
+      repo_key: `local:${slug}`,
+      name: slug,
+      path: `./workspace/repos/${slug}`,
+      branch: body?.default_branch || "main",
+      dirty_count: 0,
+      last_commit: "0001a2b Initial repository setup (Today)",
+      remotes: normRem ? [{ name: "origin", url: normRem }] : [],
+      origin_url: normRem,
+      size_mb: 0.1,
+    };
+    db.local_repos.unshift(entry);
+    db.git[`local:${slug}`] = {
+      label: slug,
+      branch: entry.branch,
+      dirty_count: 0,
+      remotes: normRem ? ["origin"] : [],
+      origin_url: normRem,
+      status_lines: [],
+      commits: [entry.last_commit],
+    };
+    db.logs.push(`[repos] Initialized local repository '${slug}' (preview).`);
+    savePagesDB();
+    return { ok: true, slug, repo_key: `local:${slug}`, repo: entry, repos: db.local_repos, message: `Initialized local repository '${slug}'.`, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/repos/git-remote") {
+    const repoKey = String(body?.repo || "launcher");
+    const rname = String(body?.remote_name || "origin").trim() || "origin";
+    const rurl = String(body?.remote_url || "").trim();
+    if (!rurl) return { ok: false, error: "Remote URL is required." };
+    const norm = rurl.includes("://") || rurl.startsWith("git@") ? rurl : `https://github.com/${rurl.replace(/\.git$/i, "")}.git`;
+    if (repoKey.startsWith("local:")) {
+      const lr = (db.local_repos || []).find((x) => x.slug === repoKey.slice(6));
+      if (lr) {
+        lr.remotes = (lr.remotes || []).filter((x) => x.name !== rname).concat([{ name: rname, url: norm }]);
+        if (rname === "origin") lr.origin_url = norm;
+      }
+    }
+    if (db.git && db.git[repoKey]) {
+      if (!db.git[repoKey].remotes.includes(rname)) db.git[repoKey].remotes.push(rname);
+      if (rname === "origin") db.git[repoKey].origin_url = norm;
+    }
+    savePagesDB();
+    return { ok: true, remote: rname, url: norm, message: `Remote '${rname}' set to ${norm} (preview).`, state: buildPagesSnapshot() };
+  }
+  if (path === "/api/repos/git-pull") {
+    const repoKey = String(body?.repo || "launcher");
+    const rem = String(body?.remote || "origin").trim() || "origin";
+    db.logs.push(`[git] Simulated pull for ${repoKey} from ${rem}.`);
+    savePagesDB();
+    return { ok: true, remote: rem, branch: "main", message: `Preview simulation: pulled latest from '${rem}' into ${repoKey}.`, state: buildPagesSnapshot() };
+  }
+  if (path.startsWith("/api/repos/export-zip")) {
+    const slug = String(body?.slug || "repo").trim();
+    const lr = (db.local_repos || []).find((x) => x.slug === slug);
+    return { ok: true, preview: true, slug, filename: `${slug}-preview.json`, repo: lr || { slug }, message: `Exported preview manifest for '${slug}' (run locally for full ZIP archive).` };
+  }
+  if (path === "/api/customize") {
+    const cur = db.config.ui_customization || defaultStaticConfig().ui_customization;
+    const next = { ...cur, ...(body || {}) };
+    if (body?.edition_name) db.config.edition_name = String(body.edition_name).trim();
+    db.config.ui_customization = next;
+    savePagesDB();
+    return { ok: true, ui_customization: next, state: buildPagesSnapshot() };
+  }
   if (path === "/api/dialog/pick-file" || path === "/api/dialog/pick-folder") {
     return { ok: false, error: "Native OS file dialogs require running `Launch-ViceDeck.bat` locally; type a path directly or upload a file in browser preview." };
   }
@@ -1145,6 +1524,168 @@ function renderUpdatesPill() {
   const cnt = UPDATES_STATE ? (UPDATES_STATE.new_count ?? (UPDATES_STATE.updates || []).filter((u) => u.status === "new").length) : (STATE?.updates_count || 0);
   pill.textContent = cnt > 0 ? `🔔 ${cnt} Update${cnt === 1 ? "" : "s"}` : "🔔 0 Updates";
   pill.classList.toggle("hot", cnt > 0);
+}
+
+function renderAutoUpdateBanner(updOverride = null) {
+  const upd = updOverride || STATE?.launcher_update || LAUNCHER_UPD_INFO;
+  const avail = !!upd?.update_available;
+  const btn = $("restartUpdateBtn");
+  if (btn) {
+    btn.classList.toggle("has-update", avail);
+    btn.classList.toggle("hot", avail);
+    btn.textContent = avail ? "↻ Update Ready" : "↻ Update";
+  }
+  const banner = $("autoUpdateBanner");
+  if (!banner) return;
+  if (!avail || AUTO_UPDATE_BANNER_DISMISSED) {
+    banner.classList.add("hidden");
+    return;
+  }
+  const ref = String(upd.branch || upd.tag || "main");
+  const sha = String(upd.remote_sha || "").slice(0, 10);
+  const subj = String(upd.remote_subject || "New upstream commit ready to pull");
+  const textEl = $("autoUpdateBannerText");
+  if (textEl) {
+    textEl.innerHTML = `<strong>${esc(ref)}</strong>${sha ? ` <code class="commit-sha">${esc(sha)}</code>` : ""} — ${esc(subj)}`;
+  }
+  banner.classList.remove("hidden");
+}
+
+function safeHexColor(val, fallback) {
+  const s = String(val || "").trim();
+  return /^#[0-9a-f]{3,8}$/i.test(s) ? s : fallback;
+}
+
+function applyUserCustomization(cfg) {
+  const uc = cfg?.ui_customization || (cfg && cfg.accent_primary ? cfg : {}) || {};
+  const primary = safeHexColor(uc.accent_primary, "#e85d99");
+  const secondary = safeHexColor(uc.accent_secondary, "#7b5cf6");
+  const scalePct = Math.min(120, Math.max(85, Number(uc.font_scale || 100)));
+  document.documentElement.style.setProperty("--vice-accent-1", primary);
+  document.documentElement.style.setProperty("--vice-accent-2", secondary);
+  document.documentElement.style.setProperty("--ui-font-scale", (scalePct / 100).toFixed(2));
+  document.body.classList.toggle("density-compact", uc.density === "compact");
+
+  const hiddenTabs = new Set(Array.isArray(uc.hidden_tabs) ? uc.hidden_tabs : []);
+  ["mods", "repositories", "messages", "dev", "news", "guide"].forEach((tab) => {
+    const navBtn = document.querySelector(`.nav-item[data-tab="${tab}"]`);
+    if (navBtn) navBtn.classList.toggle("hidden", hiddenTabs.has(tab));
+  });
+
+  const kickerEl = $("heroKickerText");
+  if (kickerEl) kickerEl.textContent = String(uc.hero_kicker || "MIAMI SIMULATOR · AMD + NVIDIA + PROJECT MANDY HUB");
+
+  const taglineEl = $("heroCustomTagline");
+  if (taglineEl) {
+    const tg = String(uc.hero_tagline || "").trim();
+    taglineEl.textContent = tg;
+    taglineEl.classList.toggle("hidden", !tg);
+  }
+
+  const ed = String(uc.edition_name || cfg?.edition_name || STATE?.config?.edition_name || "ViceDeck").trim();
+  const edBadge = $("editionBadge");
+  if (edBadge) {
+    edBadge.textContent = ed;
+    edBadge.classList.toggle("hidden", !ed || ed.toLowerCase() === "vicedeck");
+  }
+
+  const scBox = $("homeCustomShortcuts");
+  if (scBox) {
+    const shortcuts = Array.isArray(uc.custom_shortcuts) ? uc.custom_shortcuts : [];
+    scBox.innerHTML = "";
+    shortcuts.forEach((sc) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "home-shortcut-chip";
+      const iconHtml = sc.icon ? `<span>${esc(sc.icon)}</span>` : "";
+      chip.innerHTML = `${iconHtml}<span>${esc(sc.label || sc.action || "Shortcut")}</span>`;
+      chip.addEventListener("click", () => {
+        const act = String(sc.action || "tab:home");
+        if (act.startsWith("devsub:")) {
+          switchTab("dev");
+          switchDevSubTab(act.slice(7));
+        } else if (act.startsWith("reposub:")) {
+          switchTab("repositories");
+          switchRepoSubTab(act.slice(8));
+        } else if (act.startsWith("tab:")) {
+          switchTab(act.slice(4));
+        }
+      });
+      scBox.appendChild(chip);
+    });
+  }
+}
+
+function renderCustomizeSettings() {
+  if (!STATE?.config) return;
+  const cfg = STATE.config;
+  const uc = cfg.ui_customization || {};
+  const preset = uc.theme_preset || "vice_neon";
+  document.querySelectorAll("#themeSwatchGrid .theme-swatch").forEach((b) => {
+    b.classList.toggle("active", b.dataset.themePreset === preset);
+  });
+  if ($("custAccentPrimary")) $("custAccentPrimary").value = safeHexColor(uc.accent_primary, "#e85d99");
+  if ($("custAccentSecondary")) $("custAccentSecondary").value = safeHexColor(uc.accent_secondary, "#7b5cf6");
+  if ($("custDensitySelect")) $("custDensitySelect").value = uc.density || "comfortable";
+  const scale = Math.min(120, Math.max(85, Number(uc.font_scale || 100)));
+  if ($("custFontScaleRange")) $("custFontScaleRange").value = String(scale);
+  if ($("custFontScaleVal")) $("custFontScaleVal").textContent = `${scale}%`;
+  if ($("custEditionName") && document.activeElement !== $("custEditionName")) {
+    $("custEditionName").value = uc.edition_name || cfg.edition_name || "ViceDeck";
+  }
+  if ($("custHeroKicker") && document.activeElement !== $("custHeroKicker")) {
+    $("custHeroKicker").value = uc.hero_kicker || "MIAMI SIMULATOR · AMD + NVIDIA + PROJECT MANDY HUB";
+  }
+  if ($("custHeroTagline") && document.activeElement !== $("custHeroTagline")) {
+    $("custHeroTagline").value = uc.hero_tagline || "";
+  }
+  const hiddenSet = new Set(Array.isArray(uc.hidden_tabs) ? uc.hidden_tabs : []);
+  document.querySelectorAll("#custTabVisGrid input[data-cust-tab]").forEach((chk) => {
+    chk.checked = !hiddenSet.has(chk.dataset.custTab);
+  });
+  if (!Array.isArray(CUST_SHORTCUTS_DRAFT)) {
+    CUST_SHORTCUTS_DRAFT = Array.isArray(uc.custom_shortcuts) ? uc.custom_shortcuts.map((x) => ({ ...x })) : [];
+  }
+  renderCustomizeShortcutsList();
+}
+
+function renderCustomizeShortcutsList() {
+  const box = $("custShortcutsList");
+  if (!box) return;
+  const list = Array.isArray(CUST_SHORTCUTS_DRAFT) ? CUST_SHORTCUTS_DRAFT : [];
+  box.innerHTML = "";
+  if (!list.length) {
+    box.innerHTML = `<span class="muted" style="font-size:11.5px;">No home shortcuts configured yet.</span>`;
+    return;
+  }
+  list.forEach((sc, idx) => {
+    const chip = document.createElement("span");
+    chip.className = "env-chip";
+    chip.innerHTML = `${esc(sc.label || "Shortcut")} <span class="muted">(${esc(sc.action || "")})</span> <button type="button" data-del-shortcut="${Number(idx)}" title="Remove shortcut">×</button>`;
+    box.appendChild(chip);
+  });
+}
+
+function previewLiveCustomization() {
+  const hiddenTabs = [];
+  document.querySelectorAll("#custTabVisGrid input[data-cust-tab]").forEach((chk) => {
+    if (!chk.checked) hiddenTabs.push(chk.dataset.custTab);
+  });
+  const activeSwatch = document.querySelector("#themeSwatchGrid .theme-swatch.active");
+  const draft = {
+    theme_preset: activeSwatch?.dataset.themePreset || "vice_neon",
+    accent_primary: $("custAccentPrimary")?.value || "#e85d99",
+    accent_secondary: $("custAccentSecondary")?.value || "#7b5cf6",
+    density: $("custDensitySelect")?.value || "comfortable",
+    font_scale: Number($("custFontScaleRange")?.value || 100),
+    edition_name: $("custEditionName")?.value || "ViceDeck",
+    hero_kicker: $("custHeroKicker")?.value || "",
+    hero_tagline: $("custHeroTagline")?.value || "",
+    hidden_tabs: hiddenTabs,
+    custom_shortcuts: Array.isArray(CUST_SHORTCUTS_DRAFT) ? CUST_SHORTCUTS_DRAFT : [],
+  };
+  applyUserCustomization(draft);
+  return draft;
 }
 
 function renderTopHeroAndFooter() {
@@ -1843,6 +2384,7 @@ function renderSettings() {
   if ($("settingWindowMode")) $("settingWindowMode").value = ap.window_mode || "auto";
   if ($("settingAutoOpenBrowser")) $("settingAutoOpenBrowser").checked = ap.auto_open_browser !== false;
   if ($("settingAutoCheckUpdates")) $("settingAutoCheckUpdates").checked = ap.auto_check_updates !== false;
+  if ($("settingAutoApplyUpdates")) $("settingAutoApplyUpdates").checked = !!ap.auto_apply_updates;
   if ($("settingDevWatchLogs")) $("settingDevWatchLogs").checked = !!ap.dev_watch_logs;
   if ($("settingLowOverheadMode")) $("settingLowOverheadMode").checked = ap.low_overhead_game_mode !== false;
   if ($("settingPinPCores")) $("settingPinPCores").checked = ap.pin_p_cores !== false;
@@ -1873,6 +2415,7 @@ function renderSettings() {
       wfList.appendChild(r);
     });
   }
+  renderCustomizeSettings();
 }
 
 async function openSetupWizard() {
@@ -1917,8 +2460,18 @@ function renderWizardStep() {
   }
 }
 
+function renderMandySpotlight() {
+  const btn = $("mandySetRuntimeBtn");
+  if (!btn || !STATE?.config) return;
+  const isActive = STATE.config.active_runtime === "project_mandy";
+  btn.textContent = isActive ? "✓ Project Mandy Active" : "⚡ Activate Runtime";
+  btn.classList.toggle("raised-play-sm", !isActive);
+  btn.classList.toggle("raised-sm", isActive);
+}
+
 function renderRepositories() {
   const cfg = STATE.config;
+  renderMandySpotlight();
   const tgt = $("combinerTarget"); tgt.innerHTML = "";
   STATE.runtimes_info.filter((r) => !r.standalone_only && !(r.license || "").includes("GPL-2.0")).forEach((r) => {
     const o = document.createElement("option"); o.value = r.id; o.textContent = r.name;
@@ -1934,6 +2487,7 @@ function renderRepositories() {
   const tbody = $("workshopRepoTbody"); tbody.innerHTML = "";
   const rawList = STATE.workshop_repos && STATE.workshop_repos.length ? STATE.workshop_repos : cfg.tracked_repos;
   const pinnedMap = new Set(cfg.tracked_repos.filter((x) => x.pinned).map((x) => x.repo.toLowerCase()));
+  const featuredMap = new Set(cfg.tracked_repos.filter((x) => x.featured).map((x) => x.repo.toLowerCase()));
   const filtered = REPO_VENDOR_FILTER === "all"
     ? rawList
     : REPO_VENDOR_FILTER === "pinned"
@@ -1941,13 +2495,19 @@ function renderRepositories() {
       : REPO_VENDOR_FILTER.startsWith("cat:")
         ? rawList.filter((r) => (r.category || "fork") === REPO_VENDOR_FILTER.slice(4))
         : rawList.filter((r) => (r.vendor || "cross") === REPO_VENDOR_FILTER);
-  const list = [...filtered].sort((a, b) => Number(!!b.pinned || pinnedMap.has((b.repo || "").toLowerCase())) - Number(!!a.pinned || pinnedMap.has((a.repo || "").toLowerCase())));
+  const list = [...filtered].sort((a, b) => {
+    const aFeat = Number(!!a.featured || featuredMap.has((a.repo || "").toLowerCase()));
+    const bFeat = Number(!!b.featured || featuredMap.has((b.repo || "").toLowerCase()));
+    if (bFeat !== aFeat) return bFeat - aFeat;
+    return Number(!!b.pinned || pinnedMap.has((b.repo || "").toLowerCase())) - Number(!!a.pinned || pinnedMap.has((a.repo || "").toLowerCase()));
+  });
   const vendorLabels = { nvidia: "NVIDIA", amd: "AMD", cross: "CROSS", standalone: "STANDALONE" };
   const catLabels = { main: "MAIN", megafork: "MEGAFORK", fork: "FORK", standalone: "ISOLATED" };
   const newUpdRepos = new Set((UPDATES_STATE?.updates || []).filter((u) => u.status === "new").map((u) => u.repo));
   list.forEach((r) => {
     const isGpl2 = !r.combinable || (r.license && r.license.includes("GPL-2.0"));
     const isPinned = !!r.pinned || pinnedMap.has((r.repo || "").toLowerCase());
+    const isFeatured = !!r.featured || featuredMap.has((r.repo || "").toLowerCase());
     const v = r.vendor || (isGpl2 ? "standalone" : "cross");
     const cat = r.category || (isGpl2 ? "standalone" : "fork");
     const hasUpd = newUpdRepos.has(r.repo);
@@ -1955,16 +2515,17 @@ function renderRepositories() {
     const catSlug = esc(String(cat).replace(/[^a-z0-9_-]/gi, ""));
     const vSlug = esc(String(v).replace(/[^a-z0-9_-]/gi, ""));
     const tr = document.createElement("tr");
+    if (isFeatured) tr.className = "repo-row featured-repo";
     tr.innerHTML = `
       <td><input type="checkbox" class="repo-chk" data-repo-chk="${esc(r.repo)}" ${SELECTED_REPOS.has(r.repo) ? "checked" : ""} /></td>
       <td><button class="pin-star-btn ${isPinned ? "pinned" : ""}" data-pin-repo="${esc(r.repo)}" title="${isPinned ? "Unpin" : "Pin to Top"}">${isPinned ? "★" : "☆"}</button></td>
-      <td><strong>${esc(r.repo)}</strong>${hasUpd ? ` <span class="news-tag" style="margin-left:4px;">NEW</span>` : ""}</td>
+      <td><strong>${esc(r.repo)}</strong>${isFeatured ? ` <span class="featured-badge">${esc(r.badge || "FEATURED")}</span>` : ""}${hasUpd ? ` <span class="news-tag" style="margin-left:4px;">NEW</span>` : ""}</td>
       <td><span class="cat-pill ${catSlug}">${esc(catLabels[cat] || cat.toUpperCase())}</span></td>
       <td><span class="vendor-pill ${vSlug}">${esc(vendorLabels[v] || v.toUpperCase())}</span></td>
       <td>${esc(r.tag || "")}</td>
       <td><span class="lic-pill ${isGpl2 ? "lic-gpl2" : "lic-gpl3"}">${esc(r.license || "GPL-3.0")}</span></td>
       <td>${esc(starsTxt)}</td>
-      <td><div class="pane-actions"><button class="raised-btn raised-xs" data-install-repo="${esc(r.repo)}">Install</button><button class="raised-btn raised-xs" data-fork-repo="${esc(r.repo)}">Fork</button><button class="raised-btn raised-xs" data-remove-repo="${esc(r.repo)}" title="Remove">×</button></div></td>`;
+      <td><div class="pane-actions"><button class="raised-btn raised-xs" data-save-local-repo="${esc(r.repo)}">💾 Save Local</button><button class="raised-btn raised-xs" data-install-repo="${esc(r.repo)}">Install</button><button class="raised-btn raised-xs" data-fork-repo="${esc(r.repo)}">Fork</button><button class="raised-btn raised-xs" data-remove-repo="${esc(r.repo)}" title="Remove">×</button></div></td>`;
     tbody.appendChild(tr);
   });
   renderApprovals();
@@ -2127,11 +2688,19 @@ function renderMegaForkStudio() {
   const baseSel = $("mfBaseSelect"), srcList = $("mfSourcesList");
   if (!baseSel || !srcList) return;
   const tracked = STATE.config.tracked_repos || [];
-  const curBase = baseSel.value || "Marvisak/VIctory";
+  const curBase = baseSel.value || "ProjectLeonida/mandy";
   baseSel.innerHTML = "";
   const mains = tracked.filter((r) => (r.category === "main" || r.category === "megafork") && r.combinable !== false);
-  (mains.length ? mains : tracked.filter((r) => r.combinable !== false)).forEach((r) => {
-    const o = document.createElement("option"); o.value = r.repo; o.textContent = `${r.repo} (${r.tag || r.vendor})`;
+  const baseCandidates = [...(mains.length ? mains : tracked.filter((r) => r.combinable !== false))];
+  if (!baseCandidates.some((r) => String(r.repo || "").toLowerCase() === "projectleonida/mandy")) {
+    baseCandidates.unshift({ repo: "ProjectLeonida/mandy", tag: "Static Recomp + Vulkan SPIR-V", vendor: "cross", featured: true, combinable: true });
+  }
+  baseCandidates.sort((a, b) => Number(!!b.featured || b.repo === "ProjectLeonida/mandy") - Number(!!a.featured || a.repo === "ProjectLeonida/mandy"));
+  baseCandidates.forEach((r) => {
+    const o = document.createElement("option");
+    o.value = r.repo;
+    const isMandy = r.featured || r.repo === "ProjectLeonida/mandy";
+    o.textContent = `${isMandy ? "★ FEATURED · " : ""}${r.repo} (${r.tag || r.vendor})`;
     if (r.repo === curBase) o.selected = true;
     baseSel.appendChild(o);
   });
@@ -2178,24 +2747,172 @@ async function loadRsiRuns() {
   });
 }
 
+function renderAgentsRoster() {
+  const grid = $("agentRosterGrid");
+  const sel = $("targetAgentSelect");
+  const agents = Array.isArray(STATE?.agents) ? STATE.agents : (Array.isArray(STATE?.config?.agents) ? STATE.config.agents : []);
+
+  if (sel) {
+    const prev = sel.value;
+    sel.innerHTML = "";
+    if (!agents.length) {
+      const o = document.createElement("option");
+      o.value = "";
+      o.textContent = "No agents configured — add one above";
+      sel.appendChild(o);
+    } else {
+      agents.forEach((a) => {
+        const o = document.createElement("option");
+        o.value = a.id;
+        o.textContent = `${a.owner_type === "friend" ? "[FRIEND]" : "[MINE]"} ${a.name} (${a.role || "custom"} · ${a.transport || "heuristic"})`;
+        if (a.id === prev) o.selected = true;
+        sel.appendChild(o);
+      });
+    }
+  }
+
+  if (!grid) return;
+  const filtered = agents.filter((a) => AGENT_FILTER === "all" || (a.owner_type || "mine") === AGENT_FILTER);
+  grid.innerHTML = "";
+  if (!filtered.length) {
+    grid.innerHTML = `<div class="muted" style="font-size:12px;">No agents match this filter. Click <strong>+ Add My Agent</strong>, <strong>+ Add Friend Agent</strong>, or <strong>Import Agent Card</strong> above.</div>`;
+    return;
+  }
+
+  filtered.forEach((a) => {
+    const card = document.createElement("div");
+    card.className = "agent-card";
+    const ownerType = a.owner_type === "friend" ? "friend" : "mine";
+    const ownerLabel = ownerType === "friend" ? "FRIEND" : "MINE";
+    const ping = AGENT_PING_STATUS[a.id];
+    let pingBadge = "";
+    if (ping) {
+      const pCls = ping.ok ? (a.transport === "heuristic" ? "heuristic" : "online") : "offline";
+      const pTxt = ping.ok ? `${a.transport === "heuristic" ? "HEURISTIC" : "ONLINE"} (${Number(ping.latency_ms ?? 0)}ms)` : "OFFLINE";
+      pingBadge = `<span class="agent-ping-pill ${pCls}" title="${esc(ping.detail || "")}">${esc(pTxt)}</span>`;
+    }
+    const ep = a.endpoint ? `<div class="muted" style="font-size:11px;word-break:break-all;">Endpoint: <code>${esc(a.endpoint)}</code></div>` : "";
+    const handleTxt = a.owner_handle ? ` · ${esc(a.owner_handle)}` : "";
+    const keyBadge = `<span class="muted" style="font-size:11px;">${a.has_key ? "Key Saved ✓" : "No Key"}</span>`;
+    card.innerHTML = `
+      <div class="agent-card-head">
+        <div style="min-width:0;">
+          <div style="font-weight:800;color:#f4f6fa;font-size:13px;">${esc(a.name)}</div>
+          <div class="muted" style="font-size:11px;margin-top:2px;">${esc(a.transport || "heuristic")} · ${esc(a.model || "default")}${handleTxt}</div>
+        </div>
+        <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">
+          <span class="agent-owner-pill ${ownerType}">${ownerLabel}</span>
+          <span class="agent-role-badge">${esc(a.role || "custom")}</span>
+          ${pingBadge}
+        </div>
+      </div>
+      ${ep}
+      <div class="muted" style="font-size:11.5px;line-height:1.35;">${esc(a.system_prompt || "General ViceDeck assistant.")}</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">${keyBadge}</div>
+      <div class="agent-card-actions">
+        <button class="raised-btn raised-xs" data-ping-agent="${esc(a.id)}">Ping</button>
+        <button class="raised-btn raised-play-sm" style="height:27px;padding:0 10px;font-size:11.5px;" data-use-agent="${esc(a.id)}">Use</button>
+        <button class="raised-btn raised-xs" data-share-agent="${esc(a.id)}">Share Peer</button>
+        <button class="raised-btn raised-xs" data-copy-agent="${esc(a.id)}">Copy Card</button>
+        <button class="raised-btn raised-xs" data-edit-agent="${esc(a.id)}">Edit</button>
+        <button class="raised-btn raised-xs" data-delete-agent="${esc(a.id)}">Delete</button>
+      </div>`;
+    grid.appendChild(card);
+  });
+}
+
+function renderLocalRepoVault() {
+  const repos = Array.isArray(STATE?.local_repos) ? STATE.local_repos : [];
+  const gitSel = $("devGitRepoSelect");
+  if (gitSel) {
+    const prev = gitSel.value || "launcher";
+    gitSel.innerHTML = "";
+    [
+      { value: "launcher", label: "ViceDeck (UI & Backend)" },
+      { value: "runtime", label: "Active Runtime Fork" },
+    ].forEach((opt) => {
+      const o = document.createElement("option");
+      o.value = opt.value;
+      o.textContent = opt.label;
+      gitSel.appendChild(o);
+    });
+    repos.forEach((lr) => {
+      const key = lr.repo_key || `local:${lr.slug}`;
+      const o = document.createElement("option");
+      o.value = key;
+      o.textContent = `Local: ${lr.name || lr.slug} (${lr.branch || "main"})`;
+      gitSel.appendChild(o);
+    });
+    if (Array.from(gitSel.options).some((o) => o.value === prev)) gitSel.value = prev;
+  }
+
+  const grid = $("localRepoVaultGrid");
+  if (!grid) return;
+  grid.innerHTML = "";
+  if (!repos.length) {
+    grid.innerHTML = `<div class="muted" style="font-size:12px;">No local repositories in <code>./workspace/repos/</code> yet. Create one or clone/pull any GitHub repo above!</div>`;
+    return;
+  }
+  repos.forEach((lr) => {
+    const key = lr.repo_key || `local:${lr.slug}`;
+    const slug = lr.slug || lr.name || "";
+    const card = document.createElement("div");
+    card.className = "local-repo-card";
+    const originTxt = lr.origin_url ? `<div class="muted" style="font-size:11px;word-break:break-all;">Origin: <code>${esc(lr.origin_url)}</code></div>` : `<div class="muted" style="font-size:11px;">Local-only repo (no remote set)</div>`;
+    const commitTxt = lr.last_commit ? `<div class="muted" style="font-size:11px;">${esc(lr.last_commit)}</div>` : "";
+    card.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <strong style="font-size:13px;color:#f4f6fa;">${esc(lr.name || slug)}</strong>
+        <span class="news-tag">${esc(lr.branch || "main")}</span>
+      </div>
+      <div class="local-repo-meta">
+        <span>Dirty: <strong>${Number(lr.dirty_count || 0)}</strong></span>
+        <span>· Size: <strong>${Number(lr.size_mb || 0)} MB</strong></span>
+      </div>
+      ${originTxt}
+      ${commitTxt}
+      <div class="pane-actions" style="margin-top:auto;">
+        <button class="raised-btn raised-play-sm" style="height:27px;padding:0 10px;font-size:11.5px;" data-use-local-repo="${esc(key)}">Use in Git</button>
+        <button class="raised-btn raised-xs" data-pull-local-repo="${esc(key)}">Pull ↓</button>
+        <button class="raised-btn raised-xs" data-export-local-repo="${esc(slug)}">Export ZIP</button>
+      </div>`;
+    grid.appendChild(card);
+  });
+}
+
 async function loadGitDetails() {
   const repoKey = $("devGitRepoSelect")?.value || "launcher";
   const res = await api(`/api/dev/git-details?repo=${encodeURIComponent(repoKey)}`);
   if (!res.ok) { $("devGitSummary").textContent = res.error; $("devGitLogBox").textContent = ""; return; }
-  $("devGitSummary").textContent = `${res.label} · Branch: ${res.branch} · Dirty: ${res.dirty_count}`;
+  $("devGitSummary").textContent = `${res.label || repoKey} · Branch: ${res.branch || "--"} · Dirty: ${res.dirty_count ?? 0}`;
   const rSel = $("devRemoteSelect"); rSel.innerHTML = "";
-  (res.remotes || ["origin"]).forEach((rem) => { const o = document.createElement("option"); o.value = rem; o.textContent = rem; rSel.appendChild(o); });
+  const remotes = Array.isArray(res.remotes) && res.remotes.length ? res.remotes : ["origin"];
+  remotes.forEach((rem) => {
+    const rName = typeof rem === "string" ? rem : (rem?.name || "origin");
+    const o = document.createElement("option");
+    o.value = rName;
+    o.textContent = typeof rem === "object" && rem?.url ? `${rName} (${rem.url})` : rName;
+    rSel.appendChild(o);
+  });
+  const originObj = remotes.find((rem) => typeof rem === "object" && rem?.name === "origin");
+  if ($("devRemoteUrlInput") && document.activeElement !== $("devRemoteUrlInput")) {
+    $("devRemoteUrlInput").value = res.origin_url || originObj?.url || "";
+  }
   const statusBlock = (res.status_lines || []).length ? `Pending:\n${res.status_lines.join("\n")}\n\n` : "Working tree clean.\n\n";
   $("devGitLogBox").textContent = `${statusBlock}Recent commits:\n${(res.commits || []).join("\n")}`;
 }
 
 function renderAll() {
   if (!STATE) return;
+  applyUserCustomization(STATE.config);
+  renderAutoUpdateBanner();
   renderCrashTriageBanner();
   renderStatusControls(STATE.status, STATE.hw, STATE.telemetry);
   renderTopHeroAndFooter();
   renderHomeLower();
   renderDevRuntimesAndMilestones();
+  renderLocalRepoVault();
+  renderAgentsRoster();
   renderModsFull();
   renderSettings();
   renderRepositories();
@@ -2273,11 +2990,12 @@ async function checkLauncherUpdate(silent = false) {
   const res = await api(`/api/launcher/update-check?channel=${encodeURIComponent(ch)}`);
   if (!res.ok) return res;
   LAUNCHER_UPD_INFO = res;
-  const btn = $("restartUpdateBtn");
-  if (btn) {
-    btn.classList.toggle("hot", !!res.update_available);
-    btn.textContent = res.update_available ? "↻ Restart to Update" : "↻ Update";
+  if (STATE) STATE.launcher_update = res;
+  if (res.remote_sha && res.remote_sha !== LAST_SEEN_UPDATE_SHA) {
+    AUTO_UPDATE_BANNER_DISMISSED = false;
+    LAST_SEEN_UPDATE_SHA = res.remote_sha;
   }
+  renderAutoUpdateBanner(res);
   const chSel = $("updateChannelSel");
   if (chSel && res.channel) chSel.value = res.channel;
   const rlBadge = $("ruRateLimitBadge");
@@ -2599,6 +3317,54 @@ function bindEvents() {
   });
   $("mfLaunchGameBtn")?.addEventListener("click", () => doPlay(STATE?.config?.display_mode === "dev_docked"));
 
+  // Project Mandy Spotlight & Auto-Update Banner
+  const saveRepoToLocalVault = async (repoSlug) => {
+    const clean = String(repoSlug || "").trim();
+    if (!clean) return showToast("Enter a GitHub owner/repo or URL first.");
+    const r = await api("/api/repos/save-local", "POST", { repo: clean });
+    if (r.ok) {
+      if (r.state) { STATE = r.state; renderAll(); }
+      else await refreshState();
+      showToast(r.message || `Saved '${clean}' locally into ./workspace/repos/!`);
+    } else showToast(r.error || r.message || "Failed to save repository locally.");
+  };
+  $("mandySaveLocalBtn")?.addEventListener("click", () => saveRepoToLocalVault("ProjectLeonida/mandy"));
+  $("mandySetRuntimeBtn")?.addEventListener("click", async () => {
+    const r = await api("/api/settings", "POST", { active_runtime: "project_mandy" });
+    if (r.ok) { STATE = r.state; renderAll(); showToast("Project Mandy runtime activated!"); }
+    else showToast(r.error || "Failed to activate Project Mandy.");
+  });
+  $("mandyCommitsBtn")?.addEventListener("click", async () => {
+    switchTab("repositories");
+    switchRepoSubTab("updates");
+    switchUpdInnerTab("combiner");
+    const src = $("combinerSource");
+    if (src) {
+      if (!Array.from(src.options).some((o) => o.value === "ProjectLeonida/mandy")) {
+        const opt = document.createElement("option");
+        opt.value = "ProjectLeonida/mandy";
+        opt.textContent = "ProjectLeonida/mandy (Project Mandy)";
+        src.prepend(opt);
+      }
+      src.value = "ProjectLeonida/mandy";
+    }
+    await fetchCommitsForRepo("ProjectLeonida/mandy");
+  });
+  $("mandyOpenGithubBtn")?.addEventListener("click", () => api("/api/open-external", "POST", { url: "https://github.com/ProjectLeonida/mandy" }));
+
+  $("autoBannerPullBtn")?.addEventListener("click", async () => {
+    const upd = STATE?.launcher_update || LAUNCHER_UPD_INFO || {};
+    const ch = upd.channel || STATE?.config?.app_prefs?.update_channel || "branch";
+    const r = await api("/api/launcher/self-update", "POST", { upstream: upd.upstream || STATE?.config?.launcher_upstream || "", channel: ch, dry_run: false, restart: true });
+    showToast(r.ok ? (r.message || "Pulling update & restarting...") : (r.error || "Update failed."));
+    if (r.ok && r.restarting && !PAGES_MODE) pollReconnectAfterRestart();
+  });
+  $("autoBannerModalBtn")?.addEventListener("click", openRestartUpdateModal);
+  $("autoBannerDismissBtn")?.addEventListener("click", () => {
+    AUTO_UPDATE_BANNER_DISMISSED = true;
+    $("autoUpdateBanner")?.classList.add("hidden");
+  });
+
   $("saveGhTokenBtn")?.addEventListener("click", async () => {
     const tok = $("ghTokenInput").value;
     const r = await api("/api/ai/config", "POST", { github_token: tok === "" ? "__KEEP__" : tok });
@@ -2732,10 +3498,133 @@ function bindEvents() {
     $("aiOutputBox").textContent = r.ok ? r.reply : (r.error || "Analysis failed.");
   });
 
+  // My Agents & Friend Agents Roster
+  document.querySelectorAll("#agentFilterSeg .seg-btn[data-agentfilter]").forEach((b) => {
+    b.addEventListener("click", () => {
+      AGENT_FILTER = b.dataset.agentfilter || "all";
+      document.querySelectorAll("#agentFilterSeg .seg-btn[data-agentfilter]").forEach((x) => x.classList.toggle("active", x === b));
+      renderAgentsRoster();
+    });
+  });
+  const openAgentEditor = (ownerType = "mine", existing = null) => {
+    $("importAgentCardBox")?.classList.add("hidden");
+    $("agentEditorForm")?.classList.remove("hidden");
+    $("agentEditId").value = existing?.id || "";
+    $("agentEditName").value = existing?.name || "";
+    $("agentEditOwnerType").value = existing?.owner_type || ownerType;
+    $("agentEditOwnerHandle").value = existing?.owner_handle || (ownerType === "friend" ? "@teammate" : "local");
+    $("agentEditRole").value = existing?.role || "tuner";
+    $("agentEditTransport").value = existing?.transport || (ownerType === "friend" ? "vicedeck_peer" : "openai_compat");
+    $("agentEditEndpoint").value = existing?.endpoint || "";
+    $("agentEditModel").value = existing?.model || "";
+    $("agentEditKey").value = "";
+    $("agentEditKey").placeholder = existing?.has_key ? "Key saved in .vicedeck.local.json (leave blank to keep)" : "Optional API key or mesh secret";
+    $("agentEditSystemPrompt").value = existing?.system_prompt || "";
+    $("agentEditName")?.focus();
+  };
+  $("addMyAgentBtn")?.addEventListener("click", () => openAgentEditor("mine"));
+  $("addFriendAgentBtn")?.addEventListener("click", () => openAgentEditor("friend"));
+  $("agentCancelBtn")?.addEventListener("click", () => $("agentEditorForm")?.classList.add("hidden"));
+  $("agentSaveBtn")?.addEventListener("click", async () => {
+    const payload = {
+      id: $("agentEditId")?.value.trim() || undefined,
+      name: $("agentEditName")?.value.trim() || "",
+      owner_type: $("agentEditOwnerType")?.value || "mine",
+      owner_handle: $("agentEditOwnerHandle")?.value.trim() || "",
+      role: $("agentEditRole")?.value || "custom",
+      transport: $("agentEditTransport")?.value || "heuristic",
+      endpoint: $("agentEditEndpoint")?.value.trim() || "",
+      model: $("agentEditModel")?.value.trim() || "",
+      api_key: $("agentEditKey")?.value.trim() || undefined,
+      system_prompt: $("agentEditSystemPrompt")?.value || "",
+    };
+    const r = await api("/api/agents/save", "POST", payload);
+    if (r.ok) {
+      $("agentEditorForm")?.classList.add("hidden");
+      if (r.state) STATE = r.state;
+      else if (STATE && Array.isArray(r.agents)) STATE.agents = r.agents;
+      else await refreshState();
+      renderAgentsRoster();
+      showToast(`Saved agent '${r.agent?.name || payload.name}'!`);
+    } else showToast(r.error || "Failed to save agent.");
+  });
+  $("importAgentCardBtn")?.addEventListener("click", () => {
+    $("agentEditorForm")?.classList.add("hidden");
+    $("importAgentCardBox")?.classList.toggle("hidden");
+    $("importAgentCardInput")?.focus();
+  });
+  $("importAgentCardCancelBtn")?.addEventListener("click", () => $("importAgentCardBox")?.classList.add("hidden"));
+  $("importAgentCardSubmitBtn")?.addEventListener("click", async () => {
+    const raw = ($("importAgentCardInput")?.value || "").trim();
+    if (!raw) return showToast("Paste an Agent Card JSON first.");
+    let parsed;
+    try { parsed = JSON.parse(raw); } catch (_) { return showToast("Invalid JSON in Agent Card."); }
+    const r = await api("/api/agents/import", "POST", { card: parsed });
+    if (r.ok) {
+      $("importAgentCardInput").value = "";
+      $("importAgentCardBox")?.classList.add("hidden");
+      if (r.state) STATE = r.state;
+      else if (STATE && Array.isArray(r.agents)) STATE.agents = r.agents;
+      else await refreshState();
+      renderAgentsRoster();
+      showToast(`Imported friend agent '${r.agent?.name || parsed.name}'!`);
+    } else showToast(r.error || "Failed to import agent card.");
+  });
+  $("runCustomAgentBtn")?.addEventListener("click", async () => {
+    const aid = $("targetAgentSelect")?.value;
+    if (!aid) return showToast("Select or create an agent first.");
+    const prompt = ($("agentGoalInput")?.value || $("aiPromptInput")?.value || "").trim() || "Run diagnostic & optimization check for Miami Simulator";
+    $("aiOutputBox").textContent = "Dispatching selected agent...";
+    const r = await api("/api/agents/run", "POST", { id: aid, prompt });
+    if (r.ok) {
+      $("aiOutputBox").textContent = r.reply || "Done.";
+      showToast(`${r.agent_name || "Agent"} finished (${r.mode || "ok"})`);
+    } else {
+      $("aiOutputBox").textContent = r.error || "Agent dispatch failed.";
+      showToast(r.error || "Agent dispatch failed.");
+    }
+  });
+
   $("devGitRepoSelect").addEventListener("change", loadGitDetails);
   $("devForkBtn").addEventListener("click", async () => { const r = await api("/api/dev/git-branch", "POST", { repo: $("devGitRepoSelect").value, branch: $("devForkBranchInput").value }); showToast(r.ok ? r.message : r.error); await loadGitDetails(); await refreshState(); });
   $("devCommitBtn").addEventListener("click", async () => { const r = await api("/api/dev/git-commit", "POST", { repo: $("devGitRepoSelect").value, message: $("devCommitMsgInput").value }); if (r.ok) $("devCommitMsgInput").value = ""; showToast(r.ok ? r.message : r.error); await loadGitDetails(); await refreshState(); });
+  $("devPullBtn")?.addEventListener("click", async () => {
+    const r = await api("/api/repos/git-pull", "POST", { repo: $("devGitRepoSelect").value, remote: $("devRemoteSelect").value || "origin" });
+    showToast(r.ok ? (r.message || "Pulled latest changes!") : (r.error || r.message || "Pull failed."));
+    await loadGitDetails();
+    await refreshState();
+  });
   $("devPushBtn").addEventListener("click", async () => { const r = await api("/api/dev/git-push", "POST", { repo: $("devGitRepoSelect").value, remote: $("devRemoteSelect").value, branch: "" }); showToast(r.ok ? r.message : r.error); await loadGitDetails(); });
+  $("devSetRemoteBtn")?.addEventListener("click", async () => {
+    const r = await api("/api/repos/git-remote", "POST", {
+      repo: $("devGitRepoSelect").value,
+      remote_name: $("devRemoteNameInput")?.value.trim() || "origin",
+      remote_url: $("devRemoteUrlInput")?.value.trim() || "",
+    });
+    showToast(r.ok ? (r.message || "Remote updated!") : (r.error || r.message || "Failed to update remote."));
+    await loadGitDetails();
+    await refreshState();
+  });
+
+  // Local Repo Vault
+  $("createLocalRepoBtn")?.addEventListener("click", async () => {
+    const nm = ($("newLocalRepoName")?.value || "").trim();
+    if (!nm) return showToast("Enter a local repository name first.");
+    const r = await api("/api/repos/init-local", "POST", { name: nm, remote_url: $("newLocalRepoRemote")?.value.trim() || "" });
+    if (r.ok) {
+      $("newLocalRepoName").value = "";
+      $("newLocalRepoRemote").value = "";
+      if (r.state) { STATE = r.state; renderAll(); }
+      else await refreshState();
+      if (r.repo_key && $("devGitRepoSelect")) { $("devGitRepoSelect").value = r.repo_key; await loadGitDetails(); }
+      showToast(r.message || `Created local repository '${nm}'!`);
+    } else showToast(r.error || "Failed to initialize local repo.");
+  });
+  $("saveAnyRepoBtn")?.addEventListener("click", async () => {
+    const val = ($("saveAnyRepoInput")?.value || "").trim();
+    await saveRepoToLocalVault(val);
+    if ($("saveAnyRepoInput")) $("saveAnyRepoInput").value = "";
+  });
 
   $("masterModSwitch").addEventListener("change", async (e) => { const r = await api("/api/mods/toggle", "POST", { master: e.target.checked }); if (r.ok) { STATE = r.state; renderAll(); } });
   $("globalSearchInput").addEventListener("input", (e) => handleSearch(e.target.value));
@@ -2949,6 +3838,102 @@ function bindEvents() {
       return;
     }
     if (d.openWs) { const r = await api("/api/workspace/open", "POST", { key: d.openWs }); if (!r.ok) showToast(r.error); return; }
+    if (d.saveLocalRepo) { await saveRepoToLocalVault(d.saveLocalRepo); return; }
+    if (d.useLocalRepo) {
+      if ($("devGitRepoSelect")) { $("devGitRepoSelect").value = d.useLocalRepo; await loadGitDetails(); }
+      showToast(`Selected ${d.useLocalRepo} in Git controls.`);
+      return;
+    }
+    if (d.pullLocalRepo) {
+      const r = await api("/api/repos/git-pull", "POST", { repo: d.pullLocalRepo, remote: "origin" });
+      showToast(r.ok ? (r.message || "Pulled latest changes!") : (r.error || r.message || "Pull failed."));
+      await refreshState();
+      return;
+    }
+    if (d.exportLocalRepo) {
+      const slug = d.exportLocalRepo;
+      if (PAGES_MODE) {
+        const r = await api("/api/repos/export-zip", "POST", { slug });
+        if (r.ok) {
+          const blob = new Blob([JSON.stringify(r.repo || r, null, 2)], { type: "application/json" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a"); a.href = url; a.download = r.filename || `${slug}-preview.json`; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+          showToast(r.message || `Exported ${slug} preview!`);
+        } else showToast(r.error || "Export failed.");
+      } else {
+        try {
+          const res = await fetch(`/api/repos/export-zip?slug=${encodeURIComponent(slug)}`);
+          if (!res.ok) return showToast(`Export failed (HTTP ${res.status}).`);
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a"); a.href = url; a.download = `${slug}.zip`; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+          showToast(`Exported ${slug}.zip!`);
+        } catch (err) { showToast(err?.message || "ZIP export failed."); }
+      }
+      return;
+    }
+    if (d.pingAgent) {
+      const r = await api("/api/agents/ping", "POST", { id: d.pingAgent });
+      AGENT_PING_STATUS[d.pingAgent] = r;
+      renderAgentsRoster();
+      showToast(r.ok ? `Agent online (${r.latency_ms ?? 0}ms): ${r.detail || "OK"}` : `Agent ping failed: ${r.detail || r.error || "offline"}`);
+      return;
+    }
+    if (d.useAgent) {
+      if ($("targetAgentSelect")) $("targetAgentSelect").value = d.useAgent;
+      $("agentGoalInput")?.focus();
+      showToast("Selected agent for dispatch.");
+      return;
+    }
+    if (d.shareAgent) {
+      const r = await api("/api/agents/share-peer", "POST", { id: d.shareAgent, room_id: ACTIVE_ROOM || "general-lobby" });
+      if (r.ok) { if (r.chat) { CHAT = r.chat; renderChatAll(); } else await loadChatState(); showToast(r.message || "Shared secret-free agent card to P2P chat!"); }
+      else showToast(r.error || "Failed to share agent.");
+      return;
+    }
+    if (d.copyAgent) {
+      const ag = (STATE?.agents || STATE?.config?.agents || []).find((x) => x.id === d.copyAgent);
+      if (ag) {
+        const card = {
+          vicedeck_agent_card: 1,
+          name: ag.name,
+          owner_handle: ag.owner_handle || "",
+          role: ag.role || "custom",
+          transport: ag.transport || "heuristic",
+          endpoint: ag.endpoint || "",
+          model: ag.model || "",
+          system_prompt: ag.system_prompt || "",
+          allowed_tools: Array.isArray(ag.allowed_tools) ? ag.allowed_tools : [],
+        };
+        try { await navigator.clipboard.writeText(JSON.stringify(card, null, 2)); showToast("Copied secret-free Agent Card JSON!"); } catch (_) { showToast("Agent card prepared."); }
+      }
+      return;
+    }
+    if (d.editAgent) {
+      const ag = (STATE?.agents || STATE?.config?.agents || []).find((x) => x.id === d.editAgent);
+      if (ag) openAgentEditor(ag.owner_type || "mine", ag);
+      return;
+    }
+    if (d.deleteAgent) {
+      const r = await api("/api/agents/delete", "POST", { id: d.deleteAgent });
+      if (r.ok) {
+        if (r.state) STATE = r.state;
+        else if (STATE && Array.isArray(r.agents)) STATE.agents = r.agents;
+        else await refreshState();
+        renderAgentsRoster();
+        showToast("Deleted agent cleanly.");
+      } else showToast(r.error || "Failed to delete agent.");
+      return;
+    }
+    if (d.delShortcut !== undefined) {
+      const idx = Number(d.delShortcut);
+      if (Array.isArray(CUST_SHORTCUTS_DRAFT) && idx >= 0 && idx < CUST_SHORTCUTS_DRAFT.length) {
+        CUST_SHORTCUTS_DRAFT.splice(idx, 1);
+        renderCustomizeShortcutsList();
+        previewLiveCustomization();
+      }
+      return;
+    }
     if (d.installRepo) { switchTab("dev"); switchDevSubTab("viewport"); const r = await api("/api/workshop/install-repo", "POST", { repo: d.installRepo }); showToast(r.ok ? `Cloning/pulling ${d.installRepo}...` : r.error); return; }
     if (d.installRt) { switchTab("dev"); switchDevSubTab("viewport"); const r = await api("/api/runtime/install", "POST", { runtime_id: d.installRt }); showToast(r.ok ? `Cloning/pulling ${d.installRt}...` : r.error); return; }
     if (d.removeRepo) { SELECTED_REPOS.delete(d.removeRepo); const r = await api("/api/workshop/remove-repo", "POST", { repo: d.removeRepo }); if (r.ok) { STATE = r.state; renderRepositories(); showToast(`Removed ${d.removeRepo}`); } return; }
@@ -3056,8 +4041,8 @@ function bindEvents() {
   $("twFollowInput")?.addEventListener("keydown", (e) => { if (e.key === "Enter") submitTwFollow(); });
   $("refreshNewsBtn").addEventListener("click", async () => { await Promise.all([loadFeed24h(), loadTwitterSentiment(true), refreshState()]); showToast("News & X Sentiment refreshed."); });
 
-  $("fetchCommitsBtn").addEventListener("click", async () => {
-    const repo = $("combinerSource").value;
+  const fetchCommitsForRepo = async (repoOverride = "") => {
+    const repo = repoOverride || $("combinerSource").value;
     $("combinerCommitsList").innerHTML = `<div class="muted">Fetching commits from ${esc(repo)}...</div>`;
     const res = await api("/api/workshop/commits", "POST", { repo });
     const box = $("combinerCommitsList");
@@ -3076,7 +4061,8 @@ function bindEvents() {
       });
       box.appendChild(row);
     });
-  });
+  };
+  $("fetchCommitsBtn").addEventListener("click", () => fetchCommitsForRepo());
 
   const collectAndSaveAllSettings = async () => {
     const dm = $("settingDisplayMode").value;
@@ -3119,6 +4105,7 @@ function bindEvents() {
         window_mode: $("settingWindowMode")?.value || "auto",
         auto_open_browser: $("settingAutoOpenBrowser")?.checked !== false,
         auto_check_updates: $("settingAutoCheckUpdates")?.checked !== false,
+        auto_apply_updates: !!$("settingAutoApplyUpdates")?.checked,
         dev_watch_logs: !!$("settingDevWatchLogs")?.checked,
         low_overhead_game_mode: $("settingLowOverheadMode")?.checked !== false,
         pin_p_cores: $("settingPinPCores")?.checked !== false,
@@ -3193,6 +4180,64 @@ function bindEvents() {
     const r = await api("/api/settings", "POST", { custom_env: { ...(STATE.config.custom_env || {}), [k]: v } });
     if (r.ok) { STATE = r.state; renderSettings(); showToast(`Set ${k}=${v}`); }
   });
+
+  // Customize & Theme Sub-Tab
+  document.querySelectorAll("#themeSwatchGrid .theme-swatch[data-theme-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const key = btn.dataset.themePreset;
+      const preset = THEME_PRESETS[key];
+      document.querySelectorAll("#themeSwatchGrid .theme-swatch").forEach((x) => x.classList.toggle("active", x === btn));
+      if (preset) {
+        if ($("custAccentPrimary")) $("custAccentPrimary").value = preset.primary;
+        if ($("custAccentSecondary")) $("custAccentSecondary").value = preset.secondary;
+      }
+      previewLiveCustomization();
+    });
+  });
+  ["custAccentPrimary", "custAccentSecondary", "custDensitySelect", "custEditionName", "custHeroKicker", "custHeroTagline"].forEach((id) => {
+    $(id)?.addEventListener("input", previewLiveCustomization);
+    $(id)?.addEventListener("change", previewLiveCustomization);
+  });
+  $("custFontScaleRange")?.addEventListener("input", (e) => {
+    if ($("custFontScaleVal")) $("custFontScaleVal").textContent = `${e.target.value}%`;
+    previewLiveCustomization();
+  });
+  document.querySelectorAll("#custTabVisGrid input[data-cust-tab]").forEach((chk) => {
+    chk.addEventListener("change", previewLiveCustomization);
+  });
+  $("addCustShortcutBtn")?.addEventListener("click", () => {
+    const lbl = ($("custShortcutLabel")?.value || "").trim();
+    const act = $("custShortcutTarget")?.value || "tab:repositories";
+    if (!lbl) return showToast("Enter a shortcut label first.");
+    CUST_SHORTCUTS_DRAFT = Array.isArray(CUST_SHORTCUTS_DRAFT) ? CUST_SHORTCUTS_DRAFT : [];
+    CUST_SHORTCUTS_DRAFT.push({ id: `sc_${Date.now().toString(36)}`, label: lbl, action: act, icon: "" });
+    $("custShortcutLabel").value = "";
+    renderCustomizeShortcutsList();
+    previewLiveCustomization();
+  });
+  $("saveCustomizeBtn")?.addEventListener("click", async () => {
+    const payload = previewLiveCustomization();
+    const r = await api("/api/customize", "POST", payload);
+    if (r.ok) {
+      if (r.state) STATE = r.state;
+      else if (STATE?.config) STATE.config.ui_customization = r.ui_customization || payload;
+      CUST_SHORTCUTS_DRAFT = null;
+      renderAll();
+      showToast("Theme & layout customization saved!");
+    } else showToast(r.error || "Failed to save theme customization.");
+  });
+  $("resetCustomizeBtn")?.addEventListener("click", async () => {
+    const def = defaultStaticConfig().ui_customization;
+    CUST_SHORTCUTS_DRAFT = def.custom_shortcuts.map((x) => ({ ...x }));
+    const r = await api("/api/customize", "POST", { ...def, edition_name: "ViceDeck" });
+    if (r.ok) {
+      if (r.state) STATE = r.state;
+      else if (STATE?.config) STATE.config.ui_customization = def;
+      CUST_SHORTCUTS_DRAFT = null;
+      renderAll();
+      showToast("Reset theme & layout to defaults.");
+    } else showToast(r.error || "Reset failed.");
+  });
 }
 
 function connectSSE() {
@@ -3213,6 +4258,19 @@ function connectSSE() {
   });
   es.addEventListener("job_done", async (ev) => { const d = JSON.parse(ev.data); showToast(`Job ${d.kind} finished (exit ${d.exit_code}).`); await refreshState(); });
   es.addEventListener("updates_found", (ev) => { try { UPDATES_STATE = JSON.parse(ev.data); renderUpdatesSensor(); renderRepositories(); } catch (_) {} });
+  es.addEventListener("launcher_update", (ev) => {
+    try {
+      const d = JSON.parse(ev.data);
+      if (STATE) STATE.launcher_update = d;
+      LAUNCHER_UPD_INFO = d;
+      if (d?.remote_sha && d.remote_sha !== LAST_SEEN_UPDATE_SHA) {
+        AUTO_UPDATE_BANNER_DISMISSED = false;
+        LAST_SEEN_UPDATE_SHA = d.remote_sha;
+      }
+      renderAutoUpdateBanner(d);
+      if (d?.update_available) showToast(`ViceDeck update ready (${String(d.remote_sha || "").slice(0, 8)})!`);
+    } catch (_) {}
+  });
   es.addEventListener("crash_triage", (ev) => {
     try {
       const d = JSON.parse(ev.data);

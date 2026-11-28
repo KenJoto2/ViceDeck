@@ -34,6 +34,7 @@ APP_DIR = Path(__file__).resolve().parent
 if str(APP_DIR) not in sys.path:
     sys.path.insert(0, str(APP_DIR))
 
+import agents_vault  # noqa: E402
 import playability  # noqa: E402
 import updater  # noqa: E402
 
@@ -45,6 +46,7 @@ CHAT_STORE_PATH = ROOT / "chat_store.json"
 APPROVALS_PATH = ROOT / "approvals.json"
 UPDATE_STATE_PATH = ROOT / "update_state.json"
 LOCAL_SECRETS_PATH = ROOT / ".vicedeck.local.json"
+LOCAL_REPOS_DIR = ROOT / "workspace" / "repos"
 UI_DIR = ROOT / "ui"
 LOGS_DIR = ROOT / "logs"
 LOGS_DIR.mkdir(parents=True, exist_ok=True)
@@ -128,9 +130,7 @@ def _save_local_ai_cfg(endpoint: str, model: str, api_key: str | None, github_to
         "api_key": cur["api_key"] if api_key is None else api_key.strip(),
         "github_token": cur["github_token"] if github_token is None else github_token.strip(),
     }
-    tmp = LOCAL_SECRETS_PATH.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(nxt, indent=2), encoding="utf-8")
-    tmp.replace(LOCAL_SECRETS_PATH)
+    agents_vault._save_secrets_dict(LOCAL_SECRETS_PATH, nxt)
     return {
         "endpoint": nxt["endpoint"],
         "model": nxt["model"],
@@ -380,6 +380,7 @@ class LauncherState:
         self.log_tail: list[str] = []
         self.workshop_cache: list[dict[str, Any]] = []
         self.tracker_summary: dict[str, Any] = {}
+        self.launcher_update_info: dict[str, Any] = {}
         self.sse_clients: list[queue.Queue[str]] = []
         self.last_crash: dict[str, Any] | None = None
         mods_dir = _resolve_path((self.config.get("game") or {}).get("mods_dir", "./workspace/mods"))
@@ -414,7 +415,7 @@ class LauncherState:
 
         changed = False
         if example:
-            for section in ("app_prefs", "multiplayer", "ai", "twitter_feed", "saves"):
+            for section in ("app_prefs", "multiplayer", "ai", "twitter_feed", "saves", "ui_customization"):
                 ex_sec = example.get(section)
                 if isinstance(ex_sec, dict):
                     if not isinstance(cfg.get(section), dict):
@@ -422,6 +423,11 @@ class LauncherState:
                         changed = True
                     elif _merge_missing_dict(cfg[section], ex_sec):
                         changed = True
+            if not isinstance(cfg.get("agents"), list) or not cfg.get("agents"):
+                ex_agents = example.get("agents")
+                if isinstance(ex_agents, list) and ex_agents:
+                    cfg["agents"] = json.loads(json.dumps(ex_agents))
+                    changed = True
             if "close_launcher_on_play" not in cfg and "close_launcher_on_play" in example:
                 cfg["close_launcher_on_play"] = bool(example["close_launcher_on_play"])
                 changed = True
@@ -1124,6 +1130,10 @@ class LauncherState:
                 "edition_name": self.config.get("edition_name", "ViceDeck"),
                 "launcher_upstream": self.config.get("launcher_upstream", ""),
                 "launcher_branch": self.config.get("launcher_branch", "main"),
+                "agents": agents_vault.list_agents(self.config.get("agents", []), LOCAL_SECRETS_PATH),
+                "local_repos": agents_vault.list_local_repos(LOCAL_REPOS_DIR),
+                "ui_customization": self.config.get("ui_customization") or {},
+                "launcher_update": dict(self.launcher_update_info or {}),
                 "ai_config": {
                     "endpoint": ai_cur["endpoint"],
                     "model": ai_cur["model"],
@@ -2308,10 +2318,32 @@ class UpdateSensor:
             while not STATE._stop_event.is_set():
                 try:
                     with STATE.lock:
+                        ap = STATE.config.get("app_prefs") or {}
                         running = STATE.status == "RUNNING"
-                        low_overhead = bool((STATE.config.get("app_prefs") or {}).get("low_overhead_game_mode", True))
+                        low_overhead = bool(ap.get("low_overhead_game_mode", True))
+                        auto_check = bool(ap.get("auto_check_updates", True))
+                        auto_apply = bool(ap.get("auto_apply_updates", False))
                     if not (running and low_overhead):
                         self.check_now(quiet=True)
+                        if auto_check:
+                            try:
+                                lu = check_launcher_update()
+                                with STATE.lock:
+                                    STATE.launcher_update_info = lu
+                                    ready_now = STATE.status == "READY"
+                                STATE.broadcast("launcher_update", lu)
+                                if (
+                                    lu.get("update_available")
+                                    and auto_apply
+                                    and not lu.get("needs_upstream_config")
+                                    and ready_now
+                                ):
+                                    STATE.append_log(
+                                        f"[self-update] Auto-applying ViceDeck update ({lu.get('remote_sha') or lu.get('tag_name') or 'latest'})..."
+                                    )
+                                    apply_launcher_self_update(restart=True)
+                            except Exception:
+                                pass
                 except Exception:
                     pass
                 interval_min = max(5, int(STATE.config.get("update_check_interval_min", 15)))
@@ -3773,6 +3805,8 @@ AGENT_TOOLS = [
     {"tool": "install_warehouse_mod", "description": "Install and activate a Multiplayer or Community package from the Mods Warehouse by ID.", "args_schema": {"id": "string", "clone_repo": "boolean"}},
     {"tool": "run_preflight", "description": "Verify workspace folders, executable path, runtime binary, staged mods, and GPU readiness.", "args_schema": {}},
     {"tool": "download_runtime_release", "description": "Download a prebuilt runtime binary from GitHub Releases into ./workspace/runtimes/<id>/release-bin.", "args_schema": {"runtime_id": "string"}},
+    {"tool": "save_repo_locally", "description": "Clone or update a repository into ./workspace/repos for local editing and export.", "args_schema": {"repo": "string", "branch": "string", "custom_name": "string"}},
+    {"tool": "run_custom_agent", "description": "Run a configured custom or friend agent by ID against a prompt and optional context.", "args_schema": {"agent_id": "string", "prompt": "string", "context_text": "string"}},
 ]
 
 
@@ -4341,6 +4375,136 @@ def generate_agent_plan(goal: str, use_llm: bool = False) -> dict[str, Any]:
     return {"ok": True, "source": "local-agent", "summary": summary, "steps": steps}
 
 
+_VALID_THEME_PRESETS = frozenset(
+    {"vice_neon", "mandy_cyber", "emerald_matrix", "sunset_gold", "crimson_stealth", "custom"}
+)
+_HIDEABLE_TABS = frozenset({"mods", "repositories", "messages", "dev", "news", "guide"})
+_HEX_COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
+
+
+def _validate_hex_color(raw: Any, fallback: str) -> str:
+    if isinstance(raw, str):
+        val = raw.strip()
+        if _HEX_COLOR_RE.match(val):
+            return val
+    return fallback
+
+
+def _sanitize_ui_customization(body: dict[str, Any], current: dict[str, Any] | None = None) -> dict[str, Any]:
+    cur = dict(current) if isinstance(current, dict) else {}
+
+    def _pick(key: str, default: Any = None) -> Any:
+        return body[key] if key in body else cur.get(key, default)
+
+    preset = str(_pick("theme_preset", "vice_neon") or "vice_neon").strip().lower()
+    if preset not in _VALID_THEME_PRESETS:
+        preset = "vice_neon"
+
+    cur_primary = _validate_hex_color(cur.get("accent_primary"), "#e85d99")
+    cur_secondary = _validate_hex_color(cur.get("accent_secondary"), "#7b5cf6")
+    accent_primary = _validate_hex_color(body.get("accent_primary"), cur_primary) if "accent_primary" in body else cur_primary
+    accent_secondary = _validate_hex_color(body.get("accent_secondary"), cur_secondary) if "accent_secondary" in body else cur_secondary
+
+    density = str(_pick("density", "comfortable") or "comfortable").strip().lower()
+    if density not in ("comfortable", "compact"):
+        density = "comfortable"
+
+    raw_scale = _pick("font_scale", 100)
+    try:
+        if isinstance(raw_scale, bool):
+            raise ValueError("bool")
+        font_scale = max(85, min(120, int(raw_scale)))
+    except (TypeError, ValueError):
+        font_scale = 100
+
+    hero_kicker = str(_pick("hero_kicker", "") or "").strip()[:90]
+    hero_tagline = str(_pick("hero_tagline", "") or "").strip()[:140]
+
+    raw_hidden = _pick("hidden_tabs", [])
+    hidden_tabs: list[str] = []
+    if isinstance(raw_hidden, list):
+        seen_tabs: set[str] = set()
+        for item in raw_hidden:
+            tab = str(item or "").strip().lower()
+            if tab in _HIDEABLE_TABS and tab not in seen_tabs:
+                seen_tabs.add(tab)
+                hidden_tabs.append(tab)
+
+    raw_shortcuts = _pick("custom_shortcuts", [])
+    custom_shortcuts: list[dict[str, str]] = []
+    if isinstance(raw_shortcuts, list):
+        for idx, item in enumerate(raw_shortcuts):
+            if not isinstance(item, dict):
+                continue
+            label = str(item.get("label") or "").strip()[:48]
+            action = str(item.get("action") or "").strip()[:80]
+            if not label or not action:
+                continue
+            sc_id = re.sub(r"[^A-Za-z0-9._-]+", "", str(item.get("id") or f"sc_{idx + 1}"))[:40] or f"sc_{idx + 1}"
+            icon = str(item.get("icon") or "★").strip()[:8] or "★"
+            custom_shortcuts.append({"id": sc_id, "label": label, "action": action, "icon": icon})
+            if len(custom_shortcuts) >= 8:
+                break
+
+    return {
+        "theme_preset": preset,
+        "accent_primary": accent_primary,
+        "accent_secondary": accent_secondary,
+        "density": density,
+        "font_scale": font_scale,
+        "hero_kicker": hero_kicker,
+        "hero_tagline": hero_tagline,
+        "hidden_tabs": hidden_tabs,
+        "custom_shortcuts": custom_shortcuts,
+    }
+
+
+def _find_agent_by_id(agent_id: str) -> dict[str, Any] | None:
+    target = str(agent_id or "").strip()
+    if not target:
+        return None
+    with STATE.lock:
+        for item in STATE.config.get("agents", []):
+            if isinstance(item, dict) and str(item.get("id") or "").strip() == target:
+                return dict(item)
+    return None
+
+
+def _build_agent_run_context(
+    rt: dict[str, Any],
+    preset_id: str,
+    recent_logs: list[str],
+    extra_ctx: str = "",
+) -> str:
+    parts = [f"Active Runtime: {rt.get('name', '')} ({rt.get('id', '')}) | Active Preset: {preset_id}"]
+    if recent_logs:
+        parts.append("Recent Logs:\n" + "\n".join(recent_logs[-12:]))
+    if extra_ctx.strip():
+        parts.append(extra_ctx.strip())
+    return "\n\n".join(parts)
+
+
+def _maybe_track_saved_repo(repo_raw: str) -> None:
+    slug = _normalize_upstream_slug(repo_raw)
+    if not re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", slug):
+        return
+    with STATE.lock:
+        tracked = list(STATE.config.get("tracked_repos", []))
+        if any(isinstance(r, dict) and str(r.get("repo") or "").lower() == slug.lower() for r in tracked):
+            return
+        meta = _infer_repo_meta(slug)
+        tracked.append({
+            "repo": slug,
+            "tag": "Local Vault Repo",
+            "category": meta.get("category", "fork"),
+            "vendor": meta.get("vendor", "cross"),
+            "license": meta.get("license", "GPL-3.0-or-later"),
+            "combinable": bool(meta.get("combinable", True)),
+        })
+        STATE.config["tracked_repos"] = tracked
+        STATE.save_config()
+
+
 def execute_agent_plan(steps: list[dict[str, Any]]) -> dict[str, Any]:
     results: list[dict[str, Any]] = []
     for step in steps:
@@ -4426,6 +4590,30 @@ def execute_agent_plan(steps: list[dict[str, Any]]) -> dict[str, Any]:
             elif tool == "download_runtime_release":
                 r = STATE.download_runtime_release(str(args.get("runtime_id") or STATE.config.get("active_runtime", "")))
                 results.append({"tool": tool, "ok": bool(r.get("ok")), "detail": r.get("message") or r.get("error", "")})
+            elif tool == "save_repo_locally":
+                repo_arg = str(args.get("repo") or "").strip()
+                branch_arg = str(args.get("branch") or "").strip()
+                cname_arg = str(args.get("custom_name") or "").strip()
+                tok = _load_local_ai_cfg().get("github_token", "")
+                r = agents_vault.save_repo_locally(repo_arg, LOCAL_REPOS_DIR, branch_arg, github_token=tok, custom_name=cname_arg)
+                if r.get("ok"):
+                    _maybe_track_saved_repo(repo_arg)
+                results.append({"tool": tool, "ok": bool(r.get("ok")), "detail": r.get("message") or r.get("error", "")})
+            elif tool == "run_custom_agent":
+                aid = str(args.get("agent_id") or "").strip()
+                prompt_arg = str(args.get("prompt") or "").strip()
+                ctx_arg = str(args.get("context_text") or "").strip()
+                target_ag = _find_agent_by_id(aid)
+                if not target_ag:
+                    results.append({"tool": tool, "ok": False, "detail": f"Agent '{aid}' not found."})
+                else:
+                    with STATE.lock:
+                        rt_cur = STATE.get_runtime()
+                        preset_cur = str(STATE.config.get("active_preset") or "")
+                        logs_cur = list(STATE.log_tail[-12:])
+                    full_ctx = _build_agent_run_context(rt_cur, preset_cur, logs_cur, ctx_arg)
+                    r = agents_vault.run_custom_agent(target_ag, prompt_arg, full_ctx, LOCAL_SECRETS_PATH)
+                    results.append({"tool": tool, "ok": bool(r.get("ok")), "detail": str(r.get("reply") or "")[:300]})
             else:
                 results.append({"tool": tool, "ok": False, "detail": f"Unsupported tool '{tool}'."})
         except Exception as exc:
@@ -4435,12 +4623,18 @@ def execute_agent_plan(steps: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def _resolve_dev_repo(repo_key: str) -> tuple[Path, str]:
-    if repo_key == "runtime":
-        rt = STATE.get_runtime()
-        if "GPL-2.0" in rt.get("license", "") or rt.get("standalone_only"):
-            raise ValueError("Refused: Active runtime is GPL-2.0-only isolated.")
-        return _resolve_path(rt["repo_path"]), rt["name"]
-    return ROOT, "ViceDeck"
+    key = str(repo_key or "launcher").strip() or "launcher"
+    rt = STATE.get_runtime()
+    rt_isolated = bool("GPL-2.0" in rt.get("license", "") or rt.get("standalone_only"))
+    rt_path = _resolve_path(rt["repo_path"]) if rt.get("repo_path") else None
+    return agents_vault.resolve_repo_path(
+        key,
+        ROOT,
+        LOCAL_REPOS_DIR,
+        rt_path,
+        str(rt.get("name") or ""),
+        active_runtime_isolated=rt_isolated,
+    )
 
 
 def _run_git(repo_dir: Path, args: list[str], timeout: int = 12) -> tuple[int, str]:
@@ -4454,22 +4648,35 @@ def dev_git_details(repo_key: str) -> dict[str, Any]:
         return {"ok": False, "error": f"Not a git repository yet: {repo_dir}"}
     _, branch = _run_git(repo_dir, ["rev-parse", "--abbrev-ref", "HEAD"])
     _, status_out = _run_git(repo_dir, ["status", "--short"])
-    _, log_out = _run_git(repo_dir, ["log", "-n", "8", "--oneline"])
+    rc_log, log_out = _run_git(repo_dir, ["log", "-n", "8", "--oneline"])
     _, rem_out = _run_git(repo_dir, ["remote", "-v"])
-    remotes = sorted({line.split()[0] for line in rem_out.splitlines() if line.strip()}) or ["origin"]
+    remotes_detail: list[dict[str, str]] = []
+    seen_remotes: set[str] = set()
+    for line in rem_out.splitlines():
+        parts = line.split()
+        if len(parts) >= 2:
+            rname = parts[0].strip()
+            rurl = agents_vault._sanitize_remote_url_display(parts[1].strip())
+            if rname and rname not in seen_remotes:
+                seen_remotes.add(rname)
+                remotes_detail.append({"name": rname, "url": rurl})
+    remotes = sorted(seen_remotes) or ["origin"]
     return {
         "ok": True, "repo_key": repo_key, "label": label, "path": str(repo_dir),
         "branch": branch, "status_lines": status_out.splitlines()[:40],
         "dirty_count": len([l for l in status_out.splitlines() if l.strip()]),
-        "commits": log_out.splitlines(), "remotes": remotes,
+        "commits": log_out.splitlines() if rc_log == 0 and log_out else [],
+        "remotes": remotes,
+        "remotes_detail": remotes_detail,
     }
 
 
 def dev_git_branch(repo_key: str, branch: str) -> dict[str, Any]:
-    b = branch.strip()
-    if not SAFE_GIT_NAME_RE.match(b):
-        return {"ok": False, "error": "Invalid branch name."}
-    repo_dir, _ = _resolve_dev_repo(repo_key)
+    try:
+        b = agents_vault._validate_git_ref(branch, label="branch")
+        repo_dir, _ = _resolve_dev_repo(repo_key)
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
     rc, out = _run_git(repo_dir, ["checkout", "-B", b])
     if rc != 0:
         return {"ok": False, "error": out}
@@ -4477,33 +4684,40 @@ def dev_git_branch(repo_key: str, branch: str) -> dict[str, Any]:
 
 
 def dev_git_commit(repo_key: str, message: str) -> dict[str, Any]:
-    msg = message.strip()
-    if not msg:
-        return {"ok": False, "error": "Commit message cannot be empty."}
-    repo_dir, _ = _resolve_dev_repo(repo_key)
-    rc1, out1 = _run_git(repo_dir, ["add", "-A"])
-    if rc1 != 0:
-        return {"ok": False, "error": out1}
-    rc2, out2 = _run_git(repo_dir, ["commit", "-m", msg])
-    if rc2 != 0:
-        return {"ok": False, "error": out2}
-    return {"ok": True, "message": out2.splitlines()[0] if out2 else "Committed cleanly.", "details": dev_git_details(repo_key)}
+    try:
+        repo_dir, _ = _resolve_dev_repo(repo_key)
+        res = agents_vault.git_commit_repo(repo_dir, message)
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
+    if not res.get("ok"):
+        return {"ok": False, "error": res.get("message") or "Commit failed."}
+    return {
+        "ok": True,
+        "committed": bool(res.get("committed", True)),
+        "message": res.get("message") or "Committed cleanly.",
+        "details": dev_git_details(repo_key),
+    }
 
 
 def dev_git_push(repo_key: str, remote: str, branch: str) -> dict[str, Any]:
     rem = (remote or "origin").strip()
-    if not SAFE_GIT_NAME_RE.match(rem):
-        return {"ok": False, "error": "Invalid remote name."}
-    repo_dir, _ = _resolve_dev_repo(repo_key)
     cur_branch = (branch or "").strip()
-    if not cur_branch:
-        _, cur_branch = _run_git(repo_dir, ["rev-parse", "--abbrev-ref", "HEAD"])
-    if not SAFE_GIT_NAME_RE.match(cur_branch):
-        return {"ok": False, "error": "Invalid branch name."}
-    rc, out = _run_git(repo_dir, ["push", "-u", rem, cur_branch], timeout=25)
-    if rc != 0:
-        return {"ok": False, "error": out}
-    return {"ok": True, "message": f"Pushed {cur_branch} to {rem}.", "details": dev_git_details(repo_key)}
+    try:
+        repo_dir, _ = _resolve_dev_repo(repo_key)
+        tok = _load_local_ai_cfg().get("github_token", "")
+        res = agents_vault.git_push_repo(repo_dir, rem, cur_branch, github_token=tok)
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
+    if not res.get("ok"):
+        return {"ok": False, "error": res.get("message") or "Push failed."}
+    pushed_branch = res.get("branch") or cur_branch
+    return {
+        "ok": True,
+        "message": f"Pushed {pushed_branch} to {res.get('remote', rem)}.",
+        "stdout": res.get("stdout", ""),
+        "stderr": res.get("stderr", ""),
+        "details": dev_git_details(repo_key),
+    }
 
 
 def dev_fork_self(target: str, github_user: str, fork_repo_name: str, branch: str, remote_name: str = "my-fork", create_via_api: bool = False, auto_push: bool = False) -> dict[str, Any]:
@@ -4826,6 +5040,11 @@ class ChatHub:
                 "subject": str(fk.get("subject") or "").strip()[:140],
                 "remote_url": remote_u,
             }
+        if isinstance(raw_msg.get("agent_card"), dict):
+            try:
+                clean["agent_card"] = agents_vault.export_agent_card(raw_msg["agent_card"])
+            except ValueError:
+                pass
         return clean
 
     def receive_message(self, msg: dict[str, Any], relay: bool = False) -> tuple[bool, dict[str, Any]]:
@@ -5169,7 +5388,38 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json(200, UPDATE_SENSOR.status_payload())
         if path == "/api/launcher/update-check":
             q_chan = (parse_qs(parsed.query).get("channel") or [""])[0]
-            return self._send_json(200, check_launcher_update(q_chan))
+            lu = check_launcher_update(q_chan)
+            with STATE.lock:
+                STATE.launcher_update_info = lu
+            return self._send_json(200, lu)
+        if path == "/api/agents":
+            with STATE.lock:
+                raw_agents = list(STATE.config.get("agents", []))
+            return self._send_json(200, {"ok": True, "agents": agents_vault.list_agents(raw_agents, LOCAL_SECRETS_PATH)})
+        if path == "/api/repos/local":
+            return self._send_json(200, {"ok": True, "repos": agents_vault.list_local_repos(LOCAL_REPOS_DIR)})
+        if path == "/api/repos/export-zip":
+            qs = parse_qs(parsed.query)
+            repo_key = (qs.get("repo_key") or qs.get("repo") or [""])[0].strip()
+            if not repo_key:
+                return self._send_json(400, {"ok": False, "error": "repo_key query parameter is required."})
+            try:
+                repo_dir, label = _resolve_dev_repo(repo_key)
+                if not repo_dir.is_dir():
+                    return self._send_json(404, {"ok": False, "error": f"Repository directory not found: {repo_dir}"})
+                zbytes = agents_vault.build_local_repo_zip(repo_dir)
+            except ValueError as exc:
+                code = 404 if "not found" in str(exc).lower() else 400
+                return self._send_json(code, {"ok": False, "error": str(exc)})
+            safe_slug = re.sub(r"[^A-Za-z0-9._-]+", "-", str(label or repo_dir.name)).strip("-.") or "repo"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Disposition", f'attachment; filename="{safe_slug}.zip"')
+            self.send_header("Content-Length", str(len(zbytes)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(zbytes)
+            return
         if path == "/api/ai/config":
             cfg = _load_local_ai_cfg()
             return self._send_json(200, {"ok": True, "endpoint": cfg["endpoint"], "model": cfg["model"], "has_key": bool(cfg["api_key"]), "has_github_token": bool(cfg.get("github_token"))})
@@ -5192,7 +5442,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_response(204); self.send_header("Cache-Control", "no-store"); self.end_headers(); return
             self.send_response(200); self.send_header("Content-Type", "image/jpeg"); self.send_header("Content-Length", str(len(jpg))); self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(jpg); return
         if path == "/api/dev/git-details":
-            repo_key = (parse_qs(parsed.query).get("repo") or ["launcher"])[0]
+            qs = parse_qs(parsed.query)
+            repo_key = (qs.get("repo_key") or qs.get("repo") or ["launcher"])[0]
             try:
                 res = dev_git_details(repo_key)
                 return self._send_json(200 if res.get("ok") else 400, res)
@@ -5617,11 +5868,179 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/dev/git-branch":
-            return self._send_json(200, dev_git_branch(str(body.get("repo", "launcher")), str(body.get("branch", ""))))
+            repo_key = str(body.get("repo_key") or body.get("repo") or "launcher")
+            return self._send_json(200, dev_git_branch(repo_key, str(body.get("branch", ""))))
         if path == "/api/dev/git-commit":
-            return self._send_json(200, dev_git_commit(str(body.get("repo", "launcher")), str(body.get("message", ""))))
+            repo_key = str(body.get("repo_key") or body.get("repo") or "launcher")
+            return self._send_json(200, dev_git_commit(repo_key, str(body.get("message", ""))))
         if path == "/api/dev/git-push":
-            return self._send_json(200, dev_git_push(str(body.get("repo", "launcher")), str(body.get("remote", "origin")), str(body.get("branch", ""))))
+            repo_key = str(body.get("repo_key") or body.get("repo") or "launcher")
+            return self._send_json(200, dev_git_push(repo_key, str(body.get("remote", "origin")), str(body.get("branch", ""))))
+        if path == "/api/repos/save-local":
+            repo_in = str(body.get("repo") or body.get("url") or "").strip()
+            branch_in = str(body.get("branch") or "").strip()
+            custom_name_in = str(body.get("custom_name") or body.get("name") or "").strip()
+            try:
+                tok = _load_local_ai_cfg().get("github_token", "")
+                res = agents_vault.save_repo_locally(
+                    repo_in,
+                    LOCAL_REPOS_DIR,
+                    branch_in,
+                    github_token=tok,
+                    custom_name=custom_name_in,
+                )
+            except ValueError as exc:
+                return self._send_json(400, {"ok": False, "error": str(exc)})
+            if res.get("ok"):
+                _maybe_track_saved_repo(repo_in)
+            local_repos = agents_vault.list_local_repos(LOCAL_REPOS_DIR)
+            if not res.get("ok"):
+                return self._send_json(400, {**res, "error": res.get("message") or "Failed to save repository locally.", "local_repos": local_repos})
+            return self._send_json(200, {**res, "local_repos": local_repos})
+        if path == "/api/repos/init-local":
+            name_in = str(body.get("name") or "").strip()
+            desc_in = str(body.get("description") or "").strip()
+            branch_in = str(body.get("branch") or body.get("default_branch") or "main").strip() or "main"
+            remote_url_in = str(body.get("remote_url") or "").strip()
+            try:
+                res = agents_vault.init_local_repo(name_in, LOCAL_REPOS_DIR, desc_in, branch_in, remote_url_in)
+            except ValueError as exc:
+                return self._send_json(400, {"ok": False, "error": str(exc)})
+            except Exception as exc:
+                return self._send_json(400, {"ok": False, "error": str(exc)})
+            return self._send_json(200, {**res, "local_repos": agents_vault.list_local_repos(LOCAL_REPOS_DIR)})
+        if path == "/api/repos/git-remote":
+            repo_key = str(body.get("repo_key") or body.get("repo") or "").strip()
+            remote_name = str(body.get("remote_name") or body.get("remote") or "origin").strip() or "origin"
+            remote_url = str(body.get("remote_url") or body.get("url") or "").strip()
+            try:
+                repo_dir, _ = _resolve_dev_repo(repo_key)
+                res = agents_vault.git_set_remote(repo_dir, remote_name, remote_url)
+            except ValueError as exc:
+                return self._send_json(400, {"ok": False, "error": str(exc)})
+            local_repos = agents_vault.list_local_repos(LOCAL_REPOS_DIR)
+            if not res.get("ok"):
+                return self._send_json(400, {**res, "error": res.get("message") or "Failed to set remote.", "local_repos": local_repos})
+            return self._send_json(200, {**res, "details": dev_git_details(repo_key), "local_repos": local_repos})
+        if path == "/api/repos/git-pull":
+            repo_key = str(body.get("repo_key") or body.get("repo") or "").strip()
+            remote_name = str(body.get("remote") or "origin").strip() or "origin"
+            branch_in = str(body.get("branch") or "").strip()
+            try:
+                repo_dir, _ = _resolve_dev_repo(repo_key)
+                tok = _load_local_ai_cfg().get("github_token", "")
+                res = agents_vault.git_pull_repo(repo_dir, remote_name, branch_in, github_token=tok)
+            except ValueError as exc:
+                return self._send_json(400, {"ok": False, "error": str(exc)})
+            local_repos = agents_vault.list_local_repos(LOCAL_REPOS_DIR)
+            details = dev_git_details(repo_key)
+            if not res.get("ok"):
+                return self._send_json(400, {**res, "error": res.get("message") or "Pull failed.", "details": details, "local_repos": local_repos})
+            return self._send_json(200, {**res, "details": details, "local_repos": local_repos})
+
+        if path == "/api/agents/save":
+            try:
+                with STATE.lock:
+                    agents, saved = agents_vault.upsert_agent(
+                        STATE.config.get("agents", []),
+                        body,
+                        LOCAL_SECRETS_PATH,
+                    )
+                    STATE.config["agents"] = agents
+                    STATE.save_config()
+            except ValueError as exc:
+                return self._send_json(400, {"ok": False, "error": str(exc)})
+            return self._send_json(200, {"ok": True, "agent": saved, "agents": agents})
+        if path == "/api/agents/delete":
+            target_id = str(body.get("agent_id") or body.get("id") or "").strip()
+            with STATE.lock:
+                agents, deleted = agents_vault.delete_agent(
+                    STATE.config.get("agents", []),
+                    target_id,
+                    LOCAL_SECRETS_PATH,
+                )
+                if deleted:
+                    STATE.config["agents"] = agents
+                    STATE.save_config()
+            return self._send_json(200, {"ok": True, "deleted": deleted, "agents": agents})
+        if path == "/api/agents/ping":
+            agent_id = str(body.get("agent_id") or body.get("id") or "").strip()
+            agent = _find_agent_by_id(agent_id)
+            if not agent:
+                return self._send_json(404, {"ok": False, "error": f"Agent '{agent_id}' not found."})
+            return self._send_json(200, agents_vault.ping_agent(agent, LOCAL_SECRETS_PATH))
+        if path == "/api/agents/run":
+            agent_id = str(body.get("agent_id") or body.get("id") or "").strip()
+            agent = _find_agent_by_id(agent_id)
+            if not agent:
+                return self._send_json(404, {"ok": False, "error": f"Agent '{agent_id}' not found."})
+            prompt_txt = str(body.get("prompt") or "").strip()
+            extra_ctx = str(body.get("context_text") or "").strip()
+            with STATE.lock:
+                rt = STATE.get_runtime()
+                preset_id = str(STATE.config.get("active_preset") or "")
+                recent_logs = list(STATE.log_tail[-12:])
+            ctx = _build_agent_run_context(rt, preset_id, recent_logs, extra_ctx)
+            res = agents_vault.run_custom_agent(agent, prompt_txt, ctx, LOCAL_SECRETS_PATH)
+            STATE.append_log(f"[agents] Ran '{res.get('agent_name', agent_id)}' ({res.get('mode', 'heuristic')}, {res.get('latency_ms', 0)} ms).")
+            return self._send_json(200, res)
+        if path == "/api/agents/import":
+            raw_card = body.get("card") if "card" in body else body
+            if isinstance(raw_card, str):
+                try:
+                    raw_card = json.loads(raw_card)
+                except ValueError as exc:
+                    return self._send_json(400, {"ok": False, "error": f"Invalid JSON agent card: {exc}"})
+            force_friend = bool(body.get("force_friend", True))
+            try:
+                with STATE.lock:
+                    agents, saved = agents_vault.import_agent_card(
+                        STATE.config.get("agents", []),
+                        raw_card,
+                        LOCAL_SECRETS_PATH,
+                        force_friend=force_friend,
+                    )
+                    STATE.config["agents"] = agents
+                    STATE.save_config()
+            except ValueError as exc:
+                return self._send_json(400, {"ok": False, "error": str(exc)})
+            return self._send_json(200, {"ok": True, "agent": saved, "agents": agents})
+        if path == "/api/agents/share-peer":
+            agent_id = str(body.get("agent_id") or body.get("id") or "").strip()
+            agent = _find_agent_by_id(agent_id)
+            if not agent:
+                return self._send_json(404, {"ok": False, "error": f"Agent '{agent_id}' not found."})
+            card = agents_vault.export_agent_card(agent)
+            room = str(body.get("room") or body.get("room_id") or "general-lobby").strip() or "general-lobby"
+            note = str(body.get("note") or "").strip()
+            header = f"[Shared Agent: {card['name']} | role={card['role']} | transport={card['transport']}]"
+            if note:
+                header = f"{header} {note}"
+            card_json = json.dumps(card, ensure_ascii=False)
+            share_text = f"{header}\n{card_json}"[:1200]
+            msg = {
+                "id": uuid.uuid4().hex[:12],
+                "room_id": room,
+                "author": CHAT_HUB.store.get("handle", "Pilot"),
+                "peer_id": CHAT_HUB.store.get("peer_id", "local"),
+                "type": "text",
+                "text": share_text,
+                "agent_card": card,
+                "ts": int(time.time()),
+            }
+            CHAT_HUB.receive_message(msg, relay=True)
+            return self._send_json(200, {"ok": True, "card": card})
+
+        if path == "/api/customize":
+            with STATE.lock:
+                ui_cust = _sanitize_ui_customization(body, STATE.config.get("ui_customization"))
+                STATE.config["ui_customization"] = ui_cust
+                if "edition_name" in body and str(body.get("edition_name") or "").strip():
+                    STATE.config["edition_name"] = str(body["edition_name"]).strip()[:48]
+                STATE.save_config()
+                edition_name = STATE.config.get("edition_name", "ViceDeck")
+            return self._send_json(200, {"ok": True, "ui_customization": ui_cust, "edition_name": edition_name})
+
         if path == "/api/dev/fork-self":
             res = dev_fork_self(
                 str(body.get("target", "launcher")),
@@ -5683,6 +6102,7 @@ class Handler(BaseHTTPRequestHandler):
                             "auto_open_browser",
                             "close_launcher_on_play",
                             "auto_check_updates",
+                            "auto_apply_updates",
                             "low_overhead_game_mode",
                             "pin_p_cores",
                             "high_perf_power_plan",

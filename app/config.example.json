@@ -74,6 +74,7 @@
     "auto_open_browser": true,
     "dev_watch_logs": true,
     "auto_check_updates": true,
+    "auto_apply_updates": false,
     "shared_folder_mode": false,
     "shared_folder_path": "",
     "close_launcher_on_play": false,
@@ -86,6 +87,14 @@
   },
   "custom_env": {},
   "featured_slides": [
+    {
+      "id": "project_mandy_featured",
+      "eyebrow": "FEATURED · LEONIDA CONTINUED",
+      "title": "Project Mandy · Static Recomp + Vulkan SPIR-V",
+      "description": "Track ProjectLeonida/mandy at index 0: official Leonida continuation with full commit history, native x86-64 static recompilation, and RDNA2-to-SPIR-V Vulkan translation for Miami Simulator.",
+      "cta": "Open Repositories",
+      "action_tab": "repositories"
+    },
     {
       "id": "nvidia_amd_hub",
       "eyebrow": "UNIFIED RUNTIME HUB",
@@ -120,6 +129,22 @@
     }
   ],
   "runtimes": [
+    {
+      "id": "project_mandy",
+      "name": "Project Mandy (Leonida Continued · Vulkan SPIR-V)",
+      "upstream": "ProjectLeonida/mandy",
+      "branch": "main",
+      "license": "GPL-3.0",
+      "vendor": "cross",
+      "combinable": true,
+      "featured": true,
+      "repo_path": "./workspace/runtimes/project-mandy",
+      "cache_dir": "./workspace/cache/project-mandy",
+      "exe_candidates": ["mandy.exe", "leonida.exe", "build/Release/mandy.exe", "build/mandy.exe"],
+      "launch_template": ["{runtime_exe}", "{game_exe}"],
+      "env_prefix": "MANDY_",
+      "supports_warm_cache": true
+    },
     {
       "id": "nvidia_combined_diag",
       "name": "NVIDIA 8GB Stack (Androtim/MiniVI Diag)",
@@ -784,6 +809,18 @@
   ],
   "tracked_repos": [
     {
+      "repo": "ProjectLeonida/mandy",
+      "tag": "Project Mandy · Leonida Continued (Static Recomp + Vulkan SPIR-V)",
+      "category": "main",
+      "vendor": "cross",
+      "license": "GPL-3.0",
+      "combinable": true,
+      "featured": true,
+      "pinned": true,
+      "badge": "FEATURED · MANDY",
+      "notes": "Official continuation of Leonida with full commit history: native x86-64 static recompilation and RDNA2-to-SPIR-V Vulkan translation for Miami Simulator."
+    },
+    {
       "repo": "ItsNotRexed/Leonida",
       "tag": "#1 PortWatch Tracker (32k+)",
       "category": "main",
@@ -1009,11 +1046,18 @@
     }
   ],
   "twitter_feed": {
-    "handles": ["@PortWatchVI", "@ItsNotRexed", "@MarvisakDev", "@BelobugAMD", "@ViceDeckHub"],
-    "topics": ["#PortWatch", "#MiamiSimulator", "#VIctory", "#Leonida", "#RDNA3", "#VRAM8GB"],
+    "handles": ["@ProjectLeonida", "@PortWatchVI", "@ItsNotRexed", "@MarvisakDev", "@BelobugAMD", "@ViceDeckHub"],
+    "topics": ["#ProjectMandy", "#PortWatch", "#MiamiSimulator", "#VIctory", "#Leonida", "#RDNA3", "#VRAM8GB"],
+    "followed": ["#ProjectMandy", "ProjectLeonida"],
     "rss_urls": []
   },
   "news": [
+    {
+      "title": "Featured: Project Mandy (ProjectLeonida/mandy) Integrated",
+      "body": "Official Leonida continuation with full commit history: native x86-64 static recompilation and RDNA2-to-SPIR-V Vulkan translation for Miami Simulator.",
+      "date": "Today",
+      "tag": "FEATURED · MANDY"
+    },
     {
       "title": "ViceDeck 2.3 Zero-Warning ZIP & Setup Wizard",
       "body": "Clean single-click Launch-ViceDeck.bat at root, 4-step Setup Wizard, launch preflight checks, and 5-tab Settings.",
@@ -1032,5 +1076,51 @@
       "date": "Today",
       "tag": "PORTWATCH"
     }
-  ]
+  ],
+  "agents": [
+    {
+      "id": "vicedeck_builtin_tuner",
+      "name": "ViceDeck GPU & Build Agent",
+      "owner_type": "mine",
+      "owner_handle": "local",
+      "role": "tuner",
+      "transport": "heuristic",
+      "endpoint": "",
+      "model": "vicedeck-local",
+      "system_prompt": "Analyze GPU headroom, shader caches, runtime builds, and Miami Simulator launch flags concisely.",
+      "allowed_tools": ["get_hardware", "run_preflight", "preview_launch", "apply_preset"],
+      "enabled": true,
+      "shareable": true,
+      "created_at": "2026-11-27"
+    },
+    {
+      "id": "sample_friend_agent",
+      "name": "Friend Peer Co-Op Agent (Template)",
+      "owner_type": "friend",
+      "owner_handle": "teammate",
+      "role": "reviewer",
+      "transport": "vicedeck_peer",
+      "endpoint": "",
+      "model": "peer-relay",
+      "system_prompt": "Inspect shared fork commits, mod conflicts, and multiplayer session readiness.",
+      "allowed_tools": ["run_preflight", "get_state"],
+      "enabled": false,
+      "shareable": true,
+      "created_at": "2026-11-27"
+    }
+  ],
+  "ui_customization": {
+    "theme_preset": "vice_neon",
+    "accent_primary": "#e85d99",
+    "accent_secondary": "#7b5cf6",
+    "density": "comfortable",
+    "font_scale": 100,
+    "hero_kicker": "MIAMI SIMULATOR · AMD + NVIDIA + PROJECT MANDY HUB",
+    "hero_tagline": "",
+    "hidden_tabs": [],
+    "custom_shortcuts": [
+      {"id": "sc_mandy", "label": "★ Project Mandy", "action": "tab:repositories", "icon": "★"},
+      {"id": "sc_vault", "label": "Repo Vault", "action": "devsub:git", "icon": "⎇"}
+    ]
+  }
 }

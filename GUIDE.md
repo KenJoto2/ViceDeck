@@ -70,13 +70,15 @@ All warehouse installs create real active overlay files inside `./workspace/mods
 
 ## 5. PortWatch Live Discovery, MegaFork & Easy Forking
 
-- **Discovery Tab (`PortWatch Tracker + GitHub Search`)**:
-  - Fetches live efforts, tools, and candidate forks from the configurable **PortWatch** endpoint (`https://portwatch-vi.xyz/data/tracker.json` by default) and queries public GitHub repositories in real time.
-  - Drag-and-drop URLs, paste newline/comma/space lists, or drop `.txt`/`.json` files into **Watchlist Dropzone** to track custom forks immediately.
+- **Discovery Tab (`PortWatch Tracker + GitHub Search`) & Project Mandy Spotlight**:
+  - Features **Project Mandy (`ProjectLeonida/mandy`)** (`FEATURED · LEONIDA CONTINUED`, GPL-3.0 static recompilation & Vulkan SPIR-V runtime for **Miami Simulator**) prominently at the top of **Repositories**, with 1-click **Save Locally**, **Activate Runtime (`project_mandy`)**, and commit inspection.
+  - Fetches live efforts, tools, and candidate forks from **PortWatch** (`https://portwatch-vi.xyz/data/tracker.json` by default) and queries public GitHub repositories in real time; drag-and-drop URLs, paste lists, or drop `.txt`/`.json` files into **Watchlist Dropzone** to track custom forks immediately.
 - **MegaFork Integration Studio**:
-  - Pick an upstream main (`Marvisak/VIctory`, `ItsNotRexed/Leonida`, `xcl-dev/xcl`, `ToLIManl/VIctory-Hydra`), cherry-pick or blend donor forks across AMD/NVIDIA/Xbox layers, run build scripts, and manage conflicts.
-- **Easy Forking (`Fork -> Track -> Build -> Launch -> Push`)**:
-  - Enter your fork's `owner/repo` (or full URL), update `origin` remote, export/import your portable **Edition Bundle** JSON, or use the **5-Stage Atomic Self-Updater** (stages & `py_compile`-validates updates before swapping, preserves `config.json`/`workspace/`/`.vicedeck.local.json`, backs up `.update_backup/` for **One-Click Rollback**, supports **Main Branch vs. Stable Releases** channels + live changelog preview, ETag-caches GitHub API quota, cleanly waits for port handoff via `--wait-pid`, and includes an automatic boot-failure watchdog rollback in `vicedeck_window.py`).
+  - Pick an upstream main (`ProjectLeonida/mandy`, `Marvisak/VIctory`, `ItsNotRexed/Leonida`, `xcl-dev/xcl`, `ToLIManl/VIctory-Hydra`), cherry-pick or blend donor forks across AMD/NVIDIA/Xbox layers, run build scripts, and manage conflicts.
+- **Local Repo Vault (`./workspace/repos/`) & Full Git Push Workflow**:
+  - Click **Save Local** on any tracked repository (or clone/initialize new repositories in **Developer Dashboard -> Git, Fork & Push**) to manage multiple local repos cleanly: create branches, add/update remotes, pull upstream, commit changes cleanly with automatic local git identity fallback, export working-tree ZIP archives, or push with ephemeral PAT authentication headers (never written to `.git/config`).
+- **Easy Forking & Emboldened Atomic Auto-Update (`Fork -> Track -> Build -> Launch -> Push`)**:
+  - When a new release or commit is sensed, ViceDeck surfaces a prominent **Auto-Update Banner** + pulsing topbar **`↻ Update Ready`** pill (with optional **Auto-Check** & **Auto-Apply Safe Updates** toggles). Updates stage, `py_compile`-validate, snapshot `.update_backup/` for **One-Click Rollback**, preserve `config.json`/`workspace/`/`.vicedeck.local.json`, hand off ports via `--wait-pid`, and recover automatically via boot watchdog rollback.
 
 ---
 
@@ -88,17 +90,19 @@ All warehouse installs create real active overlay files inside `./workspace/mods
   - Share patch notes, join custom `#channels`, connect remote friend URLs, and **Push Active Fork** directly to connected peers.
 - **Prebuilt Runtime Releases (`⬇ Download Release`)**:
   - In **Developer Dashboard -> Runtimes**, click **`⬇ Download Release`** next to any tracked runtime repository to fetch prebuilt Windows/archive binaries directly from GitHub Releases into `./workspace/runtimes/<id>/release-bin/` without requiring a full local C++/Rust toolchain.
-- **Agentic Integration & Shared Approval Gates**:
-  - Open **AI Assistant** anytime to run deterministic tool plans (`17` tools spanning repo search, cloning, prebuilt release downloads, building, preflight checks, warehouse installs, preset switching, game launching, and live diagnostic triage).
+- **My Agents, Friend Agents & Agentic Tooling (`19` Tools)**:
+  - Manage personal and friend agents inside **Developer Dashboard -> AI Workbench** (`openai_compat`, `vicedeck_peer`, or built-in offline `heuristic`). Ping endpoints, share secret-free Agent Cards into P2P chat (`Share Peer`), import friends' cards, and dispatch prompts directly—all agent API keys stay isolated inside `.vicedeck.local.json`.
+  - Run deterministic approval-gated tool plans across `19` tools spanning repo search, cloning (`save_repo_locally`), custom agent dispatch (`run_custom_agent`), prebuilt release downloads, building, preflight checks, warehouse installs, preset switching, game launching, and live diagnostic triage.
   - Write/destructive actions can optionally wait for multi-user confirmation in **Approvals & Living Folders** (Shared Folder Mode safely mirrors approved saves, mods, and runtime packages into your chosen shared folder).
 
 ---
 
-## 7. Replete Settings Reference (5 Sub-Tabs)
+## 7. Replete Settings Reference (6 Sub-Tabs)
 
-Go to **Settings** for full control across five focused sub-tabs:
+Go to **Settings** for full control across six focused sub-tabs:
 1. **Graphics & Launch**: Preset selector, Shader Backend, DLSS/FSR Upscaler, Raytracing Mode, FPS Cap, Texture Streaming Pool, Resolution Scale, Fullscreen/Windowed mode, Windows Process Priority, **Low-Overhead Game Mode**, **Pin Hybrid P-Cores**, **Session High-Performance Power Plan**, Custom CLI Flags, and **Preview Launch Command**.
 2. **Multiplayer & P2P**: P2P Nickname, Co-Op Role (`auto`/`host`/`client`), Dedicated P2P Port (`18430`), Optional Mesh Passphrase, Bind Port (`18435`), Peer Relay URL, Lobby Tickrate, NAT UPnP toggle, and UDP LAN Discovery toggle (`18429`).
 3. **Workspace & Preflight**: Game Executable, Runtime Binary / MegaFork selector, Mods Overlay, Workspace, Saves, Shader Cache (all with OS **Browse...** dialogs), **Shader Cache Hygiene & Driver-Change Guard** (**Pre-Warm** / **Archive & Purge**), **Export Diagnostic ZIP**, plus expanded **12-Point Launch Preflight Checklist** (`TdrDelay`, disk space, VRAM headroom, Game Mode/HAGS, VC++ Runtime, with copyable `Fix` hints).
-4. **App, Updates & Edition**: Custom Edition Name, Window Mode (`Auto` / `System Browser` / `Tray`), Auto-Open Browser, **Auto-Backup Saves Before Restore**, Dev Watch Logs, Upstream Update Repo + Branch + Channel (`branch`/`release`), GitHub Token (masked locally in `.vicedeck.local.json`), Shared Folder Mode, PortWatch Tracker URL, **Export/Import Edition Bundle**, and **Factory Reset**.
+4. **App, Updates & Edition**: Custom Edition Name, Window Mode (`Auto` / `System Browser` / `Tray`), Auto-Open Browser, **Auto-Check Updates**, **Auto-Apply Safe Updates**, **Auto-Backup Saves Before Restore**, Dev Watch Logs, Upstream Update Repo + Branch + Channel (`branch`/`release`), GitHub Token (masked locally in `.vicedeck.local.json`), Shared Folder Mode, PortWatch Tracker URL, **Export/Import Edition Bundle**, and **Factory Reset**.
 5. **Environment & CLI**: Direct `VD_*` / `VICTORY_*` environment override editor (key/value pairs + one-click delete chips), **Apply Preset Defaults**, **Preview Launch Command**, and masked Local Network Endpoint IP display for streamers.
+6. **Customize & Theme**: Live theme swatches (`Vice Neon`, `Mandy Cyber`, `Emerald Matrix`, `Sunset Gold`, `Crimson Stealth`), custom primary/secondary hex colors, compact/comfortable UI density, font scaling (`85%–120%`), personal hero branding, sidebar tab visibility toggles, and pinned Home quick-shortcut buttons.
