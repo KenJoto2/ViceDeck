@@ -188,3 +188,43 @@ def test_server_bad_python_rolls_back_and_restores(srv):
     assert _git(local, "rev-parse", "HEAD") == head0
     assert (local / "ui/c.js").read_text() == "let c = 'mine';\n"
     assert (local / "ui/new.js").read_text() == "let n = 'mine';\n"
+
+
+def test_server_unrelated_history_installs_files_and_moves_head(tmp_path, monkeypatch):
+    """A downloaded copy that was `git init`-ed has no shared history with upstream (Campton's case)."""
+    up = tmp_path / "up"
+    up.mkdir()
+    _git(up, "init", "-q", "-b", "main")
+    _w(up / "app/a.py", "A = 2\n")
+    _w(up / "app/new.py", "NEW = 1\n")
+    _w(up / ".gitignore", "workspace/\nconfig.json\n")
+    _commit(up, "upstream")
+    local = tmp_path / "dl"
+    local.mkdir()
+    _git(local, "init", "-q", "-b", "main")
+    _w(local / "app/a.py", "A = 1\n")
+    _w(local / ".gitignore", "workspace/\nconfig.json\n")
+    _commit(local, "2.1")
+    _w(local / "app/a.py", b"A = 2\r\n")      # already the new code, uncommitted
+    _w(local / "app/new.py", "NEW = 1\n")     # untracked new file, same as upstream
+    _w(local / "config.json", '{"keep": true}')
+    _w(local / "workspace/user/user_sources.json", "{}")
+    monkeypatch.setattr(server, "ROOT", local)
+    monkeypatch.setattr(server.STATE, "save_config", lambda *a, **k: None)
+    monkeypatch.setattr(server.STATE, "append_log", lambda *a, **k: None)
+    monkeypatch.setattr(server, "_update_progress", lambda *a, **k: None)
+    info = {"upstream": up.resolve().as_uri(), "branch": "main", "channel": "branch", "mode": "git", "local_sha": "", "remote_sha": "",
+            "update_available": True, "protected_paths": sorted(server.PROTECTED_USER_PATHS), "feed": ""}
+    monkeypatch.setattr(server, "check_launcher_update", lambda *a, **k: dict(info))
+    r = server.apply_launcher_self_update(restart=False)
+    assert r["ok"], r
+    assert _git(local, "rev-parse", "HEAD") == _git(up, "rev-parse", "HEAD")
+    assert _git(local, "status", "--porcelain", "--untracked-files=no") == ""
+    assert (local / "config.json").read_text() == '{"keep": true}'
+    assert (local / "workspace/user/user_sources.json").is_file()
+    # the next update is a normal fast-forward
+    _w(up / "app/a.py", "A = 3\n")
+    _commit(up, "next")
+    r = server.apply_launcher_self_update(restart=False)
+    assert r["ok"], r
+    assert (local / "app/a.py").read_text() == "A = 3\n"

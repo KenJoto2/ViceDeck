@@ -4539,8 +4539,9 @@ def apply_launcher_self_update(upstream_ovr: str = "", branch_ovr: str = "", res
             STATE.append_log(f"[self-update] Backed up {len(local['entries'])} locally changed file(s) to {aside.get('backup_rel')} (same as update: {len(local['same'])}, kept: {len(local['mine'])}, replaced: {len(local['both'])}).")
         _update_progress("backup", backup_id=f"git:{old_head[:10]}", message=f"Recording rollback point {old_head[:10]}…")
         _update_progress("applying", message="Fast-forwarding your checkout…")
-        rc_m, out_m = _run_git(ROOT, ["merge", "--ff-only", "FETCH_HEAD"], timeout=60)
-        if rc_m != 0:
+        unrelated = _run_git(ROOT, ["merge-base", "HEAD", "FETCH_HEAD"], timeout=20)[0] != 0
+        rc_m, out_m = (1, "unrelated histories") if unrelated else _run_git(ROOT, ["merge", "--ff-only", "FETCH_HEAD"], timeout=60)
+        if rc_m != 0 and not unrelated:
             _run_git(ROOT, ["merge", "--abort"], timeout=10)
             if aside:
                 updater.restore_local_changes(ROOT, aside, kinds=None)
@@ -4548,33 +4549,55 @@ def apply_launcher_self_update(upstream_ovr: str = "", branch_ovr: str = "", res
                 "ok": False,
                 "error": f"Your local ViceDeck history has diverged from {upstream} ({fetch_ref}), so a fast-forward update is impossible. No merge was made. Rebase or reset your checkout manually, or install a release ZIP. ({out_m[:120]})",
             }
-        new_head = _run_git(ROOT, ["rev-parse", "HEAD"], timeout=5)[1].strip()
-        _, diff_out = _run_git(ROOT, ["diff", "--name-only", old_head, new_head], timeout=20)
-        changed = [ln.strip() for ln in diff_out.splitlines() if ln.strip()]
-        kept_local: list[str] = []
-        if aside and local_policy != "discard":
-            kept_local = updater.restore_local_changes(ROOT, aside, kinds=("mine",))
-        compile_err = updater.compile_check_files(ROOT, changed + kept_local)
-        if compile_err:
-            rc_back, out_back = _run_git(ROOT, ["reset", "--keep", old_head], timeout=30)
-            back_note = "reverted to the previous version" if rc_back == 0 else f"REVERT FAILED ({out_back[:100]}); run: git reset --keep {old_head[:12]}"
-            if aside and rc_back == 0:
+        if unrelated:
+            # A folder that was `git init`-ed from a download shares no history with upstream. Install the
+            # fetched commit's files through the ZIP path (backup, syntax check, rollback), then point HEAD
+            # at it so later updates fast-forward normally. Nothing is merged; the old HEAD stays in the reflog.
+            if aside:
                 updater.restore_local_changes(ROOT, aside, kinds=None)
-                back_note += " and put your changed files back"
-            return {"ok": False, "error": f"Update failed the Python syntax check ({compile_err[:200]}); {back_note}."}
-        if aside:
-            local_summary.update(backup=aside.get("backup_rel", ""), kept=kept_local, replaced=list(local["both"]) if local_policy != "discard" else list(local["both"]) + list(local["mine"]))
-        updater.record_git_update(ROOT, old_head, new_head, branch)
-        try:
-            (ROOT / ".update_pending.json").write_text(
-                json.dumps({"mode": "git", "old_head": old_head, "new_head": new_head, "ts": time.time()}),
-                encoding="utf-8",
-            )
-        except OSError:
-            pass
-        backup_id = f"git:{old_head[:10]}"
-        updated_files = changed[:40] or ["git fast-forward complete"]
-        local_out = local_summary if aside else {}
+            zbytes = updater._git_bytes(ROOT, ["archive", "--format=zip", "--prefix=vicedeck/", "FETCH_HEAD"], timeout=180)
+            if not zbytes:
+                return {"ok": False, "error": "Could not package the fetched update. Nothing was changed."}
+            try:
+                apply_res = updater.stage_and_apply_zip_update(zbytes, ROOT, PROTECTED_USER_PATHS, progress=_update_progress)
+            except ValueError as exc:
+                return {"ok": False, "error": f"{exc} Nothing was changed."}
+            rc_mv, out_mv = _run_git(ROOT, ["reset", "--mixed", "-q", fetched], timeout=60)
+            STATE.append_log(f"[self-update] This folder's git history was unrelated to {upstream}; installed {fetched[:10]} as files and moved HEAD from {old_head[:10]} ({'ok' if rc_mv == 0 else out_mv[:80]}).")
+            kept_local = updater.restore_local_changes(ROOT, aside, kinds=("mine",)) if aside and local_policy != "discard" else []
+            if aside:
+                local_summary.update(backup=aside.get("backup_rel", ""), kept=kept_local, replaced=list(local["both"]) + ([] if local_policy != "discard" else list(local["mine"])))
+            updated_files = list(apply_res.get("updated_files") or [])
+            backup_id = str(apply_res.get("backup_id") or "")
+            local_out = local_summary if aside else {}
+        else:
+            new_head = _run_git(ROOT, ["rev-parse", "HEAD"], timeout=5)[1].strip()
+            _, diff_out = _run_git(ROOT, ["diff", "--name-only", old_head, new_head], timeout=20)
+            changed = [ln.strip() for ln in diff_out.splitlines() if ln.strip()]
+            kept_local: list[str] = []
+            if aside and local_policy != "discard":
+                kept_local = updater.restore_local_changes(ROOT, aside, kinds=("mine",))
+            compile_err = updater.compile_check_files(ROOT, changed + kept_local)
+            if compile_err:
+                rc_back, out_back = _run_git(ROOT, ["reset", "--keep", old_head], timeout=30)
+                back_note = "reverted to the previous version" if rc_back == 0 else f"REVERT FAILED ({out_back[:100]}); run: git reset --keep {old_head[:12]}"
+                if aside and rc_back == 0:
+                    updater.restore_local_changes(ROOT, aside, kinds=None)
+                    back_note += " and put your changed files back"
+                return {"ok": False, "error": f"Update failed the Python syntax check ({compile_err[:200]}); {back_note}."}
+            if aside:
+                local_summary.update(backup=aside.get("backup_rel", ""), kept=kept_local, replaced=list(local["both"]) if local_policy != "discard" else list(local["both"]) + list(local["mine"]))
+            updater.record_git_update(ROOT, old_head, new_head, branch)
+            try:
+                (ROOT / ".update_pending.json").write_text(
+                    json.dumps({"mode": "git", "old_head": old_head, "new_head": new_head, "ts": time.time()}),
+                    encoding="utf-8",
+                )
+            except OSError:
+                pass
+            backup_id = f"git:{old_head[:10]}"
+            updated_files = changed[:40] or ["git fast-forward complete"]
+            local_out = local_summary if aside else {}
     else:
         zip_url = info.get("zip_url") or f"https://github.com/{upstream}/archive/refs/heads/{branch}.zip"
         feed_zip = str(info.get("feed_zip_path") or "")
