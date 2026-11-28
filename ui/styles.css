@@ -1411,3 +1411,14 @@ body[data-settings-mode="advanced"] .settings-simple { display: none; }
 .nu-icon { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: var(--acc); background: color-mix(in srgb, var(--acc) 13%, transparent); }
 .nu-icon svg { width: 16px; height: 16px; }
 .nu-kicker { font-size: 10.5px; font-weight: 750; letter-spacing: 0.5px; text-transform: uppercase; color: var(--acc); margin-bottom: 2px; }
+
+/* Phase 15: recommended engine settings (launch-mode.js) */
+.launch-quick:empty { display: none; }
+.launch-quick { margin: 8px 0 10px; }
+.lq-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.lq-chip { font: inherit; font-size: 12px; padding: 6px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.04); color: inherit; cursor: pointer; }
+.lq-chip:hover { border-color: rgba(255,255,255,.3); }
+.lq-chip.active { border-color: var(--accent, #ff4fa3); background: rgba(255,79,163,.14); }
+.lq-rec { font-size: 10px; margin-left: 4px; padding: 1px 6px; border-radius: 999px; background: rgba(80,220,160,.18); color: #7be6b8; }
+.lq-note { font-size: 11px; margin-top: 6px; }
+.lq-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

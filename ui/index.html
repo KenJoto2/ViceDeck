@@ -1105,6 +1105,10 @@
                   <div class="ss-label"><strong>Graphics settings come from</strong><span>The engine's own tuned settings are the safest start.</span></div>
                   <select id="ssLaunchMode" class="grey-input" data-real="launchModeSel"></select>
                 </div>
+                <div class="ss-row hidden" id="ssQuickRow">
+                  <div class="ss-label"><strong>Engine settings</strong><span id="ssQuickNote">Ready-made settings for this engine.</span></div>
+                  <select id="ssQuickPreset" class="grey-input"></select>
+                </div>
                 <div class="ss-row" data-ss-row="ssPreset">
                   <div class="ss-label"><strong>Graphics profile</strong><span id="ssPresetNote">Matched to your graphics card.</span></div>
                   <select id="ssPreset" class="grey-input" data-real="settingPreset"></select>
@@ -1166,6 +1170,7 @@
                       </select>
                     </label>
                     <div id="launchModeNote" class="muted settings-reach-line"></div>
+                    <div id="launchQuickPresets" class="launch-quick"></div>
                     <div id="launchOverrides" class="launch-overrides"></div>
                     <div id="gpuFeaturesBox"></div>
                   </div>

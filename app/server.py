@@ -2959,7 +2959,7 @@ def start_background_job(kind: str, cmd: list[str], cwd: Path, env_extra: dict[s
             proc_env.update(env_extra)
         STATE.append_log(f"[job:{kind}] $ {' '.join(cmd)}")
         try:
-            STATE.job_proc = subprocess.Popen(cmd, cwd=str(cwd), env=proc_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, errors="replace", creationflags=_no_win_flag(), start_new_session=(os.name != "nt"))
+            STATE.job_proc = subprocess.Popen(cmd, cwd=str(cwd), env=proc_env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, errors="replace", creationflags=_no_win_flag(), start_new_session=(os.name != "nt"))
         except Exception as exc:
             STATE.job_proc = None
             game_alive = bool(STATE.game_proc and STATE.game_proc.poll() is None)
@@ -7019,7 +7019,47 @@ def runtime_launch_info(runtime_id: str = "") -> dict[str, Any]:
             "groups": runtime_adapters.load().get("groups", {}),
             "flags": (adapter or {}).get("flags") or {}, "overrides": runtime_adapters.clean_overrides(adapter, overrides) if adapter else {},
             "settings_file": (adapter or {}).get("settings_file", ""), "settings_menu": (adapter or {}).get("settings_menu", ""),
-            "note": runtime_adapters.describe(adapter, mode)}
+            "note": runtime_adapters.describe(adapter, mode), **_quick_presets_info(adapter, overrides)}
+
+
+def _quick_presets_info(adapter: dict[str, Any] | None, overrides: dict[str, Any]) -> dict[str, Any]:
+    """One-click settings for this engine (built from flags its author documents), the one matching the saved
+    overrides, and the one that fits this PC's graphics card best."""
+    if not adapter:
+        return {"quick_presets": [], "tools": [], "gpu_name": ""}
+    try:
+        gpu = playability.detect_gpu_once()
+    except Exception:
+        gpu = {}
+    gpu_name = str(gpu.get("gpu_name") or gpu.get("name") or "")
+    current = runtime_adapters.clean_overrides(adapter, overrides)
+    out, best = [], ""
+    for qp in adapter.get("quick_presets") or []:
+        ov = runtime_adapters.clean_overrides(adapter, qp.get("overrides") or {})
+        pat = str(qp.get("match") or "")
+        fits = bool(pat and gpu_name and re.search(pat, gpu_name, re.I))
+        if fits and not best:
+            best = str(qp.get("id"))
+        out.append({"id": qp.get("id"), "label": qp.get("label"), "note": qp.get("note", ""), "overrides": ov,
+                    "active": ov == current})
+    for qp in out:
+        qp["recommended"] = qp["id"] == best
+    tools = [{"id": t.get("id"), "label": t.get("label"), "note": t.get("note", "")} for t in adapter.get("tools") or []]
+    return {"quick_presets": out, "tools": tools, "gpu_name": gpu_name}
+
+
+def run_runtime_tool(runtime_id: str, tool_id: str) -> dict[str, Any]:
+    """Run one of the engine's own helper commands (e.g. `victory get-dlss`) as a background job, by the user's click."""
+    rt = STATE.get_runtime(runtime_id or None)
+    adapter = runtime_adapters.adapter_for(rt) or {}
+    tool = next((t for t in adapter.get("tools") or [] if t.get("id") == tool_id), None)
+    if not tool:
+        return {"ok": False, "error": "This game engine has no such helper."}
+    exe = _find_runtime_exe(rt)
+    if not exe.is_file():
+        return {"ok": False, "error": "Get the game engine first (Repositories or the setup's step 2)."}
+    args = [str(a) for a in tool.get("args") or []]
+    return start_background_job(f"engine:{tool_id}", [str(exe), *args], exe.parent)
 
 
 def set_runtime_launch(runtime_id: str, mode: str | None = None, overrides: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -9961,6 +10001,12 @@ class Handler(BaseHTTPRequestHandler):
             if not picked.get("ok") or not picked.get("path"):
                 return self._send_json(200, {"ok": False, "error": picked.get("error") or "No folder picked."})
             res = set_ffx_dir(str(picked["path"]))
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/runtime/tool":
+            try:
+                res = run_runtime_tool(str(body.get("runtime_id") or ""), str(body.get("tool") or ""))
+            except UnknownRuntimeError as e:
+                return self._send_json(400, {"ok": False, "error": str(e)})
             return self._send_json(200 if res.get("ok") else 400, res)
         if path in ("/api/runtime/launch", "/api/runtime/launch/set"):
             try:

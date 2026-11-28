@@ -33,6 +33,44 @@
     return `<div class="muted" style="font-size:11px;">Optional overrides (empty = the author's setting):</div>${parts.join("")}`;
   }
 
+  // Ready-made settings for this engine (app/runtime_adapters.json quick_presets): one click sets the overrides.
+  function quickHtml() {
+    const qps = info.quick_presets || [];
+    if (info.mode !== "native" || !qps.length) return "";
+    const chips = qps.map((q) => `<button type="button" class="lq-chip ${q.active ? "active" : ""}" data-qp="${h(q.id)}" title="${h(q.note)}">${h(q.label)}${q.recommended ? ' <span class="lq-rec">for your GPU</span>' : ""}</button>`).join("");
+    const act = qps.find((q) => q.active);
+    const tools = (info.tools || []).map((t) => `<button type="button" class="raised-btn raised-xs" data-rtool="${h(t.id)}" title="${h(t.note)}">${h(t.label)}</button>`).join("");
+    return `<div class="launch-ov-head">Recommended settings${info.gpu_name ? ` <span class="muted">· ${h(info.gpu_name)}</span>` : ""}</div>
+      <div class="lq-chips">${chips}</div>
+      <div class="muted lq-note">${h(act ? act.note : "Your own mix of the settings below.")}</div>
+      ${tools ? `<div class="lq-tools">${tools}</div>` : ""}`;
+  }
+
+  function renderSimpleQuick() {
+    const row = byId("ssQuickRow"), sel = byId("ssQuickPreset");
+    if (!row || !sel) return;
+    const qps = info?.mode === "native" ? (info.quick_presets || []) : [];
+    row.classList.toggle("hidden", !qps.length);
+    document.querySelector('[data-ss-row="ssPreset"]')?.classList.toggle("hidden", qps.length > 0);
+    if (!qps.length) return;
+    const act = qps.find((q) => q.active);
+    sel.innerHTML = (act ? "" : `<option value="">My own mix (Advanced)</option>`) +
+      qps.map((q) => `<option value="${h(q.id)}" ${q.active ? "selected" : ""}>${h(q.label)}${q.recommended ? " (for your GPU)" : ""}</option>`).join("");
+    const note = byId("ssQuickNote");
+    if (note) note.textContent = act ? act.note : "Ready-made settings for this engine.";
+  }
+
+  function applyQuick(id) {
+    const q = (info?.quick_presets || []).find((x) => x.id === id);
+    if (!q) return;
+    save({ overrides: { ...q.overrides } }).then(() => toast(`Engine settings: ${q.label}. Used from the next PLAY.`));
+  }
+
+  async function runTool(id) {
+    const r = await api("/api/runtime/tool", "POST", { runtime_id: info?.runtime_id || "", tool: id });
+    toast(r.ok ? "Started. Progress is in the Dev log; it is used from the next PLAY." : (r.error || "Could not start it."));
+  }
+
   function gpuHtml() {
     if (!gpu || !gpu.ok) return "";
     const rows = [];
@@ -67,6 +105,9 @@
     sel.querySelector('option[value="native"]').disabled = !info.has_native;
     byId("launchModeNote").textContent = info.note || "";
     byId("launchOverrides").innerHTML = overridesHtml();
+    const lq = byId("launchQuickPresets");
+    if (lq) lq.innerHTML = quickHtml();
+    renderSimpleQuick();
     if (typeof STATE !== "undefined" && STATE) STATE.active_launch_mode = info.mode;
     if (typeof renderNativeTruth === "function") renderNativeTruth();
     const g = byId("gpuFeaturesBox");
@@ -104,6 +145,7 @@
   }
 
   document.addEventListener("change", (e) => {
+    if (e.target?.id === "ssQuickPreset") { if (e.target.value) applyQuick(e.target.value); return; }
     if (e.target?.id === "launchModeSel") save({ mode: e.target.value });
     else if (e.target?.closest?.("#launchOverrides")) save({ overrides: collectOverrides() });
     else if (e.target?.id === "settingRuntime") setTimeout(load, 500);
@@ -126,6 +168,10 @@
   document.addEventListener("click", (e) => {
     const b = e.target?.closest?.("[data-gpu]");
     if (b && b.tagName === "BUTTON") { gpuAction(b.dataset.gpu); return; }
+    const qp = e.target?.closest?.("[data-qp]");
+    if (qp) { applyQuick(qp.dataset.qp); return; }
+    const tl = e.target?.closest?.("[data-rtool]");
+    if (tl) { runTool(tl.dataset.rtool); return; }
     if (e.target?.closest?.('[data-tab="settings"], [data-setsub="graphics"]')) setTimeout(load, 250);
   });
   window.vdLaunchMode = { load, render: () => render() };

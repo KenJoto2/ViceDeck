@@ -63,7 +63,75 @@
       "ffx_env": "VICTORY_FIDELITYFX_DIR",
       "ffx_need": "optional",
       "ffx_note": "Only for AMD FSR 3 frame generation (RTX 20/30 and non-NVIDIA cards). The runtime can also fetch AMD's files itself (victory.exe get-fsr).",
-      "menu_wins": true
+      "menu_wins": true,
+      "quick_presets": [
+        {
+          "id": "author",
+          "label": "Author's tuned settings",
+          "match": "",
+          "overrides": {},
+          "note": "Exactly what double-clicking victory.exe does. The safest start."
+        },
+        {
+          "id": "rtx2030_speed",
+          "label": "RTX 20/30 · 8 GB · Speed",
+          "match": "RTX\\s*(20|30)\\d\\d",
+          "overrides": {
+            "res": "1080to1440",
+            "dlss": "performance",
+            "fg_type": "fsr",
+            "texture_budget_mb": 4096
+          },
+          "note": "1080p scene upscaled to 1440p, DLSS Performance, AMD FSR 3 frame generation (RTX 20/30 have no DLSS frame generation), textures sized for 8 GB."
+        },
+        {
+          "id": "rtx2030_balanced",
+          "label": "RTX 20/30 · Balanced",
+          "match": "RTX\\s*(20|30)\\d\\d",
+          "overrides": {
+            "res": "1080to1440",
+            "dlss": "balanced",
+            "texture_budget_mb": 5120
+          },
+          "note": "1080p scene upscaled to 1440p with DLSS Balanced, no frame generation."
+        },
+        {
+          "id": "rtx4050_quality",
+          "label": "RTX 40/50 · Quality + frame gen",
+          "match": "RTX\\s*(40|50)\\d\\d",
+          "overrides": {
+            "res": "1440",
+            "dlss": "quality",
+            "framegen": "2",
+            "fg_type": "dlss"
+          },
+          "note": "Full 1440p, DLSS Quality and DLSS frame generation 2x."
+        },
+        {
+          "id": "low_end",
+          "label": "Low-end / laptop · Series S",
+          "match": "GTX|MX\\d|Laptop",
+          "overrides": {
+            "series_s": true,
+            "dlss": "performance"
+          },
+          "note": "The Series S profile (1280x720 inside) with DLSS Performance: the lightest start."
+        }
+      ],
+      "tools": [
+        {
+          "id": "get-dlss",
+          "args": ["get-dlss"],
+          "label": "Get NVIDIA DLSS files",
+          "note": "About 70 MB, once, from NVIDIA's own GitHub (github.com/NVIDIA-RTX/Streamline), under NVIDIA's licences. Needed for any DLSS setting."
+        },
+        {
+          "id": "get-fsr",
+          "args": ["get-fsr"],
+          "label": "Get AMD FSR 3 files",
+          "note": "About 30 MB, once, from AMD's own GitHub (FidelityFX SDK). Needed for FSR 3 frame generation on RTX 20/30 and other cards."
+        }
+      ]
     },
     "fxceless/victory-fork": {
       "verified": true,
@@ -117,14 +185,68 @@
           "group": "vram"
         }
       },
-      "menu_wins": true
+      "menu_wins": true,
+      "quick_presets": [
+        {
+          "id": "author",
+          "label": "Author's tuned settings",
+          "match": "",
+          "overrides": {},
+          "note": "Exactly what double-clicking victory.exe does. The safest start."
+        },
+        {
+          "id": "rtx2030_balanced",
+          "label": "RTX 20/30 · Balanced",
+          "match": "RTX\\s*(20|30)\\d\\d",
+          "overrides": {
+            "res": "1080to1440",
+            "dlss": "balanced",
+            "texture_budget_mb": 5120
+          },
+          "note": "1080p scene upscaled to 1440p with DLSS Balanced, no frame generation."
+        },
+        {
+          "id": "rtx4050_quality",
+          "label": "RTX 40/50 · Quality + frame gen",
+          "match": "RTX\\s*(40|50)\\d\\d",
+          "overrides": {
+            "res": "1440",
+            "dlss": "quality",
+            "framegen": "2"
+          },
+          "note": "Full 1440p, DLSS Quality and DLSS frame generation 2x."
+        },
+        {
+          "id": "low_end",
+          "label": "Low-end / laptop · Series S",
+          "match": "GTX|MX\\d|Laptop",
+          "overrides": {
+            "series_s": true,
+            "dlss": "performance"
+          },
+          "note": "The Series S profile (1280x720 inside) with DLSS Performance: the lightest start."
+        },
+        {
+          "id": "rtx2030_speed",
+          "label": "RTX 20/30 · 8 GB · Speed",
+          "match": "RTX\\s*(20|30)\\d\\d",
+          "overrides": {
+            "res": "1080to1440",
+            "dlss": "performance",
+            "texture_budget_mb": 4096
+          },
+          "note": "1080p scene upscaled to 1440p, DLSS Performance, textures sized for 8 GB."
+        }
+      ]
     },
     "Androtim/MiniVI": {
       "verified": false,
       "source": "scripts/play-minivi.ps1: 'victory run <exe> --execute --console series-s' with VICTORY_COMPOSE=1 (the CLI has no play command; checked on a local build 28 Nov 2026)",
       "native": ["{runtime_exe}", "run", "{game_exe}", "--execute", "--console", "series-s"],
       "native_label": "Runtime defaults (as scripts/play-minivi.ps1 starts it)",
-      "native_env": {"VICTORY_COMPOSE": "1"},
+      "native_env": {
+        "VICTORY_COMPOSE": "1"
+      },
       "env": "inherits",
       "flags": {}
     },
@@ -149,7 +271,25 @@
           "label": "Console model (author default series-x)",
           "group": "picture"
         }
-      }
+      },
+      "quick_presets": [
+        {
+          "id": "author",
+          "label": "Author's tuned settings",
+          "match": "",
+          "overrides": {},
+          "note": "The author's start (Series X)."
+        },
+        {
+          "id": "series_s",
+          "label": "Lighter · Series S",
+          "match": "",
+          "overrides": {
+            "console": "series-s"
+          },
+          "note": "The Series S profile: faster, softer picture. Best for 8 GB cards and laptops."
+        }
+      ]
     },
     "PastiiJay/klbf-lab": {
       "verified": true,
@@ -199,7 +339,46 @@
         "max_s": 900,
         "note": "Needs the BM-v1 save in slot 1 (morning, laundry room, fishing book in hand). Press Continue, touch nothing; the game exits by itself after the result card.",
         "source": "docs/klbf/BENCH-BM-V1.md"
-      }
+      },
+      "quick_presets": [
+        {
+          "id": "author",
+          "label": "Author's tuned settings",
+          "match": "",
+          "overrides": {},
+          "note": "The author's start (Series S profile)."
+        },
+        {
+          "id": "amd_safe",
+          "label": "AMD · Safe",
+          "match": "Radeon|AMD",
+          "overrides": {
+            "console": "series-s",
+            "ffx_simple": true
+          },
+          "note": "Series S profile with the simple FidelityFX path: the most stable start on RDNA 2/3."
+        },
+        {
+          "id": "amd_fsr_fg",
+          "label": "AMD · FSR 3 frame gen",
+          "match": "RX\\s*(6|7|9)\\d\\d\\d",
+          "overrides": {
+            "console": "series-s",
+            "framegen": true
+          },
+          "note": "Series S profile with AMD FSR 3 frame generation. Needs the AMD FidelityFX SDK folder (see below)."
+        },
+        {
+          "id": "amd_8gb",
+          "label": "AMD · 8 GB VRAM",
+          "match": "",
+          "overrides": {
+            "console": "series-s",
+            "texture_budget_mb": 4096
+          },
+          "note": "Textures sized for 8 GB cards."
+        }
+      ]
     },
     "ToLIManl/VIctory-Hydra": {
       "verified": true,
@@ -233,7 +412,35 @@
         "max_s": 1200,
         "note": "Load into the world as usual; the runtime measures by itself once 3D gameplay is on screen and then exits.",
         "source": "crates/victory-gpu/src/bench.rs"
-      }
+      },
+      "quick_presets": [
+        {
+          "id": "author",
+          "label": "Author's tuned settings",
+          "match": "",
+          "overrides": {},
+          "note": "The author's start (Series X)."
+        },
+        {
+          "id": "series_s",
+          "label": "Lighter · Series S",
+          "match": "",
+          "overrides": {
+            "console": "series-s"
+          },
+          "note": "The Series S profile: faster, softer picture. Best for 8 GB cards and laptops."
+        },
+        {
+          "id": "vram8",
+          "label": "8 GB VRAM",
+          "match": "",
+          "overrides": {
+            "console": "series-s",
+            "texture_budget_mb": 4096
+          },
+          "note": "Series S profile with textures sized for 8 GB."
+        }
+      ]
     },
     "rorodev6/victory-nvidia-megafork": {
       "verified": true,
@@ -248,7 +455,25 @@
           "label": "Console model (author default series-x)",
           "group": "picture"
         }
-      }
+      },
+      "quick_presets": [
+        {
+          "id": "author",
+          "label": "Author's tuned settings",
+          "match": "",
+          "overrides": {},
+          "note": "The author's start (Series X)."
+        },
+        {
+          "id": "series_s",
+          "label": "Lighter · Series S",
+          "match": "",
+          "overrides": {
+            "console": "series-s"
+          },
+          "note": "The Series S profile: faster, softer picture. Best for 8 GB cards and laptops."
+        }
+      ]
     },
     "stellarr-studio/kelvaroq": {
       "verified": false,

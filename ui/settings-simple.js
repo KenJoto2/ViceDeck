@@ -48,6 +48,9 @@
     const note = byId("ssPresetNote");
     if (note) note.textContent = native ? "Not used right now: the engine is using its own tuned settings." : "Matched to your graphics card.";
     byId("ssPreset")?.classList.toggle("ss-off", !!native);
+    // The engine's ready-made settings (launch-mode.js) replace the profile picker while it would not apply.
+    const quick = byId("ssQuickRow");
+    if (quick && !quick.classList.contains("hidden")) document.querySelector('[data-ss-row="ssPreset"]')?.classList.add("hidden");
   }
 
   function onSimpleChange(e) {

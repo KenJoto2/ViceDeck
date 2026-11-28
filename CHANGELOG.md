@@ -5,6 +5,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for `launcher_version` (in `app/config.example.json`).
 Release tags (`vX.Y.Z`) trigger `.github/workflows/release.yml`.
 
+## [Unreleased] — Phase 15: recommended NVIDIA and AMD settings that the engine really reads
+
+### Added
+- **Recommended settings per game engine** (Settings > Graphics, and "Engine settings" in Simple view). One click picks a ready-made mix built only from options the engine's author documents, so nothing is a placebo:
+  - VIctory-NVIDIA and fxceless: Author's tuned settings, RTX 20/30 · 8 GB · Speed (1080p upscaled to 1440p, DLSS Performance, FSR 3 frame generation), RTX 20/30 · Balanced, RTX 40/50 · Quality + frame gen, Low-end / laptop · Series S.
+  - KLBF Lab (AMD): Safe, FSR 3 frame gen, 8 GB VRAM. Hydra, Marvisak and the NVIDIA megafork: Series X / Series S / 8 GB.
+  - The pick that fits your graphics card is marked "for your GPU".
+- **Get NVIDIA DLSS files / Get AMD FSR 3 files** buttons run the engine's own `get-dlss` / `get-fsr` (from NVIDIA's and AMD's GitHub) when you click them.
+
+### Fixed
+- In Simple view the "Graphics profile" picker is replaced by the engine's own settings while the engine uses them, because ViceDeck profiles have no effect then.
+- Background jobs get no console input, so a helper that asks a question can't hang either.
+
 ## [Unreleased] — Phase 14: the game starts again, and ViceDeck says what is really happening
 
 ### Fixed
