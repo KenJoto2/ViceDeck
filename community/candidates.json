@@ -1,6 +1,1462 @@
 {
   "schema_version": 1,
   "about": "Review-only repos found by .github/workflows/discover.yml (tools/discover_candidates.py). Never auto-accepted; suggest one to add it.",
-  "generated_at": "",
-  "candidates": []
+  "generated_at": "2026-11-28",
+  "candidates": [
+    {
+      "repo": "vanshb03/Summer2027-Internships",
+      "url": "https://github.com/vanshb03/Summer2027-Internships",
+      "description": "Collection of Summer, Fall, Spring 2027 tech internships!",
+      "stars": 9195,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "MIT",
+      "topics": [
+        "fall-2025",
+        "fall-2026",
+        "github",
+        "internship",
+        "internships",
+        "job-search",
+        "job-search-tools",
+        "jobs"
+      ],
+      "matched": [
+        "miami simulator"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 9195
+      }
+    },
+    {
+      "repo": "jhaizhou-ops/S2Arm",
+      "url": "https://github.com/jhaizhou-ops/S2Arm",
+      "description": "Run your own Switch games natively on iPhone, iPad and Mac: game code rewritten to ARM64, graphics direct to Metal, one app for the whole library. Bring your own games and keys. 把你自己的 Switch 游戏原生带到 iP",
+      "stars": 3984,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "Apache-2.0",
+      "topics": [
+        "apple-silicon",
+        "arm64",
+        "game-porting",
+        "ios",
+        "ipados",
+        "macos",
+        "metal",
+        "s2arm"
+      ],
+      "matched": [
+        "topic:static-recompilation"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 3984
+      }
+    },
+    {
+      "repo": "gmh5225/awesome-game-security",
+      "url": "https://github.com/gmh5225/awesome-game-security",
+      "description": "awesome game security [Welcome to PR]",
+      "stars": 3786,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "MIT",
+      "topics": [
+        "android",
+        "anti",
+        "anticheat",
+        "antidebug",
+        "awesome",
+        "blockchain",
+        "cheat",
+        "debug"
+      ],
+      "matched": [
+        "xbox compat layer",
+        "xenia",
+        "victory runtime",
+        "static recompilation xbox"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 3786
+      }
+    },
+    {
+      "repo": "vanshb03/New-Grad-2027",
+      "url": "https://github.com/vanshb03/New-Grad-2027",
+      "description": "2026 & 2027 New grad full-time roles in SWE, Quant, and PM.",
+      "stars": 2708,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "MIT",
+      "topics": [
+        "2027",
+        "2027-graduates",
+        "college",
+        "full-time",
+        "full-time-jobs-canada",
+        "fulltime",
+        "jobs",
+        "newgrad"
+      ],
+      "matched": [
+        "miami simulator"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 2708
+      }
+    },
+    {
+      "repo": "Recol/DLSS-Updater",
+      "url": "https://github.com/Recol/DLSS-Updater",
+      "description": "What if you could update all the games that are detected on your system?",
+      "stars": 1222,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "AGPL-3.0",
+      "topics": [],
+      "matched": [
+        "xbox compat layer"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 1222
+      }
+    },
+    {
+      "repo": "xenia-manager/xenia-manager",
+      "url": "https://github.com/xenia-manager/xenia-manager",
+      "description": "Xenia Manager is a tool that tries to make using Xenia Emulator easier.",
+      "stars": 1116,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-25",
+      "license": "BSD-3-Clause",
+      "topics": [
+        "csharp",
+        "emulation",
+        "modding",
+        "xbox",
+        "xbox360",
+        "xenia"
+      ],
+      "matched": [
+        "topic:xenia"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 1116
+      }
+    },
+    {
+      "repo": "raymondchins/Bridgeplay",
+      "url": "https://github.com/raymondchins/Bridgeplay",
+      "description": "Free fork of NotProton: Windows Steam games in Mac Steam, on CodeWeavers' Wine and Apple's Game Porting Toolkit",
+      "stars": 1073,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "GPL-3.0",
+      "topics": [
+        "apple-silicon",
+        "d3dmetal",
+        "dxmt",
+        "dxvk",
+        "game-porting-toolkit",
+        "gptk",
+        "mac-gaming",
+        "macos"
+      ],
+      "matched": [
+        "xbox compat layer"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 1073
+      }
+    },
+    {
+      "repo": "Dittobyte/Recompia",
+      "url": "https://github.com/Dittobyte/Recompia",
+      "description": "A cozy life-simulation and sandbox builder with fantastical creatures (Switch 2), recompiled to run natively on Windows, Linux and macOS. Multiplayer, all events, modding, enhancements and more.",
+      "stars": 1069,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "GPL-3.0",
+      "topics": [
+        "linux",
+        "macos",
+        "native",
+        "recomp",
+        "recompia",
+        "recompilation",
+        "static-recompilation",
+        "windows"
+      ],
+      "matched": [
+        "topic:static-recompilation"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 1069
+      }
+    },
+    {
+      "repo": "Carter54git/Ultimate-Catalog-Of-Web-Game-Ports",
+      "url": "https://github.com/Carter54git/Ultimate-Catalog-Of-Web-Game-Ports",
+      "description": "Greatest Games Web Ports",
+      "stars": 874,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-26",
+      "license": "",
+      "topics": [],
+      "matched": [
+        "miami simulator"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 874
+      }
+    },
+    {
+      "repo": "fengyiqicoder/awesome-fable-5.2",
+      "url": "https://github.com/fengyiqicoder/awesome-fable-5.2",
+      "description": "Games, 3D worlds and web pages built with Claude Fable 5.2 that you can actually open — 258 live works (every link checked) + 157 video demos, each with a GIF preview and creator credit. Updated daily",
+      "stars": 807,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "CC0-1.0",
+      "topics": [
+        "ai-generated",
+        "anthropic",
+        "awesome",
+        "awesome-list",
+        "browser-games",
+        "claude",
+        "claude-fable",
+        "fable-5-2"
+      ],
+      "matched": [
+        "miami simulator"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 807
+      }
+    },
+    {
+      "repo": "trackawesomelist/trackawesomelist",
+      "url": "https://github.com/trackawesomelist/trackawesomelist",
+      "description": "Track 500+ Awesome List Updates, Track it - not just star it!",
+      "stars": 709,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-27",
+      "license": "MIT",
+      "topics": [
+        "awesome",
+        "awesome-list",
+        "track",
+        "trending"
+      ],
+      "matched": [
+        "xbox compat layer"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 709
+      }
+    },
+    {
+      "repo": "GerbilSoft/rom-properties",
+      "url": "https://github.com/GerbilSoft/rom-properties",
+      "description": "ROM Properties Page shell extension",
+      "stars": 675,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "GPL-2.0",
+      "topics": [
+        "3ds",
+        "amiibo",
+        "dreamcast",
+        "gameboy",
+        "mega-drive",
+        "n64",
+        "nds",
+        "nes"
+      ],
+      "matched": [
+        "xenia"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 675
+      }
+    },
+    {
+      "repo": "xenia-canary/game-patches",
+      "url": "https://github.com/xenia-canary/game-patches",
+      "description": "Game patches for the Xenia emulator",
+      "stars": 642,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-23",
+      "license": "",
+      "topics": [
+        "game-modding",
+        "game-mods",
+        "game-reversing",
+        "modding",
+        "modding-games",
+        "reverse-engineering",
+        "xbox",
+        "xbox-360"
+      ],
+      "matched": [
+        "topic:xenia"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 642
+      }
+    },
+    {
+      "repo": "The412Banner/Bannerlator",
+      "url": "https://github.com/The412Banner/Bannerlator",
+      "description": "Bannerlator — run Windows PC games and apps on Android (Wine + Box64/86). A personal, community-driven continuation of the discontinued Winlator Star Bionic project. GitHub Actions builds + releases.",
+      "stars": 570,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "GPL-3.0",
+      "topics": [],
+      "matched": [
+        "xbox compat layer"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 570
+      }
+    },
+    {
+      "repo": "nostlan/nostlan",
+      "url": "https://github.com/nostlan/nostlan",
+      "description": "The nostalgia launcher for video game emulators",
+      "stars": 513,
+      "growth_7d": 0,
+      "pushed_at": "2026-08-14",
+      "license": "",
+      "topics": [
+        "bsnes",
+        "cemu",
+        "cemu-launcher",
+        "citra",
+        "dolphin",
+        "emulator-frontend",
+        "game-launcher",
+        "gamecube"
+      ],
+      "matched": [
+        "topic:xenia"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 513
+      }
+    },
+    {
+      "repo": "metrist38/fefw-recomp",
+      "url": "https://github.com/metrist38/fefw-recomp",
+      "description": "Native Windows PC port of Fire Emblem: Fortune's Weave by static recompilation. Bring your own dump; no game files included.",
+      "stars": 491,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "GPL-3.0",
+      "topics": [],
+      "matched": [
+        "static recompilation xbox"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 491
+      }
+    },
+    {
+      "repo": "yozander2009-stack/Metroid-Dread-Recomp",
+      "url": "https://github.com/yozander2009-stack/Metroid-Dread-Recomp",
+      "description": "Static recompilation of Metroid Dread (Switch, 2.1.0) for Windows, Linux and Steam Deck. Bring your own dump: no game files, keys or dumping tools included.",
+      "stars": 489,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "Apache-2.0",
+      "topics": [
+        "metroid-dread",
+        "nintendo-switch",
+        "opengl",
+        "pc-port",
+        "recompilation",
+        "static-recompilation",
+        "steam-deck",
+        "vulkan"
+      ],
+      "matched": [
+        "topic:static-recompilation"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 489
+      }
+    },
+    {
+      "repo": "Dominic789654/awesome-deepseek-harness",
+      "url": "https://github.com/Dominic789654/awesome-deepseek-harness",
+      "description": "A curated list of plugins, skills, MCP servers, patch/profile layers, orchestrators & UIs for DeepSeek Harness (DSH). Visualization · PPT · Coding · Agents · Loops (auto-research) and more. #dsh",
+      "stars": 446,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "",
+      "topics": [
+        "agent",
+        "awesome-list",
+        "deepseek",
+        "dsh",
+        "llm",
+        "mcp",
+        "plugins",
+        "typescript"
+      ],
+      "matched": [
+        "xbox compat layer"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 446
+      }
+    },
+    {
+      "repo": "RetroPortingToolKit/psxrecomp",
+      "url": "https://github.com/RetroPortingToolKit/psxrecomp",
+      "description": "Sony PlayStation game static recompiler ecosystem · Part of the R.A.I.D. community",
+      "stars": 436,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "",
+      "topics": [],
+      "matched": [
+        "static recompilation xbox"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 436
+      }
+    },
+    {
+      "repo": "dazacode/vilauncher",
+      "url": "https://github.com/dazacode/vilauncher",
+      "description": "VILauncher by the VIPortLive team: install, update and play community game projects. You bring your own game build.",
+      "stars": 425,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "GPL-3.0",
+      "topics": [
+        "game-tools",
+        "gta",
+        "launcher",
+        "rockstar",
+        "rockstar-games",
+        "rockstargames",
+        "rust",
+        "tauri"
+      ],
+      "matched": [
+        "victory runtime"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 425
+      }
+    },
+    {
+      "repo": "BrinooTk/PS5X360",
+      "url": "https://github.com/BrinooTk/PS5X360",
+      "description": "Experimental Xbox 360 emulator for PlayStation 5, built on Xenia Canary with native audio, DualSense input and RADV Vulkan graphics.",
+      "stars": 424,
+      "growth_7d": 0,
+      "pushed_at": "2026-10-22",
+      "license": "MIT",
+      "topics": [
+        "emulator",
+        "homebrew",
+        "ps5",
+        "xbox360",
+        "xenia"
+      ],
+      "matched": [
+        "topic:xenia"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 424
+      }
+    },
+    {
+      "repo": "gamboozino/ngbrecomp",
+      "url": "https://github.com/gamboozino/ngbrecomp",
+      "description": "Ninja Gaiden Black (Xbox, 2005) statically recompiled into native Linux, Windows and Android, drawn by its own Vulkan renderer. A steady 60 fps, widescreen and ultrawide, keyboard and mouse, touch con",
+      "stars": 406,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "GPL-3.0",
+      "topics": [
+        "android",
+        "linux",
+        "ninja-gaiden",
+        "pc-port",
+        "recompilation",
+        "static-recompilation",
+        "steam-deck",
+        "vulkan"
+      ],
+      "matched": [
+        "topic:static-recompilation"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 406
+      }
+    },
+    {
+      "repo": "scarletnx/ScarletNX",
+      "url": "https://github.com/scarletnx/ScarletNX",
+      "description": "Static ARM64 to x86 recompiler (GPLv3)",
+      "stars": 368,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "GPL-3.0",
+      "topics": [
+        "aarch64",
+        "arm64",
+        "binary-translation",
+        "emulation",
+        "gba",
+        "hle",
+        "llvm",
+        "recompiler"
+      ],
+      "matched": [
+        "topic:static-recompilation"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 368
+      }
+    },
+    {
+      "repo": "gamboozino/ng2recomp",
+      "url": "https://github.com/gamboozino/ng2recomp",
+      "description": "Ninja Gaiden II (Xbox 360, 2008) statically recompiled into native Linux and Windows builds, drawn by its own Vulkan renderer. A steady 60 fps, up to 8x render scale, widescreen and ultrawide, keyboar",
+      "stars": 360,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "GPL-3.0",
+      "topics": [
+        "linux",
+        "ninja-gaiden",
+        "pc-port",
+        "recompilation",
+        "static-recompilation",
+        "steam-deck",
+        "vulkan",
+        "windows"
+      ],
+      "matched": [
+        "xenia",
+        "topic:static-recompilation"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 360
+      }
+    },
+    {
+      "repo": "yibie/awesome-rea",
+      "url": "https://github.com/yibie/awesome-rea",
+      "description": "A curated list of AI-assisted reverse engineering: decompilation, recompilation and native ports, with how each project verifies correctness",
+      "stars": 332,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "",
+      "topics": [],
+      "matched": [
+        "xbox compat layer",
+        "static recompilation xbox"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 332
+      }
+    },
+    {
+      "repo": "Mason363/NumPlay",
+      "url": "https://github.com/Mason363/NumPlay",
+      "description": "Games for graphing calculators: NumWorks, TI-Nspire CX, Casio fx-CG50 and TI-84 Plus CE. Balatro, Celeste, Hollow Knight, Minecraft and more.",
+      "stars": 326,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-27",
+      "license": "GPL-3.0",
+      "topics": [
+        "calculator",
+        "calculator-games",
+        "casio",
+        "chess",
+        "crossy-road",
+        "drive-mad",
+        "fx-cg50",
+        "games"
+      ],
+      "matched": [
+        "miami simulator"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 326
+      }
+    },
+    {
+      "repo": "vyanhursky/DefJamFFNY-recomp",
+      "url": "https://github.com/vyanhursky/DefJamFFNY-recomp",
+      "description": "Def Jam: Fight for NY PC port — static recompilation of the original Xbox game for native Windows and macOS (Direct3D 11 / Vulkan). Bring your own game dump.",
+      "stars": 293,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "",
+      "topics": [
+        "apple-silicon",
+        "cpp",
+        "def-jam",
+        "def-jam-fight-for-ny",
+        "direct3d11",
+        "game-port",
+        "game-preservation",
+        "macos"
+      ],
+      "matched": [
+        "topic:static-recompilation"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 293
+      }
+    },
+    {
+      "repo": "igawa6/eden-duo-companions",
+      "url": "https://github.com/igawa6/eden-duo-companions",
+      "description": "",
+      "stars": 233,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "GPL-3.0",
+      "topics": [],
+      "matched": [
+        "victory runtime"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 233
+      }
+    },
+    {
+      "repo": "discoverhubgroup/product-weekly-rank",
+      "url": "https://github.com/discoverhubgroup/product-weekly-rank",
+      "description": "discover weekly product :每周top20产品,提供GitHub趋势,每周一 8点更新",
+      "stars": 217,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-24",
+      "license": "",
+      "topics": [
+        "github",
+        "productivity",
+        "ranking",
+        "trending",
+        "weekly"
+      ],
+      "matched": [
+        "leonida recomp"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 217
+      }
+    },
+    {
+      "repo": "rigaz29/Ascension-R",
+      "url": "https://github.com/rigaz29/Ascension-R",
+      "description": "God of War: Ascension PC port: an unofficial, native Windows port of the PS3 game by static recompilation, no emulator. No game files included: you build it from your own copy.",
+      "stars": 203,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "",
+      "topics": [
+        "directx12",
+        "game-port",
+        "game-preservation",
+        "god-of-war",
+        "god-of-war-ascension",
+        "pc-gaming",
+        "pc-port",
+        "playstation-3"
+      ],
+      "matched": [
+        "topic:static-recompilation"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 203
+      }
+    },
+    {
+      "repo": "mstan/SuperMarioWorldRecomp",
+      "url": "https://github.com/mstan/SuperMarioWorldRecomp",
+      "description": "Super Mario World recompiled for the Super Nintendo using snesrecomp · Part of the R.A.I.D. community",
+      "stars": 198,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "",
+      "topics": [],
+      "matched": [
+        "static recompilation xbox"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 198
+      }
+    },
+    {
+      "repo": "TanookiStudios/decomp-buddy",
+      "url": "https://github.com/TanookiStudios/decomp-buddy",
+      "description": "Decomp Buddy: set up fan-made PC ports and decomps of your games from your own game files. Free, GPL-3.0. Downloads: https://decompbuddy.com",
+      "stars": 197,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "GPL-3.0",
+      "topics": [
+        "decomp",
+        "decompilation",
+        "electron",
+        "emulation",
+        "game-installer",
+        "game-launcher",
+        "linux",
+        "macos"
+      ],
+      "matched": [
+        "topic:static-recompilation"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 197
+      }
+    },
+    {
+      "repo": "santiquiroz/gears-of-war-2-pc-port",
+      "url": "https://github.com/santiquiroz/gears-of-war-2-pc-port",
+      "description": "Gears of War 2 native PC port: the Xbox 360 game statically recompiled to x64 (not an emulator). 1440p/4K, FSR, 4K texture packs, keyboard & mouse, Android in progress. Bring your own copy.",
+      "stars": 196,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-27",
+      "license": "BSD-3-Clause",
+      "topics": [
+        "android",
+        "cpp",
+        "fidelityfx",
+        "fsr",
+        "game-preservation",
+        "gears-of-war",
+        "gears-of-war-2",
+        "native-port"
+      ],
+      "matched": [
+        "topic:xenia"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 196
+      }
+    },
+    {
+      "repo": "jobright-ai/2026-Data-Analysis-New-Grad",
+      "url": "https://github.com/jobright-ai/2026-Data-Analysis-New-Grad",
+      "description": "Collection of 2026 New Grad Jobs in Data Analysis!",
+      "stars": 192,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "",
+      "topics": [],
+      "matched": [
+        "xenia"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 192
+      }
+    },
+    {
+      "repo": "sp00nznet/pcrecomp",
+      "url": "https://github.com/sp00nznet/pcrecomp",
+      "description": "The unified toolbox for tearing apart old PC software and putting it back together, better.",
+      "stars": 183,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "MIT",
+      "topics": [],
+      "matched": [
+        "xbox compat layer",
+        "static recompilation xbox"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 183
+      }
+    },
+    {
+      "repo": "TekRantGaming/Battlefield-1943-Reborn",
+      "url": "https://github.com/TekRantGaming/Battlefield-1943-Reborn",
+      "description": "Battlefield 1943 Reborn: the Xbox 360 game running natively on PC, with its online multiplayer restored. Releases and server packages.",
+      "stars": 182,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "GPL-3.0",
+      "topics": [],
+      "matched": [
+        "xenia",
+        "static recompilation xbox"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 182
+      }
+    },
+    {
+      "repo": "HectorHHZ/llm-honing",
+      "url": "https://github.com/HectorHHZ/llm-honing",
+      "description": "",
+      "stars": 181,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "Apache-2.0",
+      "topics": [],
+      "matched": [
+        "victory runtime"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 181
+      }
+    },
+    {
+      "repo": "dreamworkhq/Tech-Internships-2027",
+      "url": "https://github.com/dreamworkhq/Tech-Internships-2027",
+      "description": "2026–2027 tech internships in the US, updated daily. Software engineering, data science, security, product, and design intern roles.",
+      "stars": 164,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "MIT",
+      "topics": [
+        "careers",
+        "computer-science",
+        "hiring",
+        "internship",
+        "internships",
+        "internships-2027",
+        "job-search",
+        "jobboard"
+      ],
+      "matched": [
+        "miami simulator"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 164
+      }
+    },
+    {
+      "repo": "Stereopticon-Org/wiz3D",
+      "url": "https://github.com/Stereopticon-Org/wiz3D",
+      "description": "A universal stereoscopic 3D wrapper for DirectX, OpenGL, AMD HD3D and Nvidia 3D Vision. Based on iZ3D.",
+      "stars": 163,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-24",
+      "license": "LGPL-2.1",
+      "topics": [],
+      "matched": [
+        "miami simulator"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 163
+      }
+    },
+    {
+      "repo": "kirklandsig/halo2-decompiled",
+      "url": "https://github.com/kirklandsig/halo2-decompiled",
+      "description": "Halo 2 decompilation (decomp) for the original Xbox: a matching decompilation of the retail game into C/C++ source, rebuilt byte for byte, toward native PC, Linux and handheld ports. Contributors welc",
+      "stars": 162,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "GPL-3.0",
+      "topics": [
+        "bungie",
+        "cpp",
+        "decomp",
+        "decompilation",
+        "game-decompilation",
+        "game-preservation",
+        "halo",
+        "halo-2"
+      ],
+      "matched": [
+        "static recompilation xbox"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 162
+      }
+    },
+    {
+      "repo": "DereC4/internships-and-newgrad",
+      "url": "https://github.com/DereC4/internships-and-newgrad",
+      "description": "I used this during college, to save time, so maybe it will help you too! My own aggregated, deduplicated list of 2027-2028 Tech Internships and New Grad positions.",
+      "stars": 139,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "MIT",
+      "topics": [
+        "college",
+        "computer-science",
+        "cs-internship",
+        "data-science",
+        "hiring",
+        "intern",
+        "internship",
+        "internships"
+      ],
+      "matched": [
+        "miami simulator"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 139
+      }
+    },
+    {
+      "repo": "3bdalra7manm2o-hub/leonida-gta-vi-recompilation",
+      "url": "https://github.com/3bdalra7manm2o-hub/leonida-gta-vi-recompilation",
+      "description": "Leonida Recompilation: Build the Ultimate GTA VI Experience",
+      "stars": 138,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "MIT",
+      "topics": [
+        "github-leonida",
+        "gta-6-leonida",
+        "gta-6-native-pc",
+        "gta-6-open-source",
+        "gta-6-pc-port",
+        "gta-6-port",
+        "gta-6-recomp",
+        "gta-6-recompilation"
+      ],
+      "matched": [
+        "leonida recomp",
+        "static recompilation xbox"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 138
+      }
+    },
+    {
+      "repo": "YUJI296/call-of-duty-3-tools",
+      "url": "https://github.com/YUJI296/call-of-duty-3-tools",
+      "description": "Call of Duty 3 Tools: Visual Asset Flow and Format Notes",
+      "stars": 136,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "",
+      "topics": [
+        "asr",
+        "birefnet",
+        "cod3",
+        "fbx",
+        "game-ripping",
+        "google-colab",
+        "help-wanted",
+        "hexane-engine"
+      ],
+      "matched": [
+        "xenia",
+        "topic:xenia"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 136
+      }
+    },
+    {
+      "repo": "Frank-ZY-Dou/awesome-ai-3d-modeling-robotics",
+      "url": "https://github.com/Frank-ZY-Dou/awesome-ai-3d-modeling-robotics",
+      "description": "Source-linked examples of AI models used for 3D modeling, industrial design and CAD, and robot control, with archived media and the model named for every case",
+      "stars": 98,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-27",
+      "license": "",
+      "topics": [
+        "3d-modeling",
+        "ai-for-design",
+        "awesome-list",
+        "cad",
+        "computational-design",
+        "llm",
+        "robotics"
+      ],
+      "matched": [
+        "miami simulator"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 98
+      }
+    },
+    {
+      "repo": "mstan/ZeldaAlttPSNESRecomp",
+      "url": "https://github.com/mstan/ZeldaAlttPSNESRecomp",
+      "description": "The Legend of Zelda: A Link to the Past recompiled for the Super Nintendo using snesrecomp · Part of the R.A.I.D. community",
+      "stars": 95,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "",
+      "topics": [],
+      "matched": [
+        "static recompilation xbox"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 95
+      }
+    },
+    {
+      "repo": "HenryKun55/celosia",
+      "url": "https://github.com/HenryKun55/celosia",
+      "description": "Native port of Shadow of the Colossus (PS2) to macOS and PS Vita: static recompilation with PS2Recomp, a native Metal/OpenGL renderer, and a decompilation in progress",
+      "stars": 90,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "GPL-3.0",
+      "topics": [
+        "decompilation",
+        "metal",
+        "ps-vita",
+        "ps2",
+        "ps2recomp",
+        "shadow-of-the-colossus",
+        "static-recompilation"
+      ],
+      "matched": [
+        "topic:static-recompilation"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 90
+      }
+    },
+    {
+      "repo": "BCD1210/soju",
+      "url": "https://github.com/BCD1210/soju",
+      "description": "Play Windows games on Apple Silicon Macs. Free, open-source app that installs the official Battle.net, Steam, Epic and GOG launchers and lists your games in one library.",
+      "stars": 85,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "GPL-3.0",
+      "topics": [
+        "apple-silicon",
+        "battle-net",
+        "crossover-alternative",
+        "d3dmetal",
+        "diablo-ii-resurrected",
+        "dxmt",
+        "ea-app",
+        "epic-games"
+      ],
+      "matched": [
+        "xbox compat layer"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 85
+      }
+    },
+    {
+      "repo": "gustavomorinaga/project-vekta",
+      "url": "https://github.com/gustavomorinaga/project-vekta",
+      "description": "Killzone HD // Unofficial PC Port (static recompilation). Work in progress, partly playable. Builds on your PC from your own game.",
+      "stars": 80,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "MIT",
+      "topics": [
+        "ai-assisted",
+        "game-port",
+        "killzone",
+        "linux",
+        "proton",
+        "ps3",
+        "ps3recomp",
+        "recompilation"
+      ],
+      "matched": [
+        "topic:static-recompilation"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 80
+      }
+    },
+    {
+      "repo": "hmxmilohax/rock-band-2-deluxe",
+      "url": "https://github.com/hmxmilohax/rock-band-2-deluxe",
+      "description": "QoL enhancements and additions to Rock Band 2",
+      "stars": 75,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "",
+      "topics": [
+        "deluxe",
+        "dta",
+        "hack",
+        "milo",
+        "milohax",
+        "mod",
+        "ps2",
+        "ps3"
+      ],
+      "matched": [
+        "xenia"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 75
+      }
+    },
+    {
+      "repo": "PateeerQ/FreedomUniteRecomp",
+      "url": "https://github.com/PateeerQ/FreedomUniteRecomp",
+      "description": "AI Driven Project to Port Monster Hunter Freedom Unite Natively on Windows and Android, Multiplayer Supports across Platform and Regions.",
+      "stars": 74,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "GPL-3.0",
+      "topics": [
+        "android-port",
+        "mhfu",
+        "monster-hunter",
+        "monster-hunter-freedom-unite",
+        "pc-port",
+        "psprecomp",
+        "recompilation"
+      ],
+      "matched": [
+        "static recompilation xbox"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 74
+      }
+    },
+    {
+      "repo": "A1eNaz/Xenia-Game-Settings",
+      "url": "https://github.com/A1eNaz/Xenia-Game-Settings",
+      "description": "cool place that should fix your issues on xenia (for the most part, not everything here is entirely accurate.)",
+      "stars": 73,
+      "growth_7d": 0,
+      "pushed_at": "2026-10-20",
+      "license": "",
+      "topics": [
+        "emulation",
+        "xbox360",
+        "xenia"
+      ],
+      "matched": [
+        "topic:xenia"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 73
+      }
+    },
+    {
+      "repo": "xanstomper/Tiramisu",
+      "url": "https://github.com/xanstomper/Tiramisu",
+      "description": "Run PC games on Xbox Series X|S natively — a Windows PE64 runtime for Xbox Dev Mode (Wine for UWP)",
+      "stars": 73,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "MIT",
+      "topics": [
+        "devmode",
+        "game-compatibility",
+        "homebrew",
+        "pe-loader",
+        "steam",
+        "unity",
+        "uwp",
+        "wine"
+      ],
+      "matched": [
+        "xbox compat layer"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 73
+      }
+    },
+    {
+      "repo": "NextGenSoftwareUK/OASIS",
+      "url": "https://github.com/NextGenSoftwareUK/OASIS",
+      "description": "The core WEB4 OASIS (Open Advanced Secure Interoperable Scalable-System) API that powers Our World. The OASIS API is a universal API that spans all of WEB2 and WEB3. WEB5 STAR API/ODK is the gamificat",
+      "stars": 70,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "",
+      "topics": [],
+      "matched": [
+        "static recompilation xbox"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 70
+      }
+    },
+    {
+      "repo": "NoRain211/doa3-re",
+      "url": "https://github.com/NoRain211/doa3-re",
+      "description": "Native Windows port of Dead or Alive 3 (Xbox), built by static recompilation with a hand-written runtime. Requires your own copy of the game.",
+      "stars": 69,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "GPL-3.0",
+      "topics": [
+        "dead-or-alive",
+        "direct3d11",
+        "game-port",
+        "pc-port",
+        "recompilation",
+        "reverse-engineering",
+        "static-recompilation",
+        "windows"
+      ],
+      "matched": [
+        "topic:static-recompilation"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 69
+      }
+    },
+    {
+      "repo": "tsapZ/SkylandersCoreOfLight",
+      "url": "https://github.com/tsapZ/SkylandersCoreOfLight",
+      "description": "Skylanders: Core of Light - the launcher for the six recompiled Skylanders games: sets them up from your own discs, works with your real Portal of Power or none, keeps your figures and saves.",
+      "stars": 68,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "MIT",
+      "topics": [
+        "launcher",
+        "pc-port",
+        "portal-of-power",
+        "rexglue",
+        "skylanders",
+        "windows",
+        "xbox-360"
+      ],
+      "matched": [
+        "xenia"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 68
+      }
+    },
+    {
+      "repo": "Keka-Bron/JondoEmu",
+      "url": "https://github.com/Keka-Bron/JondoEmu",
+      "description": "Jondo is a modular Multilanguage Dofus Unity Emulator (v3.6.10.11 28/08/2026)",
+      "stars": 67,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "",
+      "topics": [],
+      "matched": [
+        "victory runtime"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 67
+      }
+    },
+    {
+      "repo": "atomsprout/nestvane",
+      "url": "https://github.com/atomsprout/nestvane",
+      "description": "Android 17 running inside an iOS app, without JIT: Android rebuilt and translated ahead of time, on a Linux kernel layer written for the app.",
+      "stars": 64,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "Apache-2.0",
+      "topics": [
+        "aarch64",
+        "android",
+        "aosp",
+        "binary-translation",
+        "emulation",
+        "ios",
+        "iphone",
+        "linux-kernel"
+      ],
+      "matched": [
+        "topic:static-recompilation"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 64
+      }
+    },
+    {
+      "repo": "krishna3163/best-root-apps-for-android",
+      "url": "https://github.com/krishna3163/best-root-apps-for-android",
+      "description": "Curated directory of Android root apps, Magisk, KernelSU, LSPosed modules, system tools, privacy utilities, and no-root Shizuku apps.",
+      "stars": 64,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "MIT",
+      "topics": [
+        "android",
+        "android-modules",
+        "android-root",
+        "android-tools",
+        "kernelsu",
+        "kernelsu-module",
+        "kernelsu-modules",
+        "lsposed"
+      ],
+      "matched": [
+        "xbox compat layer",
+        "static recompilation xbox"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 64
+      }
+    },
+    {
+      "repo": "geastack/compiler",
+      "url": "https://github.com/geastack/compiler",
+      "description": "geatsc: compiles TypeScript to C++ for GeaStack targets.",
+      "stars": 61,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "Apache-2.0",
+      "topics": [
+        "ahead-of-time-compilation",
+        "compiler",
+        "cpp",
+        "geastack",
+        "native",
+        "transpiler",
+        "typescript"
+      ],
+      "matched": [
+        "xbox compat layer"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 61
+      }
+    },
+    {
+      "repo": "meathax/sinandpun",
+      "url": "https://github.com/meathax/sinandpun",
+      "description": "Source and documentation for Sin & Punishment: Star Successor static recompilation",
+      "stars": 61,
+      "growth_7d": 0,
+      "pushed_at": "2026-11-28",
+      "license": "GPL-3.0",
+      "topics": [],
+      "matched": [
+        "static recompilation xbox"
+      ],
+      "first_seen": "2026-11-28",
+      "last_seen": "2026-11-28",
+      "history": {
+        "2026-11-28": 61
+      }
+    }
+  ]
 }
