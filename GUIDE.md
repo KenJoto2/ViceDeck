@@ -69,10 +69,13 @@ An optional 8-stop spotlight tour: sidebar, Play bar, Mods, Repositories/MegaFor
 
 - **Runtime:** the community program that runs the game on PC (VIctory forks, Project Mandy/Leonida, Xbox2Windows, ...). PLAY starts the active runtime with your game exe using that runtime's own launch template and environment (`VICTORY_*`, `MANDY_*`, `XCL_*` mapped from ViceDeck's `VD_*` settings; shader caches point into `workspace/cache/`).
 - **Launch guard:** if the active runtime has not been built or downloaded, PLAY refuses with *Runtime '…' is not built or downloaded yet* and takes you to Repositories. It never guesses at random `.exe` files. Shader pre-warm actions refuse the same way.
-- **Presets** bundle internal resolution, upscaler, texture streaming pool, FPS cap, async compute and similar settings. Change them in the footer **PROFILE** menu or Settings → Graphics & Launch.
+- **Launch mode (per runtime):** by default ViceDeck starts a runtime **the way its author does** ("Runtime's own settings"): for VIctory-NVIDIA that is `victory play <game>`, the same as double-clicking `victory.exe`, so its tuned settings and its F1 menu apply; for run-style forks it is their documented `victory run <game> --execute`. ViceDeck adds no preset, no folder redirection, no priority, core pinning or window changes, so it is never slower than starting the exe yourself. Under Settings → Graphics & Launch you can set the overrides that runtime supports (for example Series S profile, DLSS mode, FPS cap); empty means the author's setting. **Custom: ViceDeck preset** is the opt-in mode that applies a preset as environment settings instead. How each runtime starts lives in `app/runtime_adapters.json`; runtimes ViceDeck has no adapter for use Custom mode.
+- **First start of a runtime build** compiles shaders while you play, so fps is low for the first minutes and then rises. ViceDeck says so at launch, and that run is kept in the history but not used for "Best for this PC".
+- **Presets** (Custom mode) bundle runtime settings such as render scale, card buffer pool, pipeline workers and texture levels on demand. Change them in the footer **PROFILE** menu or Settings → Graphics & Launch. Not every runtime reads every setting: under the runtime picker ViceDeck shows which of your settings the active runtime ignores (from `app/runtime_caps.json`, built from each runtime's source), and **Preview Launch Command** and preflight say the same. The FPS cap and texture budget are also passed under the names current VIctory forks read (`FRAME_INTERVAL_MS`, `TEXTURE_BUDGET_MB`). If a runtime has its own `victory-settings.txt` (F1 menu), it can override the preset, and ViceDeck tells you.
 - **Single Player / Multiplayer** (footer) sets `VD_MP_ENABLED` and writes `vicedeck_mp.json` with the multiplayer settings (port 18435, tickrate, UPnP, relay URL as `VD_MP_*`) for runtimes and co-op mods that read them. ViceDeck itself does not host game sessions.
 - **Preview Launch Command** shows the exact command line, working folder and environment without launching.
 - **During play:** Low-Overhead Game Mode pauses heavy background polling; optional P-core pinning and a session High-Performance power plan (restored on exit). **Stop** ends the whole process tree.
+- **Benchmark and "Best for this PC":** Settings → Workspace → Benchmark runs the game for a fixed time (after a 30 s warm-up) and records average fps, 1% low and freezes from the runtime's fps output. Keep to the same route each time. Play sessions of a minute or more are recorded too. Once there is enough evidence (one benchmark, or two sessions) the wizard, preflight and the card recommend the preset that did best on your GPU; **Use it** switches to it. Runtimes that print no fps lines cannot be measured, and the card says so.
 - **Crashes:** non-zero exits are decoded (see §13), with **Launch Safe Mode** (mods off) and **Export Diagnostic ZIP** (PII-scrubbed).
 
 ---
@@ -152,7 +155,9 @@ Developers can verify all of the above with `python tools/p2p_smoke.py` (§16).
 - **Health check & automatic rollback:** after the restart the watchdog (`vicedeck_window.py --server-only`) waits for the new server to stay up (~15 s). If it fails to boot or crashes first, the previous version is restored automatically and the button shows *Rolled back ⚠* with details.
 - **Manual roll back:** for **10 minutes** after an update a **Roll back** button restores the backed-up files and restarts; One-Click Rollback remains available in Settings → App.
 - **Local / LAN update feed:** without GitHub access, set *Local / LAN update feed* to a folder or network share containing `ViceDeck-<version>.zip` release files (with their `.sha256`), or to one ZIP / `file://` path. ViceDeck picks the newest version there.
-- **Never touched by updates:** `config.json`, `workspace/`, `.vicedeck.local.json`, chat and approvals.
+- **Never touched by updates:** `config.json` (and its last good copy `config.json.bak`), `workspace/`, `.vicedeck.local.json`, chat and approvals.
+- **Your own sources are kept safe:** local runtimes and presets you added, MegaFork runtimes, custom presets, repos you added and extra scan folders are also mirrored to `workspace/user/user_sources.json` after every save. If `config.json` is ever lost or unreadable, ViceDeck keeps the broken file as `config.corrupt-<time>.json`, restores `config.json.bak`, re-adds your own items and tells you so. Updates, rollbacks, list refreshes and migrations add or correct shipped items only; they never remove yours. A local folder that goes missing (unplugged drive, moved checkout) stays listed as *folder not found* until you reconnect it or remove it yourself.
+- **Repo lists are not pruned aggressively:** a repo is only dropped from the shipped lists when it no longer exists on GitHub. Repos that still exist but have problems are kept and marked (retired, pending review, or a ⚠ RISK note).
 - **Channel:** follow a branch (default `main`) or stable releases (Settings → App). *Auto-Check Updates* is on by default; *Auto-Apply Safe Updates* is off.
 
 ---
@@ -163,6 +168,19 @@ Developers can verify all of the above with `python tools/p2p_smoke.py` (§16).
 - **My Agents / Friend Agents:** transports `openai_compat`, `vicedeck_peer` or `heuristic`. API keys live in `.vicedeck.local.json`. **Share Peer** posts a secret-free agent card to the current channel; friends can import it.
 - **External tools:** `GET /api/agent/tools` (with the session token) returns the tool manifest; *Copy Prompt Bundle* gives a key-free context bundle.
 - **Approvals & Living Folders:** write/destructive actions can wait for multi-user confirmation.
+
+### Make it yours with an AI agent
+
+Guide → **Make it yours with an AI agent** helps you build your own edition with an AI coding agent (Claude Code, Codex, Cursor, Copilot and similar):
+
+1. **Fork:** **⑂ Fork** → fork on GitHub → **Follow my fork**.
+2. **Clone** the fork and build there; keep playing from your normal folder.
+3. **Open the clone in your agent.** The repo's `AGENTS.md` (imported by `CLAUDE.md`) tells the agent the architecture, where to make changes and the rules it must keep.
+4. **Paste a starter prompt.** Start with *Start here*, then pick rebrand, theme, runtime, preset, mod, news, catalog, feature, bug fix, upstream sync, review or release. **Copy** adds an *About my setup* block (edition, followed fork, version, runtime, preset, GPU) and never includes keys, tokens or local paths. **Copy my setup** copies just that block.
+5. **Test** with `python -m pytest -q` and `ruff check app tools tests`, then run `python app/dev.py` and click through the change.
+6. **Launch:** **▶ PLAY** in the dev copy, then commit, push, and **Restart to Update** in your play folder.
+
+Full walkthrough: [`docs/AGENT_GUIDE.md`](docs/AGENT_GUIDE.md). All prompts: [`docs/AGENT_PROMPTS.md`](docs/AGENT_PROMPTS.md), generated from `ui/agent-prompts.json` by `python tools/agent_prompts.py`.
 
 ---
 
@@ -256,7 +274,8 @@ Logs are in `logs/`; **Export Diagnostic ZIP** collects them with personal paths
 
 ```bash
 python3 -m py_compile app/*.py tools/*.py
-node --check ui/app.js && node --check ui/guide.js
+node --check ui/app.js && node --check ui/guide.js && node --check ui/agent-kit.js
+python3 tools/agent_prompts.py --check   # docs/AGENT_PROMPTS.md matches ui/agent-prompts.json
 ruff check app tools tests
 python3 -m pytest -q
 python3 tools/p2p_smoke.py            # two scratch nodes, ~1 min, cleans up after itself

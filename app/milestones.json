@@ -95,15 +95,16 @@
     },
     {
       "id": "p3_bench_profiles",
-      "title": "Phase 3: Benchmark & evolving game profiles",
-      "status": "pending",
+      "title": "Phase 3: Native runtime launches, benchmark & evolving profiles",
+      "status": "ready",
       "branch": "main",
       "phase": 3,
-      "description": "A repeatable benchmark run (BM-v1 style: fixed duration, avg + 1% low + freezes) whose results are stored per runtime, preset and GPU, so preset recommendations improve from real runs.",
+      "description": "Runtimes start the way their authors do (tuned settings kept, only supported overrides added); a repeatable benchmark (BM-v1 style) whose results per runtime, preset and GPU drive recommendations; user sources kept safe across updates.",
       "checks": [
+        "Native launch equals the author's direct start (tested per runtime)",
         "Benchmark button with fixed-length run and fps summary",
-        "Results history per runtime x preset x GPU",
-        "Recommended preset uses your own results first"
+        "Recommended preset uses your own results first",
+        "User-added folders and repos survive updates and rollbacks"
       ]
     },
     {

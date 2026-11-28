@@ -7,7 +7,7 @@ The same list lives in `app/milestones.json`, which the app shows under Mileston
 | --- | --- | --- |
 | 1 | **Local repos & files + KLBF quick wins** (critical) | ✅ ready |
 | 2 | Crash-proof shader pre-build & save safety | ✅ ready |
-| 3 | Benchmark & evolving game profiles | planned |
+| 3 | Native runtime launches, benchmark & evolving profiles | ✅ ready |
 | 4 | Upscaler, frame gen & VRAM auto-tier | planned |
 
 ## Phase 1: Local repos & files + KLBF quick wins
@@ -26,9 +26,17 @@ The same list lives in `app/milestones.json`, which the app shows under Mileston
 Ideas credited to KLBF Lab: resume the pipeline pre-build after a driver crash, remember and skip pipelines that
 crash, and back up saves before every launch.
 
-## Phase 3: Benchmark & evolving game profiles
-A fixed-length benchmark (avg fps, 1% low, freezes) stored per runtime, preset and GPU; preset recommendations
-learn from your own runs first.
+## Phase 3: Native runtime launches, benchmark & evolving profiles
+- **Runtime adapters:** every runtime starts the way its author does by default (e.g. `victory play`), keeping its
+  tuned settings; ViceDeck only adds overrides the runtime supports, so it is never slower than the exe on its own.
+  Presets are the opt-in Custom mode, and ViceDeck shows which settings a runtime ignores.
+- Your own folders, runtimes, presets and repos are kept safe through updates, rollbacks, resets and a broken config.
+- **Benchmark** (Settings → Workspace): a fixed-length run (1–5 min after a 30 s warm-up) that reports average fps,
+  1% low, frame-time p99 and freezes from the runtime's own fps output, and says plainly when a run is not comparable.
+- Every play session of a minute or more is recorded the same way, so results build up without extra effort.
+- Results are kept per runtime, preset, GPU and driver. The wizard, preflight and the Benchmark card recommend the
+  preset that did best on **your** PC (benchmarks count more than sessions; crashes count against a preset).
+Method credited to KLBF Lab's BM-v1.
 
 ## Phase 4: Upscaler, frame gen & VRAM auto-tier
 FSR / frame-gen settings where the runtime supports them, a guided FidelityFX SDK setup from AMD's official

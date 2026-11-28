@@ -9,6 +9,7 @@
   <link id="mainCss" rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="update-flow.css" />
   <link rel="stylesheet" href="guide.css" />
+  <link rel="stylesheet" href="agent-kit.css" />
 </head>
 <body>
   <div class="app-shell">
@@ -1115,6 +1116,17 @@
                 <div class="form-stack">
                   <label>Hardware Preset (NVIDIA &amp; AMD) <select id="settingPreset" class="grey-input"></select></label>
                   <label>Active Runtime / MegaFork <select id="settingRuntime" class="grey-input"></select></label>
+                  <div id="settingsReachLine" class="muted settings-reach-line" title="From each runtime's source code (launcher study, 28 Nov 2026)."></div>
+                  <div id="launchModeBox" class="launch-mode-box hidden">
+                    <label>Launch mode
+                      <select id="launchModeSel" class="grey-input">
+                        <option value="native">Runtime's own settings (recommended)</option>
+                        <option value="custom">Custom: ViceDeck preset</option>
+                      </select>
+                    </label>
+                    <div id="launchModeNote" class="muted settings-reach-line"></div>
+                    <div id="launchOverrides" class="launch-overrides"></div>
+                  </div>
                   <div class="two-col">
                     <label>Console Target Profile
                       <select id="settingConsole" class="grey-input">
@@ -1339,6 +1351,23 @@
                 <div class="git-summary-line" id="shaderCacheStats">Files: -- · Size: -- MB · Stamped Driver: --</div>
                 <div class="prebuild-line" id="prebuildStatusLine">Shader pre-build: not run yet. 🔥 Pre-Warm runs it; if the GPU driver crashes it retries and skips the pipeline that crashed.</div>
                 <div class="hidden" id="prebuildSkipRow"><span class="muted" id="prebuildSkipText"></span> <button class="raised-btn raised-xs" id="prebuildClearSkipsBtn" title="Forget the learned skip list (e.g. after a driver update)">Clear skip list</button></div>
+              </div>
+            </div>
+
+            <div class="grey-card" id="benchCard">
+              <div class="card-head">
+                <span>BENCHMARK &amp; WHAT WORKS ON THIS PC</span>
+                <div class="pane-actions">
+                  <select id="benchDurationSel" class="grey-input rect-sm" title="Measured time (after a 30 s warm-up)"><option value="60">1 min</option><option value="120">2 min</option><option value="180" selected>3 min</option><option value="300">5 min</option></select>
+                  <button class="raised-btn raised-play-sm" id="benchStartBtn">▶ Run benchmark</button>
+                  <button class="raised-btn raised-xs hidden" id="benchCancelBtn">Cancel</button>
+                </div>
+              </div>
+              <div class="form-stack">
+                <div class="muted" style="font-size:11.5px;">Starts the game with your current runtime and preset, skips a 30 s warm-up, then measures average fps, 1% low and freezes from the runtime's own fps readout. Every normal play session is recorded too, so ViceDeck learns which preset runs best on this PC.</div>
+                <div class="bench-live hidden" id="benchLive"></div>
+                <div class="bench-best" id="benchBest">No results yet on this PC.</div>
+                <div class="bench-history" id="benchHistory"></div>
               </div>
             </div>
           </div>
@@ -1853,6 +1882,9 @@
   <script src="living-megafork.js"></script>
   <script src="update-flow.js"></script>
   <script src="guide.js"></script>
+  <script src="agent-kit.js"></script>
   <script src="local-sources.js"></script>
+  <script src="bench.js"></script>
+  <script src="launch-mode.js"></script>
 </body>
 </html>

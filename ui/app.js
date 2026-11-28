@@ -606,6 +606,12 @@ async function mockPagesApi(path, method, body) {
       ],
     };
   }
+  if (path === "/api/runtime/launch" || path === "/api/runtime/launch/set") {
+    return { ok: true, runtime_id: db.config.active_runtime, mode: "native", has_native: true, verified: true, flags: {}, overrides: {}, note: "Runtime's own settings: the author's tuned settings apply. (Preview: run ViceDeck on your PC to change this.)" };
+  }
+  if (path === "/api/settings/reach") {
+    return { ok: true, reach: { known: false, ignored: [], used: [], summary: "Run ViceDeck on your PC to see which settings your runtime reads." } };
+  }
   if (path === "/api/launch/preview") {
     const snap = buildPagesSnapshot();
     const args = db.config.launch_args ? ` ${db.config.launch_args}` : "";
@@ -1354,6 +1360,11 @@ async function mockPagesApi(path, method, body) {
     savePagesDB();
     return { ok: true, ui_customization: next, state: buildPagesSnapshot() };
   }
+  if (path === "/api/bench/overview") return { ok: true, method: "VD-Bench-1", durations: [60, 120, 180, 300], running: null, total: 2,
+    learned: { runtime_id: db.config.active_runtime, best: { preset: db.config.active_preset || "nvidia_8gb_speed", why: "1 benchmark(s), 1 session(s) on this GPU: 41.3 fps avg, 28.9 1% low (preview data)" } },
+    history: [{ kind: "bench", at: "preview", runtime_id: db.config.active_runtime, preset: db.config.active_preset, summary: { valid: true, avg_fps: 41.3, low1_fps: 28.9, freezes: 0, duration_s: 180 } },
+      { kind: "session", at: "preview", runtime_id: db.config.active_runtime, preset: db.config.active_preset, summary: { valid: true, avg_fps: 39.8, low1_fps: 25.1, freezes: 1, duration_s: 642 } }] };
+  if (path === "/api/bench/start" || path === "/api/bench/cancel") return pagesNeedsLauncher("Benchmarks");
   if (path === "/api/prebuild/status") return { ok: true, supported: true, running: false, skipped: ["39f0e9aeb156a61c"], state: { status: "done", completed_at: "preview", attempts: [{}, {}], progress: [4800, 4800] } };
   if (path === "/api/prebuild/clear-skips") return pagesNeedsLauncher("Clearing the skip list");
   if (path.startsWith("/api/local/")) {
@@ -2121,7 +2132,7 @@ function renderWarehouse() {
           <img src="${whIcon}" style="width:40px;height:40px;border-radius:6px;" />
           <div>
             <div class="rt-name">${esc(w.name)}</div>
-            <div class="rt-meta">${esc(w.version || "v1.0")} · ${esc(w.author || "Community")}${w.kind === "config_template" ? ` · <span class="news-tag" title="Only writes config files; needs runtime support">CONFIG TEMPLATE</span>` : ""}</div>
+            <div class="rt-meta">${esc(w.version || "v1.0")} · ${esc(w.author || "Community")}${w.kind === "config_template" ? ` · <span class="news-tag" title="Only writes config files; needs runtime support">CONFIG TEMPLATE</span>` : ""}${w.runtime_support === "none_known" ? ` · <span class="news-tag risk-tag" title="No current runtime reads this mod's settings">NO RUNTIME READS IT</span>` : ""}</div>
           </div>
         </div>
         <span class="cat-pill ${whCatCls}">${whCatLabel}</span>
@@ -2320,12 +2331,30 @@ function renderPrebuild(r, live) {
   if ($("prebuildSkipText")) $("prebuildSkipText").textContent = `${skips.length} pipeline(s) that crashed the driver are skipped when playing.`;
 }
 
+// Which preset / graphics settings the active runtime really reads (app/runtime_caps.json).
+async function loadSettingsReach() {
+  const el = $("settingsReachLine");
+  if (!el) return;
+  const r = await api("/api/settings/reach", "POST", {});
+  if (!r?.ok || r.reach?.launch_mode === "native") { el.textContent = ""; return; }  // native: the launch mode note says it
+  const ign = r.reach?.ignored || [];
+  el.innerHTML = `${ign.length ? "⚠ " : r.reach?.known ? "✓ " : ""}${esc(r.reach?.summary || "")}`;
+  el.title = ign.length ? `Not read by ${r.reach.runtime}: ${ign.map((i) => i.key).join(", ")}` : (r.reach?.known ? `Checked ${r.reach.checked}` : "");
+}
+document.addEventListener("change", (e) => {
+  if (e.target?.id === "settingPreset" || e.target?.id === "settingRuntime") setTimeout(loadSettingsReach, 500);
+});
+document.addEventListener("click", (e) => {
+  if (e.target?.closest?.('[data-tab="settings"], [data-setsub="graphics"]')) setTimeout(loadSettingsReach, 200);
+});
+
 async function previewLaunchCommand() {
   const r = await api("/api/launch/preview", "POST", {});
   const box = $("launchPreviewBox");
   if (box && r.ok) {
     const warn = (r.warnings || []).length ? `⚠ ${r.warnings.join("\n⚠ ")}\n\n` : "";
-    box.textContent = `${warn}CMD: ${r.cmd_str}\nCWD: ${r.cwd}\nPRIORITY: ${r.process_priority || "high"} | ENV VARS: ${r.env_count}\nOVERLAY FILES: ${(r.staged_overlay || []).join(", ") || "(staged at play)"}`;
+    const reach = r.settings_reach?.summary ? `\nSETTINGS: ${r.settings_reach.summary}` : "";
+    box.textContent = `${warn}CMD: ${r.cmd_str}\nCWD: ${r.cwd}\nPRIORITY: ${r.process_priority || "high"} | ENV VARS: ${r.env_count}${reach}\nOVERLAY FILES: ${(r.staged_overlay || []).join(", ") || "(staged at play)"}`;
   } else if (box) {
     box.textContent = r.error || "Unable to build preview.";
   }
@@ -2374,7 +2403,7 @@ function renderModsFull() {
 
     card.innerHTML = `
       <div class="rt-top"><div style="display:flex;gap:10px;align-items:center;"><img src="${modIcon}" style="width:40px;height:40px;border-radius:6px;" /><div><div class="rt-name">${esc(m.name)}${catPill}</div><div class="rt-meta">${esc(m.version)} · ${esc(m.author)} · #${Number(idx + 1)}</div></div></div><label class="grey-switch"><input type="checkbox" ${m.enabled ? "checked" : ""} data-toggle-id="${esc(m.id)}" /><span class="slider"></span></label></div>
-      <div class="rt-meta">${esc(m.description)}</div>
+      <div class="rt-meta">${esc(m.description)}${m.runtime_support === "none_known" ? ` <span class="news-tag risk-tag" title="No current runtime reads this mod's settings">NO RUNTIME READS IT</span>` : ""}</div>
       ${conflictPills ? `<div style="display:flex;flex-wrap:wrap;gap:5px;">${conflictPills}</div>` : ""}
       <div class="rt-btns">
         <button class="raised-btn raised-xs" data-move-mod-up="${esc(m.id)}" ${idx === 0 ? "disabled" : ""} title="Move Earlier in Load Order">↑</button>
@@ -2545,7 +2574,7 @@ function renderRepositories() {
     tr.innerHTML = `
       <td><input type="checkbox" class="repo-chk" data-repo-chk="${esc(r.repo)}" ${SELECTED_REPOS.has(r.repo) ? "checked" : ""} /></td>
       <td><button class="pin-star-btn ${isPinned ? "pinned" : ""}" data-pin-repo="${esc(r.repo)}" title="${isPinned ? "Unpin" : "Pin to Top"}">${isPinned ? "★" : "☆"}</button></td>
-      <td><button class="repo-expand-btn" data-repo-expand="${esc(r.repo)}" title="Details & README">${EXPANDED_REPOS.has(r.repo) ? "▾" : "▸"}</button><strong>${esc(r.repo)}</strong>${r.family ? ` <span class="news-tag" title="Runtime family" style="margin-left:4px;">${esc(String(r.family).toUpperCase())}</span>` : ""}${isFeatured ? ` <span class="featured-badge">${esc(r.badge || "FEATURED")}</span>` : ""}${r.community || r.candidate ? communityBadgeHtml(r) : ""}${hasUpd ? ` <span class="news-tag" style="margin-left:4px;">NEW</span>` : ""}</td>
+      <td><button class="repo-expand-btn" data-repo-expand="${esc(r.repo)}" title="Details & README">${EXPANDED_REPOS.has(r.repo) ? "▾" : "▸"}</button><strong>${esc(r.repo)}</strong>${r.family ? ` <span class="news-tag" title="Runtime family" style="margin-left:4px;">${esc(String(r.family).toUpperCase())}</span>` : ""}${isFeatured ? ` <span class="featured-badge">${esc(r.badge || "FEATURED")}</span>` : ""}${r.community || r.candidate ? communityBadgeHtml(r) : ""}${hasUpd ? ` <span class="news-tag" style="margin-left:4px;">NEW</span>` : ""}${r.risk_note ? ` <span class="news-tag risk-tag" title="${esc(r.risk_note)}">⚠ RISK</span>` : ""}</td>
       <td><span class="cat-pill ${catSlug}">${esc(catLabels[cat] || cat.toUpperCase())}</span></td>
       <td><span class="vendor-pill ${vSlug}">${esc(vendorLabels[v] || v.toUpperCase())}</span></td>
       <td>${esc(r.tag || "")}</td>
@@ -3109,7 +3138,10 @@ async function copyPromptBundleModal() {
   $("promptModal").classList.remove("hidden");
 }
 
-async function refreshState() { STATE = await api("/api/state"); renderAll(); }
+async function refreshState() {
+  STATE = await api("/api/state"); renderAll();
+  if (STATE?.config_recovery && !window.__vdCfgRecoveryShown) { window.__vdCfgRecoveryShown = true; toast(STATE.config_recovery); }
+}
 
 function bindEvents() {
   const triggerWindowDrag = (e) => {

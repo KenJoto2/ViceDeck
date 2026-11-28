@@ -398,9 +398,7 @@
         "VD_RENDER_SCALE": "0.5",
         "VD_OWN_UPSCALER": "1",
         "VD_DYNAMIC_SLOTS": "524288",
-        "VD_LEVELS_MAX_DIM": "1024",
-        "VD_LEVELS_RECLAIM": "1",
-        "VD_RESIDENCY_GUARD": "1",
+        "VD_LEVELS_ON_DEMAND": "1",
         "VD_CARD_BUFFERS_MB": "1024",
         "VD_PIPELINE_WAIT_MS": "150",
         "VD_PIPELINE_WORKERS": "6",
@@ -416,11 +414,8 @@
         "VD_RENDER_SCALE": "0.6666667",
         "VD_OWN_UPSCALER": "1",
         "VD_DYNAMIC_SLOTS": "524288",
-        "VD_LEVELS_MAX_DIM": "1024",
-        "VD_LEVELS_RECLAIM": "1",
-        "VD_RESIDENCY_GUARD": "1",
+        "VD_LEVELS_ON_DEMAND": "1",
         "VD_CARD_BUFFERS_MB": "1024",
-        "VD_BAKE_CACHE_MB": "256",
         "VD_AMBIENT_FLOOR": "1.4"
       }
     },
@@ -432,7 +427,7 @@
         "VD_RENDER_SCALE": "0.75",
         "VD_OWN_UPSCALER": "1",
         "VD_DYNAMIC_SLOTS": "524288",
-        "VD_LEVELS_MAX_DIM": "2048",
+        "VD_LEVELS_ON_DEMAND": "1",
         "VD_CARD_BUFFERS_MB": "1536",
         "VD_AMBIENT_FLOOR": "1.2",
         "VD_AMBIENT_REFLECT": "0.65"
@@ -445,11 +440,8 @@
       "env": {
         "VD_RENDER_SCALE": "0.6666667",
         "VD_OWN_UPSCALER": "1",
-        "VD_AMD_WAVE64": "1",
-        "VD_LEVELS_MAX_DIM": "2048",
-        "VD_LEVELS_RECLAIM": "1",
+        "VD_LEVELS_ON_DEMAND": "1",
         "VD_CARD_BUFFERS_MB": "1536",
-        "VD_DESCRIPTOR_SYNC_FAST": "1",
         "VD_AMBIENT_FLOOR": "1.4"
       }
     },
@@ -460,10 +452,7 @@
       "env": {
         "VD_RENDER_SCALE": "0.5",
         "VD_OWN_UPSCALER": "1",
-        "VD_AMD_WAVE64": "1",
-        "VD_LEVELS_MAX_DIM": "1024",
-        "VD_LEVELS_RECLAIM": "1",
-        "VD_RESIDENCY_GUARD": "1",
+        "VD_LEVELS_ON_DEMAND": "1",
         "VD_CARD_BUFFERS_MB": "1024"
       }
     },
@@ -510,24 +499,15 @@
       "author": "ViceDeck Community",
       "enabled": true,
       "icon": "assets/mod-nvidia.png",
-      "description": "Enables 8 GB VRAM tile reclamation, top-mip dimension clamping (1024px), residency trimming, and expanded dynamic view slots.",
+      "description": "Streams texture levels on demand, sets a 1024 MB card buffer pool and expanded dynamic view slots for 8 GB GPUs (VIctory-family runtimes).",
       "update_note": "Active for 8 GB NVIDIA GPUs",
       "has_update": false,
       "env_overrides": {
-        "VD_LEVELS_MAX_DIM": "1024",
-        "VD_LEVELS_RECLAIM": "1",
-        "VD_RESIDENCY_GUARD": "1",
+        "VD_LEVELS_ON_DEMAND": "1",
         "VD_CARD_BUFFERS_MB": "1024",
         "VD_DYNAMIC_SLOTS": "524288"
       },
       "config_fields": [
-        {
-          "key": "VD_LEVELS_MAX_DIM",
-          "label": "Max Mip Dimension (px)",
-          "type": "select",
-          "options": ["512", "1024", "2048"],
-          "value": "1024"
-        },
         {
           "key": "VD_CARD_BUFFERS_MB",
           "label": "Card Buffer Pool (MB)",
@@ -579,7 +559,7 @@
       "author": "ViceDeck Input",
       "enabled": true,
       "icon": "assets/mod-controls.png",
-      "description": "Routes foreground mouse look cleanly with WASD / Enter keybindings while preventing spin when unfocused or alt-tabbed.",
+      "description": "Routes foreground mouse look cleanly with WASD / Enter keybindings while preventing spin when unfocused or alt-tabbed. No current runtime reads its setting(s); kept for forks that add them.",
       "update_note": "Up to date",
       "has_update": false,
       "env_overrides": {
@@ -601,7 +581,8 @@
           "options": ["1", "0"],
           "value": "1"
         }
-      ]
+      ],
+      "runtime_support": "none_known"
     },
     {
       "id": "async_pipeline_boost",
@@ -640,30 +621,20 @@
     },
     {
       "id": "amd_rdna_wave64",
-      "name": "AMD RDNA Wave64 & Upscaler",
+      "name": "Own Upscaler (Project Mandy)",
       "game_label": "Miami Simulator",
       "version": "v1.5",
       "rating": 4.8,
       "author": "ViceDeck AMD Team",
       "enabled": false,
       "icon": "assets/mod-fps.png",
-      "description": "Enables RDNA2/RDNA3 Wave64 compute dispatch tuning, fast descriptor ring synchronization, and upscaler sharpening for AMD GPUs.",
+      "description": "Turns on the runtime's own upscaler. Read by Project Mandy; VIctory forks use the upscaler setting instead. The old Wave64 and descriptor-sync switches were removed because no current runtime reads them.",
       "update_note": "Enable on AMD Radeon GPUs",
       "has_update": false,
       "env_overrides": {
-        "VD_AMD_WAVE64": "1",
-        "VD_DESCRIPTOR_SYNC_FAST": "1",
         "VD_OWN_UPSCALER": "1"
       },
-      "config_fields": [
-        {
-          "key": "VD_CARD_BUFFERS_MB",
-          "label": "AMD Card Buffer Pool (MB)",
-          "type": "select",
-          "options": ["1024", "1536", "2048"],
-          "value": "1536"
-        }
-      ]
+      "config_fields": []
     },
     {
       "id": "living_overlay_pack",
@@ -753,14 +724,15 @@
       "author": "ViceDeck template",
       "kind": "config_template",
       "icon": "assets/mod-controls.png",
-      "description": "Enables dual XInput controller polling alongside KBM foreground mouse capture for local/Parsec co-op playtests. Config template — only works if your runtime reads it.",
+      "description": "Enables dual XInput controller polling alongside KBM foreground mouse capture for local/Parsec co-op playtests. Config template — only works if your runtime reads it. No current runtime reads its setting(s); kept for forks that add them.",
       "env_overrides": {
         "VD_DUAL_XINPUT": "1",
         "VD_MOUSE_CAMERA": "1"
       },
       "overlay_files": {
         "dual_pad.ini": "[Input]\nDualXInput=1\nAllowBackgroundPad2=1\nMouseCameraForeground=1\n"
-      }
+      },
+      "runtime_support": "none_known"
     },
     {
       "id": "loader_ultimate_asi",
@@ -788,13 +760,14 @@
       "author": "breadbbbb (PortWatch Tools)",
       "repo": "breadbbbb/rpf9-explorer",
       "icon": "assets/mod-visuals.png",
-      "description": "Stages unpack workspace manifest and asset-override paths compatible with community RPF9 archive inspectors.",
+      "description": "Stages unpack workspace manifest and asset-override paths compatible with community RPF9 archive inspectors. No current runtime reads its setting(s); kept for forks that add them.",
       "env_overrides": {
         "VD_RPF_OVERRIDE": "1"
       },
       "overlay_files": {
         "rpf9_bridge.json": "{\"tool\":\"breadbbbb/rpf9-explorer\",\"override_dir\":\"./workspace/data/overlay\",\"auto_stage\":true}\n"
-      }
+      },
+      "runtime_support": "none_known"
     },
     {
       "id": "tool_rageforge_bridge",
@@ -804,13 +777,14 @@
       "author": "nullbrik (PortWatch Tools)",
       "repo": "nullbrik/RageForge",
       "icon": "assets/mod-visuals.png",
-      "description": "Configures texture/mesh staging hooks and custom asset lookup directories for RageForge and ttpf-studio toolchains.",
+      "description": "Configures texture/mesh staging hooks and custom asset lookup directories for RageForge and ttpf-studio toolchains. No current runtime reads its setting(s); kept for forks that add them.",
       "env_overrides": {
         "VD_CUSTOM_ASSET_DIR": "./workspace/data/overlay/assets"
       },
       "overlay_files": {
         "rageforge_manifest.ini": "[RageForge]\nAssetOverride=./workspace/data/overlay/assets\nTextureBcpackFast=1\n"
-      }
+      },
+      "runtime_support": "none_known"
     },
     {
       "id": "perf_8gb_card_clamp",
@@ -820,15 +794,13 @@
       "author": "ViceDeck template",
       "kind": "config_template",
       "icon": "assets/mod-nvidia.png",
-      "description": "Clamps resident staging card buffers to 1024 MB and triggers early unused tile reclamation to prevent 8 GB VRAM stalls. Config template — only works if your runtime reads it.",
+      "description": "Clamps card buffers to 1024 MB and streams texture levels on demand to avoid 8 GB VRAM stalls. Config template — only works if your runtime reads it.",
       "env_overrides": {
         "VD_CARD_BUFFERS_MB": "1024",
-        "VD_LEVELS_MAX_DIM": "1024",
-        "VD_LEVELS_RECLAIM": "1",
-        "VD_RESIDENCY_GUARD": "1"
+        "VD_LEVELS_ON_DEMAND": "1"
       },
       "overlay_files": {
-        "vram_guard_8gb.ini": "[Memory]\nCardBufferMB=1024\nMaxMipDim=1024\nReclaimTiles=1\n"
+        "vram_guard_8gb.ini": "[Memory]\nCardBufferMB=1024\nLevelsOnDemand=1\n"
       }
     },
     {
@@ -839,14 +811,13 @@
       "author": "ViceDeck template",
       "kind": "config_template",
       "icon": "assets/mod-fps.png",
-      "description": "Bounds synchronous PSO stall wait to 150ms, enables 6 async pipeline workers, and activates disk shader bake cache. Config template — only works if your runtime reads it.",
+      "description": "Bounds the synchronous pipeline wait to 150 ms and uses 6 async pipeline workers. Config template — only works if your runtime reads it.",
       "env_overrides": {
         "VD_PIPELINE_WAIT_MS": "150",
-        "VD_PIPELINE_WORKERS": "6",
-        "VD_BAKE_CACHE_MB": "512"
+        "VD_PIPELINE_WORKERS": "6"
       },
       "overlay_files": {
-        "pso_warmup.ini": "[Shaders]\nWaitCapMs=150\nWorkerThreads=6\nBakeCacheMB=512\n"
+        "pso_warmup.ini": "[Shaders]\nWaitCapMs=150\nWorkerThreads=6\n"
       }
     },
     {
@@ -857,7 +828,7 @@
       "author": "ViceDeck template",
       "kind": "config_template",
       "icon": "assets/mod-fps.png",
-      "description": "Reduces frame queue depth to 1, skips CPU write-combined stall readbacks, and locks foreground raw mouse sampling. Config template — only works if your runtime reads it.",
+      "description": "Reduces frame queue depth to 1, skips CPU write-combined stall readbacks, and locks foreground raw mouse sampling. Config template — only works if your runtime reads it. No current runtime reads its setting(s); kept for forks that add them.",
       "env_overrides": {
         "VD_SKIP_WC_READBACK": "1",
         "VD_LOW_LATENCY": "1",
@@ -865,7 +836,8 @@
       },
       "overlay_files": {
         "low_latency_input.ini": "[Latency]\nSkipWcReadback=1\nMaxQueuedFrames=1\nRawMouse=1\n"
-      }
+      },
+      "runtime_support": "none_known"
     },
     {
       "id": "vis_4k_sharp_bloom",
@@ -893,13 +865,14 @@
       "author": "ViceDeck template",
       "kind": "config_template",
       "icon": "assets/mod-controls.png",
-      "description": "Adds F7 HUD visibility toggle and F8 smooth free-camera speed bindings inside overlay config for screenshot capture. Config template — only works if your runtime reads it.",
+      "description": "Adds F7 HUD visibility toggle and F8 smooth free-camera speed bindings inside overlay config for screenshot capture. Config template — only works if your runtime reads it. No current runtime reads its setting(s); kept for forks that add them.",
       "env_overrides": {
         "VD_PHOTOMODE_OVERLAY": "1"
       },
       "overlay_files": {
         "photomode_keys.ini": "[Hotkeys]\nToggleHud=F7\nToggleFreeCam=F8\nCamSpeedStep=0.25\n"
-      }
+      },
+      "runtime_support": "none_known"
     }
   ],
   "tracked_repos": [
@@ -1010,7 +983,8 @@
       "stars": 59,
       "pushed_at": "2026-11-28",
       "release_status": "none (source only)",
-      "checked_at": "2026-11-28"
+      "checked_at": "2026-11-28",
+      "risk_note": "Lineage: built on cool_fox and credits code from avatarmanz and Belobug (both removed by GitHub for ToS on 2026-11-27). Still up; watch for takedowns."
     },
     {
       "repo": "rorodev6/victory-nvidia-megafork",
@@ -1141,7 +1115,8 @@
       "stars": 861,
       "pushed_at": "2026-11-27",
       "release_status": "none (source only)",
-      "checked_at": "2026-11-28"
+      "checked_at": "2026-11-28",
+      "risk_note": "Lineage: continues codec-d/cool_fox, which its README says is avatarmanz/VIctory-7900XTX (removed by GitHub for ToS on 2026-11-27). Still up; watch for takedowns."
     },
     {
       "repo": "CuteBooty/victory-8gb",

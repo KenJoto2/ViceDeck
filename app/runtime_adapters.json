@@ -1,0 +1,110 @@
+{
+  "checked": "2026-11-28",
+  "about": "How each runtime is started natively (as its author documents, e.g. double-clicking the exe) and which overrides ViceDeck may add. Read from each runtime's source (apps/victory/src/main.rs, play.rs) and README on the default branch. 'env': 'clears' means the native mode resets inherited VICTORY_* variables (except 'kept_env') and applies the author's tuned settings, so ViceDeck passes overrides with the runtime's own --set flag instead. 'verified': false means the command is the best documented one and still needs the launch matrix on a real PC.",
+  "adapters": {
+    "trustno1-coder/VIctory-NVIDIA": {
+      "verified": true,
+      "source": "apps/victory/src/play.rs (Play: exe, --series-s, --res, --dlss, --framegen, --fps, --set); README 'One command to play'",
+      "native": ["{runtime_exe}", "play", "{game_exe}"],
+      "native_label": "Runtime's tuned settings (same as double-clicking victory.exe)",
+      "env": "clears",
+      "kept_env": ["VICTORY_HOME", "VICTORY_ADAPTER", "VICTORY_CONFIG", "VICTORY_GAME_DIR", "VICTORY_CACHE_DIR", "VICTORY_DATA_DIR", "VICTORY_STREAMLINE_DIR", "VICTORY_FIDELITYFX_DIR", "VICTORY_LOG"],
+      "set_flag": "--set",
+      "settings_file": "%LOCALAPPDATA%/victory/victory-settings.txt",
+      "settings_menu": "F1 in the game (F3 shows stats)",
+      "flags": {
+        "series_s": {"arg": "--series-s", "type": "bool", "label": "Series S profile (faster, softer picture)"},
+        "res": {"arg": "--res", "choices": ["1440", "1080to1440", "4k"], "label": "Output resolution (author default 1440)"},
+        "dlss": {"arg": "--dlss", "choices": ["off", "dlaa", "quality", "balanced", "performance"], "label": "DLSS mode (author default quality)"},
+        "framegen": {"arg": "--framegen", "choices": ["2", "3", "4", "5", "6"], "label": "DLSS frame generation from the start (frames per rendered frame)"},
+        "fps": {"arg": "--fps", "type": "int", "min": 30, "max": 1000, "label": "FPS cap (author default: none)"}
+      }
+    },
+    "fxceless/victory-fork": {
+      "verified": true,
+      "source": "apps/victory/src/play.rs (Play: exe, --series-s, --res, --dlss, --framegen, --fps, --set)",
+      "native": ["{runtime_exe}", "play", "{game_exe}"],
+      "native_label": "Runtime's tuned settings (same as double-clicking victory.exe)",
+      "env": "clears",
+      "kept_env": ["VICTORY_HOME", "VICTORY_ADAPTER", "VICTORY_CONFIG", "VICTORY_GAME_DIR", "VICTORY_CACHE_DIR", "VICTORY_DATA_DIR", "VICTORY_STREAMLINE_DIR", "VICTORY_FIDELITYFX_DIR", "VICTORY_LOG"],
+      "set_flag": "--set",
+      "settings_file": "%LOCALAPPDATA%/victory/victory-settings.txt",
+      "settings_menu": "F1 in the game",
+      "flags": {
+        "series_s": {"arg": "--series-s", "type": "bool", "label": "Series S profile (faster, softer picture)"},
+        "res": {"arg": "--res", "choices": ["1440", "1080to1440", "4k"], "label": "Output resolution (author default 1440)"},
+        "dlss": {"arg": "--dlss", "choices": ["off", "dlaa", "quality", "balanced", "performance"], "label": "DLSS mode (author default quality)"},
+        "framegen": {"arg": "--framegen", "choices": ["2", "3", "4", "5", "6"], "label": "DLSS frame generation from the start"},
+        "fps": {"arg": "--fps", "type": "int", "min": 30, "max": 1000, "label": "FPS cap (author default: none)"}
+      }
+    },
+    "Androtim/MiniVI": {
+      "verified": false,
+      "source": "apps/victory/src/main.rs has a Play command like VIctory-NVIDIA; its flags are not confirmed",
+      "native": ["{runtime_exe}", "play", "{game_exe}"],
+      "native_label": "Runtime's tuned settings (play)",
+      "env": "clears",
+      "kept_env": ["VICTORY_HOME", "VICTORY_ADAPTER", "VICTORY_CONFIG", "VICTORY_GAME_DIR", "VICTORY_CACHE_DIR", "VICTORY_DATA_DIR", "VICTORY_LOG"],
+      "set_flag": "",
+      "flags": {}
+    },
+    "Marvisak/VIctory": {
+      "verified": true,
+      "source": "apps/victory/src/main.rs (Run: exe, --execute, --console series-x|series-s, default series-x); README 'victory run <exe> --execute'",
+      "native": ["{runtime_exe}", "run", "{game_exe}", "--execute"],
+      "native_label": "Runtime defaults (victory run --execute)",
+      "env": "inherits",
+      "flags": {
+        "console": {"arg": "--console", "choices": ["series-x", "series-s"], "label": "Console model (author default series-x)"}
+      }
+    },
+    "PastiiJay/klbf-lab": {
+      "verified": true,
+      "source": "apps/victory/src/main.rs (Run with --console); README 'victory.exe run --console series-s <exe> --execute'",
+      "native": ["{runtime_exe}", "run", "--console", "series-s", "{game_exe}", "--execute"],
+      "native_label": "Runtime defaults (as the KLBF Lab README starts it)",
+      "env": "inherits",
+      "flags": {
+        "console": {"arg": "--console", "choices": ["series-x", "series-s"], "label": "Console model (README uses series-s)"}
+      }
+    },
+    "ToLIManl/VIctory-Hydra": {
+      "verified": true,
+      "source": "apps/victory/src/main.rs (Run: exe, --execute, --console; default series-x)",
+      "native": ["{runtime_exe}", "run", "{game_exe}", "--execute"],
+      "native_label": "Runtime defaults (victory run --execute)",
+      "env": "inherits",
+      "settings_file": "victory-settings.txt beside victory.exe",
+      "flags": {
+        "console": {"arg": "--console", "choices": ["series-x", "series-s"], "label": "Console model (author default series-x)"}
+      }
+    },
+    "rorodev6/victory-nvidia-megafork": {
+      "verified": true,
+      "source": "apps/victory/src/main.rs (Run: exe, --execute, --console; default series-x)",
+      "native": ["{runtime_exe}", "run", "{game_exe}", "--execute"],
+      "native_label": "Runtime defaults (victory run --execute)",
+      "env": "inherits",
+      "flags": {
+        "console": {"arg": "--console", "choices": ["series-x", "series-s"], "label": "Console model (author default series-x)"}
+      }
+    },
+    "stellarr-studio/kelvaroq": {
+      "verified": false,
+      "source": "README: 'kelvaroq play <folder>' or open Kelvaroq.exe; user VICTORY_* settings take precedence",
+      "native": ["{runtime_exe}", "play", "{game_exe}"],
+      "native_label": "Runtime defaults (kelvaroq play)",
+      "env": "inherits",
+      "settings_file": "%APPDATA%/Kelvaroq/settings",
+      "flags": {}
+    },
+    "xcl-dev/xcl": {
+      "verified": false,
+      "source": "README: 'xcl.exe run D:\\Game' (the game folder)",
+      "native": ["{runtime_exe}", "run", "{game_dir}"],
+      "native_label": "Runtime defaults (xcl run <game folder>)",
+      "env": "inherits",
+      "flags": {}
+    }
+  }
+}

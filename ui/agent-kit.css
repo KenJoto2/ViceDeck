@@ -1,0 +1,16 @@
+/* Guide -> Make it yours with an AI agent (ui/agent-kit.js) */
+.ak-list { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
+.ak-cat { display: flex; flex-direction: column; gap: 6px; }
+.ak-cat-label { font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+.ak-prompt { border: 1px solid var(--border-subtle); border-radius: 6px; background: var(--bg-input); }
+.ak-prompt > summary { display: flex; align-items: center; gap: 10px; padding: 7px 10px; cursor: pointer; list-style: none; }
+.ak-prompt > summary::-webkit-details-marker { display: none; }
+.ak-prompt > summary::before { content: "\25B8"; color: var(--text-muted); font-size: 11px; transition: transform 0.15s; }
+.ak-prompt[open] > summary::before { transform: rotate(90deg); }
+.ak-prompt-head { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ak-prompt-head strong { font-size: 12.5px; color: var(--text-main); }
+.ak-prompt-head .muted { font-size: 11.5px; }
+.ak-prompt-text { margin: 0; padding: 8px 12px 10px 30px; border-top: 1px solid var(--border-subtle); white-space: pre-wrap; word-break: break-word; font-size: 11.5px; line-height: 1.5; color: var(--text-muted); max-height: 260px; overflow: auto; }
+.ak-card .guide-content a { color: #f472b6; text-decoration: none; font-weight: 700; }
+.ak-card .guide-content a:hover { text-decoration: underline; }
+.ak-card .gd-ol + p { margin-top: 8px; }

@@ -11,7 +11,8 @@
     "victory: base is Marvisak/VIctory because every victory-family README names it as upstream and it defines the shared victory-* crates. Donors are ordered foundation-first: trustno1-coder/VIctory-NVIDIA (base of fxceless, MiniVI and rorodev6's megafork), then fxceless/victory-fork (rebased on VIctory-NVIDIA; base of cool_fox, VItoriaBr, ScarlettPort and Kelvaroq), then cool_fox (base of Hydra and Vice-Tay), then the leaf vendor/perf forks.",
     "Existing megaforks (Hydra, United, Omega, NVIDIA-Hybrid, rorodev6's NVIDIA megafork) are excluded as donors: they already cherry-pick the same commits, so merging them again mostly adds duplicate conflicts. Keep them as ready-made runtimes instead.",
     "leonida: base is ProjectLeonida/mandy (Leonida Continued, which keeps the original Leonida history per its README). The original ItsNotRexed/Leonida was deleted on 2026-11-23 and its fork network was DMCA'd on 2026-11-24, so it is no longer a donor.",
-    "Licenses: every donor must pass the ViceDeck License Firewall against the stack's target_license (GPL-3.0-or-later). Nothing here downloads game files; you build from your own legally owned copy."
+    "Licenses: every donor must pass the ViceDeck License Firewall against the stack's target_license (GPL-3.0-or-later). Nothing here downloads game files; you build from your own legally owned copy.",
+    "Lineage (2026-11-28 README sweep): cool_fox, Hydra and several AMD/NVIDIA forks carry code from avatarmanz and Belobug, which GitHub removed for ToS; they are flagged with risk notes and not used as donors. VIctory-LITE builds on leaked files and is never combined. Per-fork flags, fixes and GPU notes: docs/FORK_INTEL.md."
   ],
   "stacks": [
     {

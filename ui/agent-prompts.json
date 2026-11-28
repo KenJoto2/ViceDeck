@@ -1,0 +1,104 @@
+{
+  "_note": "Starter prompts for AI coding agents, shown in Guide -> Make it yours with an AI agent. Source of truth for docs/AGENT_PROMPTS.md: edit this file, then run `python tools/agent_prompts.py` to regenerate the doc (CI checks they match with --check). Text in <angle brackets> is for the user to fill in.",
+  "version": 1,
+  "prompts": [
+    {
+      "id": "orient",
+      "title": "Start here: get oriented",
+      "category": "start",
+      "summary": "First prompt in any new agent session. Reads the rules, runs the tests, changes nothing.",
+      "prompt": "You're working in my fork of ViceDeck, a Windows launcher for Xbox compatibility-layer runtimes. Read AGENTS.md first and follow its rules for the whole session.\n\nDon't change any files yet. Instead:\n1. Summarize the architecture in 5-8 bullets, in your own words.\n2. Run the checks listed under \"Run, test, check\" in AGENTS.md and tell me what passed or failed.\n3. Tell me which files you'd touch for this goal, and why: <describe what you want to change>.\n\nWait for my go-ahead before editing."
+    },
+    {
+      "id": "rebrand",
+      "title": "Make it my edition",
+      "category": "make-it-yours",
+      "summary": "Your name, your colors, your tagline, and updates that follow your fork.",
+      "prompt": "Turn this fork into my own ViceDeck edition. Follow AGENTS.md and FORKING.md.\n\n- Edition name: <My Edition>\n- My fork on GitHub: <you/your-fork>\n- Accent colors: <#hex primary> and <#hex secondary> (or: pick something that fits \"<a vibe, e.g. 80s synthwave>\")\n- Hero tagline: <one line>\n\nSet edition_name, launcher_upstream and the default theme in app/config.example.json, add my colors as a new theme preset (both THEME_PRESETS in ui/app.js and the allowed set in server.py), copy the config to ui/config.example.json, and add a CHANGELOG line. Don't touch anyone's config.json. Run the CI checks, then tell me what I'll see when I relaunch."
+    },
+    {
+      "id": "theme",
+      "title": "Theme the UI",
+      "category": "make-it-yours",
+      "summary": "A new look built from the existing design tokens.",
+      "prompt": "Add a new UI theme to ViceDeck called \"<theme name>\". The look I want: <describe it, or paste a screenshot>.\n\nRead app/DESIGN.md and the :root tokens in ui/styles.css first. Add the theme as a preset (THEME_PRESETS in ui/app.js plus the allowed theme_preset set in server.py) so it shows in Settings -> Customize & Theme. Only change colors, radii and fonts through tokens; don't restructure the layout. Keep body text at WCAG AA contrast. Check that the GitHub Pages preview (ui/ opened without the server) still loads. Tell me how to switch to it."
+    },
+    {
+      "id": "runtime",
+      "title": "Add a runtime",
+      "category": "content",
+      "summary": "Add another compatibility-layer runtime fork to the deck.",
+      "prompt": "Add this runtime to ViceDeck: <https://github.com/owner/repo>.\n\nFollow the \"Add a runtime\" row in AGENTS.md. Read the repo's README and license first (use the GitHub API or ask me to paste them if you can't reach it). Then:\n- Add an entry to runtimes[] in app/config.example.json, modeled on the closest existing runtime of the same family (id, name, upstream, branch, license, vendor, family, repo_path, cache_dir, exe_candidates, launch_template, env_prefix, prebuilt, build_note).\n- Add it to tracked_repos[].\n- Add the id to _NEW_SHIPPED_ITEMS[\"runtimes\"] in server.py so existing installs pick it up once.\n- Copy the config to ui/, add a CHANGELOG line, and add or extend a test.\n\nIf the license isn't GPL-3.0 compatible, or the project is built on leaked SDK or game files, stop and tell me instead of adding it."
+    },
+    {
+      "id": "preset",
+      "title": "Write a GPU preset",
+      "category": "content",
+      "summary": "A tuned graphics profile for your exact GPU.",
+      "prompt": "Write a ViceDeck graphics preset for my machine.\n\n- GPU: <e.g. RTX 4060 8 GB / RX 6700 XT 12 GB>\n- CPU and RAM: <e.g. Ryzen 5 5600, 16 GB>\n- Target: <e.g. steady 60 fps at 1080p, or best quality at 40 fps>\n- Runtime I use: <runtime name>\n\nLook at the existing presets{} in app/config.example.json and the VD_* switches they use; only use switches that already exist there or in the active runtime's docs. Add the preset with a clear label and description, add its key to _NEW_SHIPPED_ITEMS[\"presets\"] in server.py, copy the config to ui/, and explain each value you chose in one line. If I paste a prompt bundle below, use its VRAM and log numbers.\n\n<optional: paste Dev Dashboard -> Copy Prompt Bundle here>"
+    },
+    {
+      "id": "mod",
+      "title": "Make a mod",
+      "category": "content",
+      "summary": "A Warehouse template that stages env switches and config files.",
+      "prompt": "Make a ViceDeck mod that does this: <describe the effect, e.g. cap shadows at medium and raise the FPS limit to 90>.\n\nBuild it as a Warehouse template in mods_warehouse[] in app/config.example.json, modeled on the existing entries: id, name, category, version, author, kind, icon, description, env_overrides and/or overlay_files. Mods may only stage files into the overlay folder and set env vars; they must not run code. Say in the description which runtimes actually read these settings. Copy the config to ui/, add a test that the entry is valid, and tell me how to install it from Mods -> Warehouse."
+    },
+    {
+      "id": "news",
+      "title": "Add news sources",
+      "category": "content",
+      "summary": "X handles, RSS feeds and #topics for the News tab.",
+      "prompt": "Update the ViceDeck News tab sources for my edition.\n\nAdd: <@handle - label - tags, one per line>\nRSS feeds: <urls, or none>\nTopics: <#tags>\nRemove: <placeholder handles marked \"example\": true, if I've replaced them>\n\nUse `python tools/news_sources.py add/remove` so app/news_sources.json and ui/news_sources.json stay byte-identical, then run tests/test_news_sources.py. Don't put personal follows here; those stay in the user's own config."
+    },
+    {
+      "id": "catalog",
+      "title": "Curate my repo catalog",
+      "category": "content",
+      "summary": "Choose which forks your edition features, pins and hides.",
+      "prompt": "Curate the Repositories catalog for my edition.\n\nFeature and pin: <owner/repo, ...>\nAdd: <owner/repo - one-line note, ...>\nMark as stale or archived (don't delete): <owner/repo, ...>\n\nEdit tracked_repos[] in app/config.example.json (or use tools/community.py for the community list and run `validate`). Follow the rule in AGENTS.md: never remove a repo unless it no longer exists on GitHub, and never touch repos users added themselves. Copy the config to ui/ and summarize the changes as a table."
+    },
+    {
+      "id": "guide",
+      "title": "Write help for my changes",
+      "category": "make-it-yours",
+      "summary": "Add a Guide tab section that explains what you built.",
+      "prompt": "Add a section to the ViceDeck Guide that explains <the feature or edition-specific info>.\n\nAdd it to GUIDE_SECTIONS in ui/guide.js (same block format as the others, with an action button if one helps) and the same facts in long form to GUIDE.md. Keep it short: what it is, the steps to use it, and one troubleshooting tip. Run node --check on ui/guide.js."
+    },
+    {
+      "id": "feature",
+      "title": "Build a new feature",
+      "category": "code",
+      "summary": "For bigger changes: plan first, then build in small steps with tests.",
+      "prompt": "I want to add this feature to ViceDeck: <describe it, and where in the UI it should live>.\n\nFollow AGENTS.md. First reply with a short plan: the files you'll change, any new /api routes, the data you'll store and where (config.json vs workspace/ vs .vicedeck.local.json), and the tests you'll add. Wait for my OK. Then build it in small steps, running the CI checks after each one. New routes must keep the session-token guard, and nothing may write into protected user paths from update code."
+    },
+    {
+      "id": "debug",
+      "title": "Fix a crash or bug",
+      "category": "code",
+      "summary": "Paste the prompt bundle and let the agent find the root cause.",
+      "prompt": "ViceDeck has a problem: <what you did, what you expected, what happened>.\n\nHere is my prompt bundle from Dev Dashboard -> Copy Prompt Bundle (env switches, logs, hardware):\n\n<paste it here>\n\nFind the root cause before changing anything and explain it in plain words. Then fix it with the smallest change that works, add a test that would have caught it, and run the CI checks. If the fault is in the runtime itself rather than ViceDeck, say so and draft an issue I can file upstream."
+    },
+    {
+      "id": "sync",
+      "title": "Pull in upstream updates",
+      "category": "maintain",
+      "summary": "Merge the original project's new changes into your fork and keep your edits.",
+      "prompt": "Bring my fork up to date with the original ViceDeck project and keep my customizations.\n\nAdd the original repo as the `upstream` remote if it's missing (<KenJoto2/ViceDeck or the edition I forked from>), fetch, and merge upstream/main into a new branch `sync/<date>`. Resolve conflicts by keeping upstream's code fixes and my edition data (edition_name, launcher_upstream, my presets, theme, catalog and news). Re-copy app/config.example.json to ui/ after resolving. Run the CI checks, then summarize what came in from upstream and every conflict you resolved."
+    },
+    {
+      "id": "review",
+      "title": "Review before I push",
+      "category": "maintain",
+      "summary": "A strict security and quality pass on your changes.",
+      "prompt": "Review everything I changed on this branch compared with main before I push it. Act as a strict reviewer and follow the rules in AGENTS.md.\n\nCheck for: secrets or personal paths in the diff, routes that skip the session token, shell=True or unvalidated paths, writes into protected user paths, config twins out of sync, missing _NEW_SHIPPED_ITEMS entries, license problems, and missing tests. Run the CI checks. List findings from most to least serious with file:line, then fix only what I approve."
+    },
+    {
+      "id": "release",
+      "title": "Ship a release of my edition",
+      "category": "maintain",
+      "summary": "Bump the version, build, verify and tag.",
+      "prompt": "Prepare release <version, e.g. 2.4.0> of my ViceDeck edition.\n\nBump launcher_version in app/config.example.json and the ui/ copy, move the Unreleased CHANGELOG notes under the new version, run the CI checks, then `python tools/build_release.py` and `python tools/fresh_install_check.py`. Tell me the git tag command to run (FORKING.md section 5) but don't push anything yourself."
+    }
+  ]
+}

@@ -174,7 +174,7 @@
       const change = hist.length > 1 ? `seen ${hist.length} versions` : s.intel?.first_seen ? `added ${h(s.intel.first_seen)}` : "";
       return `<div class="local-src-hit" data-local-id="${h(s.id)}">
         <div style="min-width:0;flex:1;"><strong>${h(s.name)}</strong> <span class="muted">${h(s.kind)}${s.family ? " · " + h(s.family) : ""}${last.head ? " · " + h(last.head) : ""}${change ? " · " + change : ""}</span>
-          ${s.kind === "runtime" ? `<span class="gw-chip ${s.exe_found ? "gw-chip-ok" : "gw-chip-dim"}">${s.exe_found ? "ready to play" : "not built"}</span>` : ""}
+          ${s.kind === "runtime" ? (s.available === false ? `<span class="gw-chip gw-chip-warn" title="Kept in ViceDeck. Reconnect the drive or move the folder back, then Rescan.">folder not found</span>` : `<span class="gw-chip ${s.exe_found ? "gw-chip-ok" : "gw-chip-dim"}">${s.exe_found ? "ready to play" : "not built"}</span>`) : ""}
           ${s.id === active ? `<span class="gw-chip gw-chip-you">active</span>` : ""}
           <div class="muted local-src-path">${h(s.path || "")}</div></div>
         ${s.kind === "runtime" ? `

@@ -48,6 +48,7 @@
 .gw-rt-actions { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; flex: none; }
 .gw-chip { display: inline-block; font-size: 9.5px; font-weight: 800; padding: 1px 6px; border-radius: 10px; background: rgba(255, 255, 255, 0.08); color: var(--text-muted); margin-left: 3px; white-space: nowrap; }
 .gw-chip-ok { background: rgba(56, 217, 107, 0.16); color: #86efac; }
+.gw-chip-warn { background: rgba(255, 170, 60, 0.16); color: #ffb35c; }
 .gw-chip-rec { background: rgba(123, 92, 246, 0.2); color: #c4b5fd; }
 .gw-chip-you { background: rgba(232, 93, 153, 0.18); color: #f9a8d4; }
 .gw-chip-dim { opacity: 0.75; }

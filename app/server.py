@@ -45,6 +45,10 @@ import playability  # noqa: E402
 import runtime_fetch  # noqa: E402
 import local_sources  # noqa: E402
 import shader_prebuild  # noqa: E402
+import benchmark  # noqa: E402
+import runtime_caps  # noqa: E402
+import runtime_adapters  # noqa: E402
+import user_data  # noqa: E402
 import updater  # noqa: E402
 import p2p_mesh  # noqa: E402
 import setup_guide  # noqa: E402
@@ -52,6 +56,9 @@ import setup_guide  # noqa: E402
 ROOT = APP_DIR.parent
 CONFIG_PATH = ROOT / "config.json"
 CONFIG_EXAMPLE_PATH = APP_DIR / "config.example.json"
+# User-owned items (local sources, custom runtimes/presets, added repos) mirrored outside config.json;
+# workspace/ is gitignored and protected from updates and rollbacks (see app/user_data.py).
+USER_SOURCES_PATH = ROOT / "workspace" / "user" / "user_sources.json"
 MILESTONES_PATH = APP_DIR / "milestones.json"
 CHAT_STORE_PATH = ROOT / "chat_store.json"
 APPROVALS_PATH = ROOT / "approvals.json"
@@ -279,6 +286,17 @@ def _migrate_new_shipped_items(cfg: dict[str, Any], example: dict[str, Any]) -> 
     return changed
 
 
+LEGACY_DEFAULTS_PATH = Path(__file__).resolve().parent / "legacy_defaults.json"
+
+
+def _migrate_shipped_content(cfg: dict[str, Any], example: dict[str, Any]) -> bool:
+    try:
+        legacy = json.loads(LEGACY_DEFAULTS_PATH.read_text(encoding="utf-8"))
+    except Exception:
+        return False
+    return user_data.migrate_shipped_content(cfg, example, legacy)
+
+
 def _github_headers() -> dict[str, str]:
     h = {"User-Agent": "ViceDeck/2.1", "Accept": "application/vnd.github+json"}
     tok = _load_local_ai_cfg().get("github_token", "")
@@ -392,46 +410,68 @@ def _find_runtime_exe(rt: dict[str, Any]) -> Path:
     return explicit
 
 
+# ViceDeck setting -> runtime env name. runtime_caps.json says which names each runtime really reads.
+VD_TO_UPSTREAM: dict[str, str] = {
+    "VD_RENDER_SCALE": "VICTORY_RENDER_SCALE",
+    "VD_OWN_UPSCALER": "VICTORY_OWN_UPSCALER",
+    "VD_DYNAMIC_SLOTS": "VICTORY_DYNAMIC_SLOTS",
+    "VD_LEVELS_MAX_DIM": "VICTORY_LEVELS_MAX_DIM",
+    "VD_LEVELS_RECLAIM": "VICTORY_LEVELS_RECLAIM",
+    "VD_RESIDENCY_GUARD": "VICTORY_RESIDENCY",
+    "VD_CARD_BUFFERS_MB": "VICTORY_CARD_BUFFERS_MB",
+    "VD_PIPELINE_WAIT_MS": "VICTORY_PIPELINE_WAIT_MS",
+    "VD_PIPELINE_WORKERS": "VICTORY_PIPELINE_WORKERS",
+    "VD_AMBIENT_FLOOR": "VICTORY_AMBIENT",
+    "VD_SKIP_WC_READBACK": "VICTORY_SKIP_WC_BACK",
+    "VD_ASYNC_TEXBACK": "VICTORY_TEXBACK_ASYNC",
+    "VD_NAN_SCRUB": "VICTORY_NAN_SCRUB",
+    "VD_SHOW_AFTER": "VICTORY_SHOW_AFTER",
+    "VD_MOUSE_CAMERA": "VICTORY_MOUSE_CAMERA",
+    "VD_WINDOW_MAX": "VICTORY_WINDOW_MAX",
+    "VD_CACHE_DIR": "VICTORY_CACHE_DIR",
+    "VD_DATA_DIR": "VICTORY_DATA_DIR",
+    "VD_EXIT_FILE": "VICTORY_EXIT_FILE",
+    "VD_SHADER_BACKEND": "VICTORY_SHADER_BACKEND",
+    "VD_ASYNC_COMPUTE": "VICTORY_ASYNC_COMPUTE",
+    "VD_PRESENT_MODE": "VICTORY_PRESENT_MODE",
+    "VD_DLSS_FSR_MODE": "VICTORY_DLSS_FSR_MODE",
+    "VD_FPS_CAP": "VICTORY_FPS_CAP",
+    "VD_TEXTURE_STREAMING_MB": "VICTORY_TEXTURE_STREAMING_MB",
+    "VD_RAYTRACING_MODE": "VICTORY_RAYTRACING_MODE",
+    "VD_PIN_P_CORES": "VICTORY_FAST_CORES",
+    "VD_TITLE_STATS": "VICTORY_TITLE_STATS",
+    "VD_CRASH_DUMP_DIR": "VICTORY_CRASH_DUMP_DIR",
+    "VD_OVERLAY_DIR": "VICTORY_OVERLAY_DIR",
+    "VD_DISPLAY_MODE": "VICTORY_DISPLAY_MODE",
+    "VD_PROCESS_PRIORITY": "VICTORY_PROCESS_PRIORITY",
+    "VD_SMOOTH_MOTION": "VICTORY_SMOOTH_MOTION",
+    "VD_AUTO_ENTER_GAME": "VICTORY_AUTO_ENTER_GAME",
+    "VD_LOW_LATENCY": "VICTORY_LOW_LATENCY",
+}
+# Extra names set alongside a ViceDeck setting, because current runtimes read these instead
+# (launcher study, 28 Nov 2026). Values are converted where the unit differs.
+DERIVED_SETTINGS: dict[str, str] = {
+    "VD_TEXTURE_STREAMING_MB": "TEXTURE_BUDGET_MB",
+    "VD_FPS_CAP": "FRAME_INTERVAL_MS",
+    "VD_SKIP_WC_READBACK": "WC_NO_BACK",
+    "VD_TITLE_STATS": "TITLE_FPS",
+}
+
+
+def _derived_value(src_key: str, val: str) -> str:
+    if src_key == "VD_FPS_CAP":
+        try:
+            fps = float(val)
+        except ValueError:
+            return ""
+        return str(max(1, round(1000.0 / fps))) if fps > 0 else ""
+    return str(val)
+
+
 def _build_runtime_proc_env(eff_env: dict[str, str], env_prefix: str = "VICTORY_") -> dict[str, str]:
     proc_env = os.environ.copy()
     proc_env.update(eff_env)
-    vd_to_upstream = {
-        "VD_RENDER_SCALE": "VICTORY_RENDER_SCALE",
-        "VD_OWN_UPSCALER": "VICTORY_OWN_UPSCALER",
-        "VD_DYNAMIC_SLOTS": "VICTORY_DYNAMIC_SLOTS",
-        "VD_LEVELS_MAX_DIM": "VICTORY_LEVELS_MAX_DIM",
-        "VD_LEVELS_RECLAIM": "VICTORY_LEVELS_RECLAIM",
-        "VD_RESIDENCY_GUARD": "VICTORY_RESIDENCY",
-        "VD_CARD_BUFFERS_MB": "VICTORY_CARD_BUFFERS_MB",
-        "VD_PIPELINE_WAIT_MS": "VICTORY_PIPELINE_WAIT_MS",
-        "VD_PIPELINE_WORKERS": "VICTORY_PIPELINE_WORKERS",
-        "VD_AMBIENT_FLOOR": "VICTORY_AMBIENT",
-        "VD_SKIP_WC_READBACK": "VICTORY_SKIP_WC_BACK",
-        "VD_ASYNC_TEXBACK": "VICTORY_TEXBACK_ASYNC",
-        "VD_NAN_SCRUB": "VICTORY_NAN_SCRUB",
-        "VD_SHOW_AFTER": "VICTORY_SHOW_AFTER",
-        "VD_MOUSE_CAMERA": "VICTORY_MOUSE_CAMERA",
-        "VD_WINDOW_MAX": "VICTORY_WINDOW_MAX",
-        "VD_CACHE_DIR": "VICTORY_CACHE_DIR",
-        "VD_DATA_DIR": "VICTORY_DATA_DIR",
-        "VD_EXIT_FILE": "VICTORY_EXIT_FILE",
-        "VD_SHADER_BACKEND": "VICTORY_SHADER_BACKEND",
-        "VD_ASYNC_COMPUTE": "VICTORY_ASYNC_COMPUTE",
-        "VD_PRESENT_MODE": "VICTORY_PRESENT_MODE",
-        "VD_DLSS_FSR_MODE": "VICTORY_DLSS_FSR_MODE",
-        "VD_FPS_CAP": "VICTORY_FPS_CAP",
-        "VD_TEXTURE_STREAMING_MB": "VICTORY_TEXTURE_STREAMING_MB",
-        "VD_RAYTRACING_MODE": "VICTORY_RAYTRACING_MODE",
-        "VD_PIN_P_CORES": "VICTORY_FAST_CORES",
-        "VD_TITLE_STATS": "VICTORY_TITLE_STATS",
-        "VD_CRASH_DUMP_DIR": "VICTORY_CRASH_DUMP_DIR",
-        "VD_OVERLAY_DIR": "VICTORY_OVERLAY_DIR",
-        "VD_DISPLAY_MODE": "VICTORY_DISPLAY_MODE",
-        "VD_PROCESS_PRIORITY": "VICTORY_PROCESS_PRIORITY",
-        "VD_SMOOTH_MOTION": "VICTORY_SMOOTH_MOTION",
-        "VD_AUTO_ENTER_GAME": "VICTORY_AUTO_ENTER_GAME",
-        "VD_LOW_LATENCY": "VICTORY_LOW_LATENCY",
-    }
+    vd_to_upstream = VD_TO_UPSTREAM
     prefix = str(env_prefix or "VICTORY_")
     for src_k, dst_k in vd_to_upstream.items():
         if src_k not in eff_env:
@@ -450,6 +490,16 @@ def _build_runtime_proc_env(eff_env: dict[str, str], env_prefix: str = "VICTORY_
             twin = f"{prefix}{src_k[3:]}"
             if twin not in eff_env:
                 proc_env[twin] = str(val)
+
+    for src_k, name in DERIVED_SETTINGS.items():
+        if src_k not in eff_env:
+            continue
+        dval = _derived_value(src_k, str(eff_env[src_k]))
+        if not dval:
+            continue
+        for pre in dict.fromkeys(("VICTORY_", prefix)):
+            if pre != "VD_" and f"{pre}{name}" not in eff_env and f"VD_{name}" not in eff_env:
+                proc_env[f"{pre}{name}"] = dval
 
     cache_dir = str(eff_env.get("VD_CACHE_DIR") or "").strip()
     if cache_dir:
@@ -571,13 +621,19 @@ class LauncherState:
 
     def _load_config(self) -> dict[str, Any]:
         copied = False
-        if not CONFIG_PATH.is_file() and CONFIG_EXAMPLE_PATH.is_file():
-            shutil.copy2(CONFIG_EXAMPLE_PATH, CONFIG_PATH)
+        cfg_read, note = user_data.read_config_safely(CONFIG_PATH)
+        self.config_recovery = note if note and note != "missing" else ""
+        if cfg_read is None and CONFIG_EXAMPLE_PATH.is_file():
+            cfg_read = json.loads(CONFIG_EXAMPLE_PATH.read_text(encoding="utf-8-sig"))
             copied = True
-        with CONFIG_PATH.open("r", encoding="utf-8-sig") as f:
-            cfg = json.load(f)
-        if not isinstance(cfg, dict):
-            cfg = {}
+        cfg = cfg_read if isinstance(cfg_read, dict) else {}
+        restored: list[str] = []
+        if copied or self.config_recovery:
+            # config.json was missing or broken: bring back the user's own sources from the registry.
+            restored = user_data.rehydrate(cfg, user_data.load_registry(USER_SOURCES_PATH))
+        if self.config_recovery or restored:
+            self.config_recovery = " ".join(x for x in (self.config_recovery, f"Restored {len(restored)} of your own item(s) (local sources, custom runtimes/presets, added repos)." if restored else "") if x)
+            print(f"[config] {self.config_recovery}", flush=True)
 
         example: dict[str, Any] = {}
         if CONFIG_EXAMPLE_PATH.is_file():
@@ -607,6 +663,8 @@ class LauncherState:
                 changed = True
             if _migrate_new_shipped_items(cfg, example):
                 changed = True
+            if _migrate_shipped_content(cfg, example):
+                changed = True
             if "close_launcher_on_play" not in cfg and "close_launcher_on_play" in example:
                 cfg["close_launcher_on_play"] = bool(example["close_launcher_on_play"])
                 changed = True
@@ -623,19 +681,33 @@ class LauncherState:
             except Exception:
                 pass
 
-        if changed and not copied:
+        if changed or copied or restored or self.config_recovery:
             tmp = CONFIG_PATH.with_suffix(".json.tmp")
             with tmp.open("w", encoding="utf-8") as f:
                 json.dump(cfg, f, indent=2)
             tmp.replace(CONFIG_PATH)
+        self._sync_user_registry(cfg, example)
         return cfg
+
+    def _sync_user_registry(self, cfg: dict[str, Any], example: dict[str, Any] | None = None) -> None:
+        try:
+            if example is None:
+                example = getattr(self, "_example_cache", None)
+                if example is None:
+                    example = json.loads(CONFIG_EXAMPLE_PATH.read_text(encoding="utf-8-sig")) if CONFIG_EXAMPLE_PATH.is_file() else {}
+            self._example_cache = example
+            user_data.save_registry(USER_SOURCES_PATH, cfg, example)
+        except Exception as e:  # never block a save on the safety net
+            print(f"[config] could not update {USER_SOURCES_PATH.name}: {e}", flush=True)
 
     def save_config(self) -> None:
         with self.lock:
+            user_data.backup_before_save(CONFIG_PATH)
             tmp = CONFIG_PATH.with_suffix(".json.tmp")
             with tmp.open("w", encoding="utf-8") as f:
                 json.dump(self.config, f, indent=2)
             tmp.replace(CONFIG_PATH)
+            self._sync_user_registry(self.config)
 
     def broadcast(self, event: str, payload: Any) -> None:
         msg = f"event: {event}\ndata: {json.dumps(payload)}\n\n"
@@ -1177,6 +1249,11 @@ class LauncherState:
                 self.telemetry["ms"] = round(ms, 2)
                 self.telemetry["draws"] = draws
                 self.telemetry["frames"] += 1
+                samples = getattr(self, "fps_samples", None)
+                if isinstance(samples, list):
+                    samples.append((time.time(), fps, ms))
+                    if len(samples) > 20000:
+                        del samples[:5000]
                 if fps > self.telemetry["peak_fps"]:
                     self.telemetry["peak_fps"] = round(fps, 2)
             if watch_logs:
@@ -1416,6 +1493,7 @@ class LauncherState:
                 safe_cfg["multiplayer"]["has_mesh_secret"] = bool(self.get_mesh_secret())
             return {
                 "config": safe_cfg,
+                "config_recovery": getattr(self, "config_recovery", ""),
                 "status": self.status,
                 "job_kind": self.job_kind,
                 "dev_mode": DEV_MODE,
@@ -2096,6 +2174,20 @@ def _split_launch_args(raw_args: str) -> list[str]:
     return out
 
 
+def _native_wanted_env(rt: dict[str, Any]) -> dict[str, str]:
+    """Runtime env vars native mode adds: only the pipelines ViceDeck learned to skip (they crash the driver).
+
+    Preset and mod *settings* are tuning, which belongs to the author in native mode (Custom mode applies
+    them). Mod files are still staged as usual.
+    """
+    wanted: dict[str, str] = {}
+    if _runtime_flavor(rt) == "victory":
+        skip = prebuild_skip_ids(rt)
+        if skip:
+            wanted["VICTORY_SKIP_PIPELINES"] = shader_prebuild.skip_env_value(skip, os.environ.get("VICTORY_SKIP_PIPELINES", ""))
+    return wanted
+
+
 def build_launch_spec(opts: dict[str, Any] | None = None, stage_files: bool = False) -> dict[str, Any]:
     opts = opts or {}
     safe_mode = bool(opts.get("safe_mode"))
@@ -2145,10 +2237,40 @@ def build_launch_spec(opts: dict[str, Any] | None = None, stage_files: bool = Fa
         direct_launch = bool(rt.get("direct_launch"))
         warnings: list[str] = []
         error = ""
+        adapter = runtime_adapters.adapter_for(rt)
+        launch_mode = runtime_adapters.launch_mode(rt, STATE.config)
+        native = launch_mode == "native" and adapter is not None and not direct_launch
+        dropped_env: list[str] = []
+        cwd = str(game_dir)
+        if native:
+            # The author's own start (what double-clicking the exe does): no preset, no folder redirection,
+            # no display flags. Only supported overrides, learned pipeline skips and enabled mods are added.
+            wanted = _native_wanted_env(rt)
+            env_add, set_args, dropped_env = runtime_adapters.native_env(adapter, wanted)
+            overrides = {} if safe_mode else dict((STATE.config.get("runtime_overrides") or {}).get(str(rt.get("id")), {}) or {})
+            subs = {"{runtime_exe}": str(runtime_exe), "{game_exe}": str(game_exe), "{game_dir}": str(game_dir), "{console_profile}": cprof}
+            user_args = [a for a in _split_launch_args(raw_args) if a not in ("--fullscreen", "--windowed", "--borderless")]
+            cmd = runtime_adapters.native_command(adapter, subs, overrides, [*set_args, *user_args])
+            proc_env = os.environ.copy()
+            proc_env.update(env_add)
+            eff_env = dict(wanted)
+            launched_name = runtime_exe.name
+            if runtime_exe.is_file():
+                cwd = str(runtime_exe.parent)
+            if dropped_env:
+                warnings.append(f"This runtime's tuned mode resets {', '.join(dropped_env)}; switch the runtime to Custom mode to use them.")
+            if not runtime_ok:
+                error = (
+                    f"Runtime '{rt.get('name', rt.get('id'))}' is not built or downloaded yet (expected at '{runtime_exe}'). "
+                    "Download a release or build it from the Runtimes tab first."
+                )
+                warnings.append(error)
         tmpl = rt.get("launch_template")
         if not isinstance(tmpl, list) or not tmpl:
             tmpl = ["{runtime_exe}", "run", "--console", "{console_profile}", "--execute", "{game_exe}"]
-        if direct_launch and not runtime_ok:
+        if native:
+            pass
+        elif direct_launch and not runtime_ok:
             # Runtime entry explicitly opts into running the game exe directly.
             cmd = [str(game_exe), *runtime_args]
             launched_name = game_exe.name
@@ -2158,6 +2280,7 @@ def build_launch_spec(opts: dict[str, Any] | None = None, stage_files: bool = Fa
                 "{runtime_exe}": str(runtime_exe),
                 "{console_profile}": cprof,
                 "{game_exe}": str(game_exe),
+                "{game_dir}": str(game_dir),
             }
             tmpl_tokens = [str(tok) for tok in tmpl]
             if "{runtime_args}" not in tmpl_tokens:
@@ -2196,7 +2319,11 @@ def build_launch_spec(opts: dict[str, Any] | None = None, stage_files: bool = Fa
             "runtime_exe_exists": runtime_ok,
             "game_exe": str(game_exe),
             "game_exe_exists": game_exe.is_file(),
-            "cwd": str(game_dir),
+            "cwd": cwd,
+            "launch_mode": "native" if native else "custom",
+            "adapter": (adapter or {}).get("slug", ""),
+            "launch_mode_note": runtime_adapters.describe(adapter, "native" if native else "custom"),
+            "dropped_env": dropped_env,
             "launched_name": launched_name,
             "cmd": cmd,
             "eff_env": eff_env,
@@ -2246,9 +2373,15 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
         exit_sentinel = LOGS_DIR / f"exit_{int(time.time())}.flag"
         exit_sentinel.unlink(missing_ok=True)
         STATE.exit_file = exit_sentinel
-        eff_env["VD_EXIT_FILE"] = str(exit_sentinel)
-        proc_env = _build_runtime_proc_env(eff_env, env_prefix=spec.get("env_prefix", "VICTORY_"))
-        skip_ids = prebuild_skip_ids(rt) if _runtime_flavor(rt) == "victory" else []
+        native = spec.get("launch_mode") == "native"
+        if native:
+            proc_env = spec["proc_env"]
+            skip_ids = []
+            STATE.append_log(f"[launcher] {spec.get('launch_mode_note')}")
+        else:
+            eff_env["VD_EXIT_FILE"] = str(exit_sentinel)
+            proc_env = _build_runtime_proc_env(eff_env, env_prefix=spec.get("env_prefix", "VICTORY_"))
+            skip_ids = prebuild_skip_ids(rt) if _runtime_flavor(rt) == "victory" else []
         if skip_ids:
             proc_env["VICTORY_SKIP_PIPELINES"] = shader_prebuild.skip_env_value(skip_ids, proc_env.get("VICTORY_SKIP_PIPELINES", ""))
             STATE.append_log(f"[launcher] Skipping {len(skip_ids)} pipeline(s) that crashed the shader compiler during pre-build.")
@@ -2261,10 +2394,20 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
         dev_dock = opts.get("dev_dock") if isinstance(opts.get("dev_dock"), dict) else None
 
         ap = STATE.config.get("app_prefs") or {}
-        pin_p_cores = bool(ap.get("pin_p_cores", True))
+        # Native mode = exactly the author's start: no affinity, priority class or window moves from ViceDeck.
+        pin_p_cores = bool(ap.get("pin_p_cores", True)) and not native
         use_high_perf_plan = bool(ap.get("high_perf_power_plan", False))
 
         STATE.last_crash = None
+        STATE.fps_samples = []
+        STATE.session_meta = {"runtime": dict(rt), "preset": "native" if native else str(STATE.config.get("active_preset") or ""), "launch_mode": spec.get("launch_mode"), "cold_cache": False, "gpu": dict(STATE.hw_stats or {}),
+                              "start": time.time(), "build": _runtime_build_id(Path(spec["runtime_exe"])) if spec.get("runtime_exe") else "",
+                              "env_digest": hashlib.sha256(json.dumps(sorted(spec["eff_env"].items())).encode()).hexdigest()[:10]}
+        STATE.session_meta["cold_cache"] = _is_first_run(str(rt.get("id")), str(STATE.session_meta.get("build") or ""))
+        first_run_note = ("First start of this runtime build: it compiles shaders while you play, so fps is low for the first minutes "
+                          "and then rises. Pre-Warm (Settings > Workspace) can do this ahead of time.") if STATE.session_meta["cold_cache"] else ""
+        if first_run_note:
+            STATE.append_log(f"[launcher] {first_run_note}")
         STATE.telemetry = {"fps": 0.0, "ms": 0.0, "draws": 0, "peak_fps": 0.0, "frames": 0, "uptime_s": 0, "window_rect": None}
         launch_start_ts = time.time()
         STATE.started_at = launch_start_ts
@@ -2273,7 +2416,7 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
         mode_note = " [SAFE MODE]" if spec.get("safe_mode") else ""
         STATE.append_log(f"[launcher] Starting {launched_name} ({rt['name']}){mode_note} | Active modules: {len(active_mods)} | Priority: {spec['process_priority']}")
 
-        cflags = (subprocess.CREATE_NEW_PROCESS_GROUP | _win_priority_flag(spec["process_priority"])) if os.name == "nt" else 0
+        cflags = (subprocess.CREATE_NEW_PROCESS_GROUP | (0 if native else _win_priority_flag(spec["process_priority"]))) if os.name == "nt" else 0
         log_file = LOGS_DIR / f"session_{time.strftime('%Y%m%d_%H%M%S')}.log"
         power_plan: playability.SessionPowerPlan | None = None
         try:
@@ -2330,6 +2473,10 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
                 break
         if not target:
             return
+        if native and not dev_dock:
+            with STATE.lock:
+                STATE.game_hwnd = target
+            return
         rect_info = (dock_game_window({**dev_dock, "borderless": True}).get("window_rect") if dev_dock and int(dev_dock.get("w", 0)) >= 240 else _center_and_focus_window(target, target_w, target_h, fullscreen, borderless))
         with STATE.lock:
             STATE.game_hwnd = target
@@ -2345,8 +2492,13 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
                 return
             if proc.stdout:
                 with log_file.open("w", encoding="utf-8", errors="replace") as lf:
+                    last_flush = time.monotonic()
                     for line in proc.stdout:
-                        lf.write(line); lf.flush(); STATE.append_log(line)
+                        # Drain the pipe fast: a slow reader would block a runtime that logs a lot.
+                        lf.write(line)
+                        if time.monotonic() - last_flush > 1.0:
+                            lf.flush(); last_flush = time.monotonic()
+                        STATE.append_log(line)
                         clean_line = ANSI_RE.sub("", line.rstrip("\r\n"))
                         if clean_line:
                             recent_lines.append(clean_line)
@@ -2365,6 +2517,10 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
                 if STATE.exit_file:
                     STATE.exit_file.unlink(missing_ok=True); STATE.exit_file = None
             STATE.append_log(f"[launcher] Session exited with code {rc}.")
+            try:
+                record_session_result(rc)
+            except Exception as exc:  # results are a bonus; never break session teardown
+                STATE.append_log(f"[bench] Could not record session stats: {exc}")
             STATE.broadcast("status", {"status": "READY", "exit_code": rc})
             if crash_info:
                 STATE.broadcast("crash_triage", crash_info)
@@ -2379,7 +2535,8 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
     STATE.broadcast("status", {"status": "RUNNING", "job_kind": "game"})
     if STATE.is_close_on_play():
         STATE.broadcast("launcher_minimize", {"reason": "play", "pid": STATE.game_proc.pid})
-    return {"ok": True, "pid": STATE.game_proc.pid}
+    return {"ok": True, "pid": STATE.game_proc.pid, "launch_mode": spec.get("launch_mode"), "first_run_note": first_run_note,
+            "message": first_run_note or spec.get("launch_mode_note") or ""}
 
 
 def stop_active_process(include_jobs: bool = False) -> dict[str, Any]:
@@ -3769,7 +3926,7 @@ def scan_workshop_repos() -> dict[str, Any]:
     return {"ok": True, "repos": results, "tracker": tracker_summary}
 
 
-PROTECTED_USER_PATHS = {"config.json", "workspace", ".vicedeck.local.json", "chat_store.json", "approvals.json", "update_state.json", "logs", ".git"}
+PROTECTED_USER_PATHS = {"config.json", "config.json.bak", "workspace", ".vicedeck.local.json", "chat_store.json", "approvals.json", "update_state.json", "logs", ".git"}
 
 
 def _extract_repo_slugs(raw_text: str = "", repos_list: list[Any] | None = None) -> list[dict[str, Any]]:
@@ -6033,7 +6190,7 @@ PREFLIGHT_NEED: dict[str, str] = {
     "python": "required", "workspace": "required", "game_exe": "required", "runtime_bin": "required",
     "git": "optional", "cargo": "optional", "mods_overlay": "optional",
     "tdr_delay": "recommended", "disk_space": "required", "vram_headroom": "recommended",
-    "win_game_mode_hags": "optional", "vc_runtime": "required",
+    "win_game_mode_hags": "optional", "vc_runtime": "required", "settings_reach": "optional",
 }
 
 
@@ -6091,6 +6248,9 @@ def run_preflight() -> dict[str, Any]:
         else:
             rec_preset = "nvidia_8gb_speed"
 
+        learned = learned_recommendation().get("best")
+        if learned and learned.get("preset") in (cfg.get("presets") or {}):
+            rec_preset = learned["preset"]
         checks = [
             {"id": "python", "label": "Python 3.10+ Engine", "ok": sys.version_info >= (3, 10), "detail": f"Python {sys.version.split()[0]} active", "action_tab": "settings"},
             {"id": "git", "label": "Git CLI Available", "ok": has_git, "detail": "git detected on PATH" if has_git else "Install Git for repo cloning & self-updates", "action_tab": "discover"},
@@ -6100,6 +6260,15 @@ def run_preflight() -> dict[str, Any]:
             {"id": "cargo", "label": "Rust Cargo Toolchain (Optional Build)", "ok": has_cargo, "detail": "cargo ready for source builds" if has_cargo else "Install rustup only if compiling runtimes from source", "action_tab": "repositories"},
             {"id": "mods_overlay", "label": "Mods & Multiplayer Overlay", "ok": overlay_dir.is_dir() or len(active_mods) > 0, "detail": f"{len(active_mods)} active mod(s) · MP {'ON' if mp_enabled else 'OFF'}", "action_tab": "mods"},
         ]
+        try:
+            reach = settings_reach(rt=rt)
+            checks.append({"id": "settings_reach", "label": "Preset settings this runtime reads", "ok": bool(reach["known"] and not reach["ignored"] and (reach.get("launch_mode") == "native" or not reach["settings_file"])),
+                           "detail": reach["summary"], "action_tab": "settings",
+                           "todo": "Nothing to do; ignored settings are harmless. Pick a preset made for this runtime family to get the settings you expect." if reach["ignored"] else ""})
+            if not checks[-1]["todo"]:
+                checks[-1].pop("todo")
+        except Exception:
+            pass
         checks.extend(
             playability.probe_playability_diagnostics(
                 ws_dir,
@@ -6130,6 +6299,11 @@ def build_setup_guide() -> dict[str, Any]:
         runtimes = [STATE.enrich_runtime(r) for r in STATE.config.get("runtimes", [])]
         active_runtime = str(STATE.config.get("active_runtime") or "")
     rec = setup_guide.recommend_preset(str(gpu.get("gpu_name") or ""), gpu.get("vram_total_mb"), presets)
+    learned = learned_recommendation(active_runtime).get("best")
+    if learned and learned.get("preset") in presets:
+        # Your own benchmark / session results on this GPU beat the vendor guess.
+        rec = {**rec, "preset": learned["preset"], "label": str((presets.get(learned["preset"]) or {}).get("label") or learned["preset"]), "learned": learned,
+               "reason": f"Best on this PC so far: {learned['why']}."}
     choices = setup_guide.runtime_choices(runtimes, rec["vendor"])
     return {
         "ok": True,
@@ -6149,6 +6323,62 @@ def _portable_preview_path(raw: str) -> str:
         return "./" + str(rel).replace("\\", "/")
     except Exception:
         return raw
+
+
+def settings_reach(eff_env: dict[str, Any] | None = None, rt: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Which preset / graphics settings the runtime reads (runtime_caps.json), plus its own settings file if any."""
+    rt = rt or STATE.get_runtime()
+    adapter = runtime_adapters.adapter_for(rt)
+    mode = runtime_adapters.launch_mode(rt, STATE.config)
+    if mode == "native" and adapter:
+        rep = {"runtime": adapter["slug"].lower(), "known": True, "checked": runtime_adapters.load().get("checked", ""), "used": [], "ignored": [],
+               "launch_mode": "native", "summary": runtime_adapters.describe(adapter, "native") + " ViceDeck's preset is not applied in this mode; switch to Custom to use it.",
+               "settings_file": adapter.get("settings_file", "")}
+        return rep
+    if eff_env is None:
+        eff_env, _ = STATE.resolve_effective_env()
+    rep = runtime_caps.reach_report(eff_env, rt, VD_TO_UPSTREAM, DERIVED_SETTINGS)
+    rep["launch_mode"] = "custom"
+    rep["summary"] = runtime_caps.summary_line(rep)
+    exe = _find_runtime_exe(rt)
+    rep["settings_file"] = ""
+    for d in [exe.parent] if exe.is_file() else []:
+        for name in ("victory-settings.txt", "settings.txt"):
+            if (d / name).is_file():
+                rep["settings_file"] = str(d / name)
+                rep["summary"] += f" This runtime also loads {name} (its in-game F1 menu) at startup, which can override ViceDeck's preset."
+                break
+    return rep
+
+
+def runtime_launch_info(runtime_id: str = "") -> dict[str, Any]:
+    """Adapter, launch mode and supported overrides of a runtime, for the Graphics page."""
+    rt = STATE.get_runtime(runtime_id or None)
+    adapter = runtime_adapters.adapter_for(rt)
+    mode = runtime_adapters.launch_mode(rt, STATE.config)
+    overrides = dict((STATE.config.get("runtime_overrides") or {}).get(str(rt.get("id")), {}) or {})
+    return {"ok": True, "runtime_id": rt.get("id"), "mode": mode, "has_native": adapter is not None,
+            "verified": bool((adapter or {}).get("verified")), "native_label": (adapter or {}).get("native_label", ""),
+            "flags": (adapter or {}).get("flags") or {}, "overrides": runtime_adapters.clean_overrides(adapter, overrides) if adapter else {},
+            "settings_file": (adapter or {}).get("settings_file", ""), "settings_menu": (adapter or {}).get("settings_menu", ""),
+            "note": runtime_adapters.describe(adapter, mode)}
+
+
+def set_runtime_launch(runtime_id: str, mode: str | None = None, overrides: dict[str, Any] | None = None) -> dict[str, Any]:
+    rt = STATE.get_runtime(runtime_id or None)
+    rid = str(rt.get("id"))
+    adapter = runtime_adapters.adapter_for(rt)
+    with STATE.lock:
+        if mode is not None:
+            if mode not in runtime_adapters.MODES:
+                return {"ok": False, "error": "mode must be 'native' or 'custom'."}
+            if mode == "native" and not adapter:
+                return {"ok": False, "error": "ViceDeck has no native start for this runtime yet; it uses Custom mode."}
+            STATE.config.setdefault("runtime_launch_modes", {})[rid] = mode
+        if overrides is not None and adapter:
+            STATE.config.setdefault("runtime_overrides", {})[rid] = runtime_adapters.clean_overrides(adapter, overrides)
+        STATE.save_config()
+    return {**runtime_launch_info(rid), "state": STATE.snapshot()}
 
 
 def preview_launch(opts: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -6175,6 +6405,9 @@ def preview_launch(opts: dict[str, Any] | None = None) -> dict[str, Any]:
         "staged_overlay": staged_preview,
         "env": eff,
         "env_count": len(eff),
+        "settings_reach": settings_reach(spec["eff_env"]),
+        "launch_mode": spec.get("launch_mode"),
+        "launch_mode_note": spec.get("launch_mode_note"),
         "runtime_env": {k: v for k, v in sorted(spec["proc_env"].items()) if os.environ.get(k) != v},
     }
 
@@ -6192,9 +6425,11 @@ def reset_settings(keep_paths: bool = True) -> dict[str, Any]:
             if STATE.config.get("workspace_dir"):
                 default_cfg["workspace_dir"] = STATE.config["workspace_dir"]
         default_cfg["setup_completed"] = bool(keep_paths)
+        # Reset settings, not the user's own sources: local runtimes/presets, added repos, scan folders stay.
+        kept = user_data.rehydrate(default_cfg, user_data.extract_user_items(STATE.config, json.loads(CONFIG_EXAMPLE_PATH.read_text(encoding="utf-8-sig"))))
         STATE.config = default_cfg
         STATE.save_config()
-    STATE.append_log(f"[settings] Reset configuration to defaults (keep_paths={keep_paths}).")
+    STATE.append_log(f"[settings] Reset configuration to defaults (keep_paths={keep_paths}); kept {len(kept)} of your own item(s).")
     return {"ok": True, "state": STATE.snapshot()}
 
 
@@ -6371,8 +6606,10 @@ def list_local_sources() -> dict[str, Any]:
     rows = []
     for rt in rts:
         exe = _find_runtime_exe(rt)
+        # A folder that is gone (unplugged drive, moved checkout) is shown as unavailable, never dropped.
+        avail = _resolve_path(str(rt.get("repo_path") or "")).exists() if rt.get("repo_path") else exe.is_file()
         rows.append({"id": rt["id"], "kind": "runtime", "name": rt.get("name"), "family": rt.get("family"), "path": rt.get("repo_path"),
-                     "exe_found": exe.is_file(), "exe_path": str(exe) if exe.is_file() else "", "build": bool(rt.get("build_cmd")),
+                     "available": bool(avail), "exe_found": exe.is_file(), "exe_path": str(exe) if exe.is_file() else "", "build": bool(rt.get("build_cmd")),
                      "intel": intel.get(rt["id"], {})})
     for pid, p in presets.items():
         rows.append({"id": pid, "kind": "preset", "name": p.get("label"), "path": "", "intel": {}})
@@ -6451,6 +6688,160 @@ def warm_shaders_cmd(rt: dict[str, Any], exe: Path, game_dir: Path) -> list[str]
         jobs = str(max(2, (os.cpu_count() or 4) // 2))
         return [str(exe), "translate", "--cache", "--pipelines", "--jobs", jobs, str(rpf if rpf.is_file() else game_dir)]
     return [str(exe), "shaders", str(game_dir)]
+
+
+BENCH_RESULTS_PATH = CACHE_DIR / "bench_results.json"
+SESSION_WARMUP_S = 20
+BENCH_WARMUP_S = 30
+
+
+def _runtime_build_id(exe: Path) -> str:
+    try:
+        st = exe.stat()
+        return f"{st.st_size}-{int(st.st_mtime)}"
+    except OSError:
+        return ""
+
+
+def _bench_load() -> list[dict[str, Any]]:
+    try:
+        data = json.loads(BENCH_RESULTS_PATH.read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def _bench_save(rows: list[dict[str, Any]]) -> None:
+    try:
+        BENCH_RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
+        tmp = BENCH_RESULTS_PATH.with_suffix(".tmp")
+        tmp.write_text(json.dumps(rows, indent=1), encoding="utf-8")
+        tmp.replace(BENCH_RESULTS_PATH)
+    except Exception:
+        pass
+
+
+def _is_first_run(rid: str, build: str) -> bool:
+    """No earlier session or benchmark of this runtime build: its shaders are probably still compiling."""
+    return not any(isinstance(r, dict) and r.get("runtime_id") == rid and str(r.get("runtime_build") or "") == build for r in _bench_load())
+
+
+def _record_row(kind: str, meta: dict[str, Any], summary: dict[str, Any], exit_code: int | None) -> dict[str, Any]:
+    if meta.get("cold_cache") and summary.get("valid"):
+        summary = {**summary, "valid": False, "cold_cache": True,
+                   "reason": "First run of this runtime build: shaders were still compiling, so it is not used for recommendations."}
+    row = benchmark.make_row(kind, meta.get("runtime") or {}, meta.get("preset") or "", meta.get("gpu") or STATE.hw_stats or {},
+                             summary, time.strftime("%Y-%m-%d %H:%M"), exit_code, meta.get("build") or "", meta.get("env_digest") or "")
+    _bench_save(benchmark.add_result(_bench_load(), row))
+    STATE.broadcast("bench_result", row)
+    return row
+
+
+def record_session_result(exit_code: int) -> dict[str, Any] | None:
+    """After every play session: keep its fps stats (warm-up skipped) so recommendations learn from real play."""
+    meta = getattr(STATE, "session_meta", None) or {}
+    samples = list(getattr(STATE, "fps_samples", None) or [])
+    bench = getattr(STATE, "bench", None)
+    if not meta or meta.get("bench_recorded") or (bench and bench.get("state") == "running"):
+        return None  # benchmark thread records its own row
+    end = time.time()
+    if end - float(meta.get("start") or end) < benchmark.MIN_SESSION_S and exit_code == 0:
+        return None
+    summary = benchmark.summarize(samples, float(meta["start"]) + SESSION_WARMUP_S, end)
+    if not summary.get("valid") and exit_code == 0:
+        return None
+    row = _record_row("session", meta, summary, exit_code)
+    if summary.get("valid"):
+        STATE.append_log(f"[bench] Session: {summary['avg_fps']} fps avg, {summary['low1_fps']} 1% low, {summary['freezes']} freeze(s) over {int(summary['duration_s'])} s.")
+    return row
+
+
+def start_benchmark(duration_s: int = 180, auto_stop: bool = True) -> dict[str, Any]:
+    duration_s = min(benchmark.DURATIONS, key=lambda d: abs(d - int(duration_s or 180)))
+    cur = getattr(STATE, "bench", None)
+    if cur and cur.get("state") == "running":
+        return {"ok": False, "error": "A benchmark is already running."}
+    res = launch_game({})
+    if not res.get("ok"):
+        return res
+    bench = {"state": "running", "start": time.time(), "warmup_s": BENCH_WARMUP_S, "duration_s": duration_s, "auto_stop": auto_stop,
+             "method": benchmark.METHOD}
+    STATE.bench = bench
+
+    def _run() -> None:
+        meta = dict(getattr(STATE, "session_meta", None) or {})
+        t0 = bench["start"] + bench["warmup_s"]
+        t1 = t0 + duration_s
+        exit_code: int | None = None
+        while time.time() < t1 and bench["state"] == "running":
+            time.sleep(0.5)
+            proc = STATE.game_proc
+            if proc is None or proc.poll() is not None:
+                exit_code = proc.returncode if proc is not None else None
+                break
+        end = min(time.time(), t1)
+        summary = benchmark.summarize(list(getattr(STATE, "fps_samples", None) or []), t0, end)
+        if bench["state"] == "cancelled":
+            bench.update(state="done", result=None)
+            if isinstance(getattr(STATE, "session_meta", None), dict):
+                STATE.session_meta["bench_recorded"] = True  # a cancelled run is not a result either way
+            STATE.append_log("[bench] Benchmark cancelled; nothing recorded.")
+            if auto_stop and STATE.game_proc is not None and STATE.game_proc.poll() is None:
+                stop_active_process(include_jobs=False)
+            STATE.broadcast("bench_done", {})
+            return
+        if end < t1 - 1:
+            summary.update(valid=False, reason=f"The game exited after {int(end - bench['start'])} s, before the benchmark finished.")
+        row = _record_row("bench", meta, summary, exit_code if exit_code is not None else 0)
+        if isinstance(getattr(STATE, "session_meta", None), dict):
+            STATE.session_meta["bench_recorded"] = True
+        bench.update(state="done", result=row)
+        if summary.get("valid"):
+            STATE.append_log(f"[bench] {benchmark.METHOD} {duration_s}s: {summary['avg_fps']} fps avg, {summary['low1_fps']} 1% low, {summary['freezes']} freeze(s).")
+        else:
+            STATE.append_log(f"[bench] Benchmark not valid: {summary.get('reason')}")
+        if auto_stop and STATE.game_proc is not None and STATE.game_proc.poll() is None:
+            stop_active_process(include_jobs=False)
+        STATE.broadcast("bench_done", row)
+
+    threading.Thread(target=_run, daemon=True).start()
+    return {"ok": True, "message": f"Benchmark started: {BENCH_WARMUP_S} s warm-up, then {duration_s} s measured. Play normally (drive or walk the same route each time for comparable numbers).",
+            "duration_s": duration_s, "warmup_s": BENCH_WARMUP_S}
+
+
+def cancel_benchmark() -> dict[str, Any]:
+    bench = getattr(STATE, "bench", None)
+    if not bench or bench.get("state") != "running":
+        return {"ok": False, "error": "No benchmark is running."}
+    bench["state"] = "cancelled"
+    return {"ok": True, "message": "Benchmark cancelled."}
+
+
+def learned_recommendation(runtime_id: str = "") -> dict[str, Any]:
+    """Best preset for the active (or given) runtime on this GPU, from your own results."""
+    with STATE.lock:
+        gpu = str((STATE.hw_stats or {}).get("gpu_name") or "")
+        presets = dict(STATE.config.get("presets") or {})
+        rid = runtime_id or str(STATE.config.get("active_runtime") or "")
+    best = benchmark.best_presets(_bench_load(), gpu, {**presets, "native": {"label": "Runtime's own settings"}})
+    try:
+        mode = runtime_adapters.launch_mode(STATE.get_runtime(rid or None), STATE.config)
+    except UnknownRuntimeError:
+        mode = "custom"
+    return {"runtime_id": rid, "gpu": gpu, "best": best.get(rid), "all": best, "mode": mode}
+
+
+def bench_overview(runtime_id: str = "") -> dict[str, Any]:
+    rows = _bench_load()
+    bench = getattr(STATE, "bench", None) or {}
+    live = None
+    if bench.get("state") == "running":
+        el = time.time() - bench["start"]
+        live = {"elapsed_s": int(el), "warmup_s": bench["warmup_s"], "duration_s": bench["duration_s"],
+                "phase": "warm-up" if el < bench["warmup_s"] else "measuring"}
+    rec = learned_recommendation(runtime_id)
+    return {"ok": True, "method": benchmark.METHOD, "durations": list(benchmark.DURATIONS), "running": live,
+            "history": benchmark.history_for(rows, runtime_id), "learned": rec, "total": len(rows)}
 
 
 PREBUILD_STATE_PATH = CACHE_DIR / "prebuild_state.json"
@@ -8627,6 +9018,24 @@ class Handler(BaseHTTPRequestHandler):
             if res.get("ok"):
                 TRAY.set_tip("ViceDeck — Playing")
             return self._send_json(200, res)
+        if path in ("/api/runtime/launch", "/api/runtime/launch/set"):
+            try:
+                rid = str(body.get("runtime_id") or "")
+                if path.endswith("/set"):
+                    ov = body.get("overrides") if isinstance(body.get("overrides"), dict) else None
+                    res = set_runtime_launch(rid, body.get("mode"), ov)
+                else:
+                    res = runtime_launch_info(rid)
+            except UnknownRuntimeError as e:
+                return self._send_json(400, {"ok": False, "error": str(e)})
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/settings/reach":
+            try:
+                rid = str(body.get("runtime_id") or "")
+                rep = settings_reach(rt=STATE.get_runtime(rid) if rid else None)
+            except UnknownRuntimeError as e:
+                return self._send_json(400, {"ok": False, "error": str(e)})
+            return self._send_json(200, {"ok": True, "reach": rep})
         if path == "/api/launch/preview":
             return self._send_json(200, preview_launch(body))
         if path == "/api/stop":
@@ -9485,6 +9894,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_json(400, {"ok": False, "needs_runtime": True, "error": f"Runtime '{rt.get('name', rt['id'])}' is not built or downloaded yet (expected at {exe})."})
             res = start_prebuild(rt["id"])
             return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/bench/start":
+            res = start_benchmark(int(body.get("duration_s") or 180), bool(body.get("auto_stop", True)))
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/bench/cancel":
+            return self._send_json(200, cancel_benchmark())
+        if path == "/api/bench/overview":
+            return self._send_json(200, bench_overview(str(body.get("runtime_id") or "")))
         if path == "/api/prebuild/status":
             return self._send_json(200, prebuild_status(str(body.get("runtime_id") or "")))
         if path == "/api/prebuild/clear-skips":

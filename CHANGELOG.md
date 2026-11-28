@@ -5,6 +5,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for `launcher_version` (in `app/config.example.json`).
 Release tags (`vX.Y.Z`) trigger `.github/workflows/release.yml`.
 
+## [Unreleased] — Phase 3: native runtime launches, benchmark & presets that learn from your PC
+
+### Added
+- **Benchmark** (`app/benchmark.py`, Settings → Workspace → Benchmark; method "VD-Bench-1", idea credited to KLBF Lab's BM-v1): starts the game with the active runtime and preset, skips a 30 s warm-up, then measures a fixed window (1, 2, 3 or 5 minutes) from the runtime's own fps lines: average fps, 1% low, median, frame-time p99 and freezes (a gap over 2.5 s between reports, or under 1 fps). Runs with too few reports or too many gaps are kept but marked "not comparable" with the reason. Cancel records nothing. `/api/bench/start`, `/api/bench/cancel`, `/api/bench/overview`.
+- **Play sessions count too:** every PLAY of a minute or more is summarised the same way (first 20 s skipped) and stored as a session result, with the exit code.
+- **Best preset for this PC:** results are stored per runtime × preset × GPU × driver (`workspace/cache/bench_results.json`, last 400). Benchmarks count fully, sessions at half weight (two needed), crashes count against a preset. The setup wizard, preflight and the Benchmark card recommend the best preset from your own runs before the vendor default, with a one-line reason and a "Use it" button.
+- **Your own sources stay safe** (`app/user_data.py`): user-owned items (local runtimes/presets, MegaFork runtimes, custom presets, added repos, extra scan folders) are mirrored to `workspace/user/user_sources.json` on every save, and `config.json.bak` keeps the last good config. A missing or unreadable `config.json` is kept aside as `config.corrupt-<time>.json`, the backup is restored and your items are re-added, with a notice. Updates, rollbacks, refreshes and migrations never remove user items (tests in `tests/test_user_data.py`).
+- Local folders that go missing are shown as "folder not found" instead of being dropped.
+- **Fork sweep data** (28 Nov README check): 14 community entries (clean 8 GB and mod-menu forks, 4 modding tools, 2 launchers, 5 multiplayer projects as watch-only), risk notes on cool_fox and Hydra (code from repos GitHub removed), lineage-risk forks and VIctory-LITE moved to review with a note instead of deleted, `docs/FORK_INTEL.md`. Tracked repos with a risk note show a ⚠ RISK badge.
+
+- **Runtime adapters, native launch by default** (`app/runtime_adapters.py`, `app/runtime_adapters.json`): each runtime is started the way its author documents (VIctory-NVIDIA and fxceless: `victory play <game>`, which applies their ~138 tuned settings and the F1 menu; Marvisak, KLBF Lab, Hydra, NVIDIA MegaFork: `victory run <game> --execute`; Kelvaroq and XCL from their READMEs, marked unconfirmed). ViceDeck adds only overrides the runtime supports (CLI flags such as `--series-s`, `--dlss`, `--fps`, and `--set` for runtimes that reset inherited settings) plus learned pipeline skips; no preset env, folder redirection, priority class, core pinning or window moves. The old preset launch is the opt-in "Custom: ViceDeck preset" mode. Tests check every adapter's default command equals the author's direct start and adds no environment.
+- **First-run notice:** the first start of a runtime build says shaders are compiling and low fps is temporary; that run is not used for recommendations. Benchmarks can now recommend "Runtime's own settings" against your presets.
+- **Settings that really reach the runtime** (`app/runtime_caps.py`, `app/runtime_caps.json`, from the launcher study's read of 11 runtimes' source): the Graphics settings, Preview Launch Command and preflight say which preset / graphics settings the active runtime ignores, and warn when the runtime's own `victory-settings.txt` can override the preset. The FPS cap is also sent as `FRAME_INTERVAL_MS`, the texture pool as `TEXTURE_BUDGET_MB`, write-combined readback skip as `WC_NO_BACK` and title stats as `TITLE_FPS`, the names current forks read.
+- **Make it yours with an AI agent:** `AGENTS.md` (+ `CLAUDE.md`) teaches coding agents (Claude Code, Codex, Cursor, Copilot) ViceDeck's architecture, safe extension points and rules; `docs/AGENT_GUIDE.md` walks through fork → agent → test → launch; 14 starter prompts in Guide → *Make it yours with an AI agent* (and `docs/AGENT_PROMPTS.md`), where **Copy** adds an *About my setup* block without keys or paths.
+
+### Changed
+- The game log reader no longer flushes to disk on every line, so a runtime that logs a lot is never held up by ViceDeck.
+- Repos are only removed from the shipped lists when they no longer exist; others are marked retired, pending or risky.
+- Shipped presets and mods no longer use settings no runtime reads (`LEVELS_MAX_DIM`, `LEVELS_RECLAIM`, `RESIDENCY`, `AMD_WAVE64`, `DESCRIPTOR_SYNC_FAST`, `BAKE_CACHE_MB`); VRAM presets use `LEVELS_ON_DEMAND=1` instead. Existing installs get the new values only where the preset or mod is unedited (`app/legacy_defaults.json`). Mods whose settings no runtime reads are labelled "No runtime reads it". "Reset settings" keeps your own sources.
+
 ## [Unreleased] — Phase 2: crash-proof shader pre-build & save safety
 
 ### Added

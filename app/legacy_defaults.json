@@ -1,0 +1,177 @@
+{
+ "_about": "Values older ViceDeck versions shipped for these items. On load, an item that still holds exactly this value is updated to the current shipped value; anything you edited is kept.",
+ "presets": {
+  "nvidia_8gb_speed": {
+   "env": {
+    "VD_RENDER_SCALE": "0.5",
+    "VD_OWN_UPSCALER": "1",
+    "VD_DYNAMIC_SLOTS": "524288",
+    "VD_LEVELS_MAX_DIM": "1024",
+    "VD_LEVELS_RECLAIM": "1",
+    "VD_RESIDENCY_GUARD": "1",
+    "VD_CARD_BUFFERS_MB": "1024",
+    "VD_PIPELINE_WAIT_MS": "150",
+    "VD_PIPELINE_WORKERS": "6",
+    "VD_AMBIENT_FLOOR": "1.4",
+    "VD_D3D12_DRED": "light"
+   }
+  },
+  "nvidia_8gb_balanced": {
+   "env": {
+    "VD_RENDER_SCALE": "0.6666667",
+    "VD_OWN_UPSCALER": "1",
+    "VD_DYNAMIC_SLOTS": "524288",
+    "VD_LEVELS_MAX_DIM": "1024",
+    "VD_LEVELS_RECLAIM": "1",
+    "VD_RESIDENCY_GUARD": "1",
+    "VD_CARD_BUFFERS_MB": "1024",
+    "VD_BAKE_CACHE_MB": "256",
+    "VD_AMBIENT_FLOOR": "1.4"
+   }
+  },
+  "nvidia_12gb_quality": {
+   "env": {
+    "VD_RENDER_SCALE": "0.75",
+    "VD_OWN_UPSCALER": "1",
+    "VD_DYNAMIC_SLOTS": "524288",
+    "VD_LEVELS_MAX_DIM": "2048",
+    "VD_CARD_BUFFERS_MB": "1536",
+    "VD_AMBIENT_FLOOR": "1.2",
+    "VD_AMBIENT_REFLECT": "0.65"
+   }
+  },
+  "amd_rdna3_speed": {
+   "env": {
+    "VD_RENDER_SCALE": "0.6666667",
+    "VD_OWN_UPSCALER": "1",
+    "VD_AMD_WAVE64": "1",
+    "VD_LEVELS_MAX_DIM": "2048",
+    "VD_LEVELS_RECLAIM": "1",
+    "VD_CARD_BUFFERS_MB": "1536",
+    "VD_DESCRIPTOR_SYNC_FAST": "1",
+    "VD_AMBIENT_FLOOR": "1.4"
+   }
+  },
+  "amd_8gb_rdna2_balanced": {
+   "env": {
+    "VD_RENDER_SCALE": "0.5",
+    "VD_OWN_UPSCALER": "1",
+    "VD_AMD_WAVE64": "1",
+    "VD_LEVELS_MAX_DIM": "1024",
+    "VD_LEVELS_RECLAIM": "1",
+    "VD_RESIDENCY_GUARD": "1",
+    "VD_CARD_BUFFERS_MB": "1024"
+   }
+  }
+ },
+ "mods": {
+  "nvidia_vram_guard": {
+   "name": "NVIDIA 8GB VRAM Guard",
+   "description": "Enables 8 GB VRAM tile reclamation, top-mip dimension clamping (1024px), residency trimming, and expanded dynamic view slots.",
+   "env_overrides": {
+    "VD_LEVELS_MAX_DIM": "1024",
+    "VD_LEVELS_RECLAIM": "1",
+    "VD_RESIDENCY_GUARD": "1",
+    "VD_CARD_BUFFERS_MB": "1024",
+    "VD_DYNAMIC_SLOTS": "524288"
+   },
+   "config_fields": [
+    {
+     "key": "VD_LEVELS_MAX_DIM",
+     "label": "Max Mip Dimension (px)",
+     "type": "select",
+     "options": [
+      "512",
+      "1024",
+      "2048"
+     ],
+     "value": "1024"
+    },
+    {
+     "key": "VD_CARD_BUFFERS_MB",
+     "label": "Card Buffer Pool (MB)",
+     "type": "select",
+     "options": [
+      "768",
+      "1024",
+      "1536"
+     ],
+     "value": "1024"
+    }
+   ]
+  },
+  "amd_rdna_wave64": {
+   "name": "AMD RDNA Wave64 & Upscaler",
+   "description": "Enables RDNA2/RDNA3 Wave64 compute dispatch tuning, fast descriptor ring synchronization, and upscaler sharpening for AMD GPUs.",
+   "env_overrides": {
+    "VD_AMD_WAVE64": "1",
+    "VD_DESCRIPTOR_SYNC_FAST": "1",
+    "VD_OWN_UPSCALER": "1"
+   },
+   "config_fields": [
+    {
+     "key": "VD_CARD_BUFFERS_MB",
+     "label": "AMD Card Buffer Pool (MB)",
+     "type": "select",
+     "options": [
+      "1024",
+      "1536",
+      "2048"
+     ],
+     "value": "1536"
+    }
+   ]
+  },
+  "kbm_mouse_camera": {
+   "description": "Routes foreground mouse look cleanly with WASD / Enter keybindings while preventing spin when unfocused or alt-tabbed.",
+   "runtime_support": null
+  }
+ },
+ "mods_warehouse": {
+  "perf_8gb_card_clamp": {
+   "name": "8GB–10GB VRAM Card-Buffer Clamp",
+   "description": "Clamps resident staging card buffers to 1024 MB and triggers early unused tile reclamation to prevent 8 GB VRAM stalls. Config template — only works if your runtime reads it.",
+   "env_overrides": {
+    "VD_CARD_BUFFERS_MB": "1024",
+    "VD_LEVELS_MAX_DIM": "1024",
+    "VD_LEVELS_RECLAIM": "1",
+    "VD_RESIDENCY_GUARD": "1"
+   },
+   "overlay_files": {
+    "vram_guard_8gb.ini": "[Memory]\nCardBufferMB=1024\nMaxMipDim=1024\nReclaimTiles=1\n"
+   }
+  },
+  "perf_shader_warmup": {
+   "name": "Shader Pipeline Warmup Boost",
+   "description": "Bounds synchronous PSO stall wait to 150ms, enables 6 async pipeline workers, and activates disk shader bake cache. Config template — only works if your runtime reads it.",
+   "env_overrides": {
+    "VD_PIPELINE_WAIT_MS": "150",
+    "VD_PIPELINE_WORKERS": "6",
+    "VD_BAKE_CACHE_MB": "512"
+   },
+   "overlay_files": {
+    "pso_warmup.ini": "[Shaders]\nWaitCapMs=150\nWorkerThreads=6\nBakeCacheMB=512\n"
+   }
+  },
+  "mp_splitscreen_pad": {
+   "description": "Enables dual XInput controller polling alongside KBM foreground mouse capture for local/Parsec co-op playtests. Config template — only works if your runtime reads it.",
+   "runtime_support": null
+  },
+  "tool_rpf9_explorer": {
+   "description": "Stages unpack workspace manifest and asset-override paths compatible with community RPF9 archive inspectors.",
+   "runtime_support": null
+  },
+  "tool_rageforge_bridge": {
+   "description": "Configures texture/mesh staging hooks and custom asset lookup directories for RageForge and ttpf-studio toolchains.",
+   "runtime_support": null
+  },
+  "perf_raw_input_latency": {
+   "description": "Reduces frame queue depth to 1, skips CPU write-combined stall readbacks, and locks foreground raw mouse sampling. Config template — only works if your runtime reads it.",
+   "runtime_support": null
+  },
+  "vis_freecam_hud_hotkeys": {
+   "description": "Adds F7 HUD visibility toggle and F8 smooth free-camera speed bindings inside overlay config for screenshot capture. Config template — only works if your runtime reads it.",
+   "runtime_support": null
+  }
+ }
+}

@@ -71,6 +71,20 @@
       "status": "accepted"
     },
     {
+      "repo": "CodingRule/SixM",
+      "url": "https://github.com/CodingRule/SixM",
+      "submitted_by": "ViceDeck fork sweep (README check)",
+      "note": "Watch only. Pre-alpha (v0.2.0) dedicated server + Lua resources + headless client; no in-game client yet. Online play carries publisher takedown risk.",
+      "family": "multiplayer",
+      "vendor": "standalone",
+      "category": "standalone",
+      "license": "MIT",
+      "stars": 3,
+      "pushed_at": "2026-11-26",
+      "added": "2026-11-28",
+      "status": "pending"
+    },
+    {
       "repo": "Corgansm/victory-corgi",
       "url": "https://github.com/Corgansm/victory-corgi",
       "submitted_by": "ViceDeck repo refresh (live check)",
@@ -144,7 +158,7 @@
       "repo": "eikkapine/victory-amd",
       "url": "https://github.com/eikkapine/victory-amd",
       "submitted_by": "ViceDeck repo refresh (live check)",
-      "note": "RDNA2/3/4-tuned AMD fork; ideas behind KLBF Lab's experimental switches. Release v2026.11.27.",
+      "note": "Takedown risk: carries code from avatarmanz/VIctory-7900XTX or Belobug/VIctory-Belobug-AMD, which GitHub removed for ToS on 2026-11-27. Not a MegaFork donor. RDNA2/3/4-tuned AMD fork; ideas behind KLBF Lab's experimental switches. Release v2026.11.27.",
       "family": "victory",
       "vendor": "amd",
       "category": "fork",
@@ -152,7 +166,7 @@
       "stars": 25,
       "pushed_at": "2026-11-27",
       "added": "2026-11-28",
-      "status": "accepted"
+      "status": "pending"
     },
     {
       "repo": "Freminet/ScarlettX",
@@ -164,6 +178,20 @@
       "category": "main",
       "stars": 269,
       "pushed_at": "2026-11-22",
+      "added": "2026-11-28",
+      "status": "pending"
+    },
+    {
+      "repo": "G6Core/g6core",
+      "url": "https://github.com/G6Core/g6core",
+      "submitted_by": "ViceDeck fork sweep (README check)",
+      "note": "Watch only. PC-port-first platform aiming at servers and mod APIs; today mostly runtime performance work.",
+      "family": "multiplayer",
+      "vendor": "standalone",
+      "category": "standalone",
+      "license": "GPL-3.0",
+      "stars": 0,
+      "pushed_at": "2026-11-28",
       "added": "2026-11-28",
       "status": "pending"
     },
@@ -322,6 +350,33 @@
       "status": "accepted"
     },
     {
+      "repo": "larpingvibecoder/gta-vi-scripthook",
+      "url": "https://github.com/larpingvibecoder/gta-vi-scripthook",
+      "submitted_by": "ViceDeck fork sweep (README check)",
+      "note": "Single-player script hook DLL + loader + C/C++/Rust plugin SDK. Offline only.",
+      "family": "tool",
+      "vendor": "standalone",
+      "category": "standalone",
+      "license": "Apache-2.0",
+      "stars": 1,
+      "pushed_at": "2026-11-23",
+      "added": "2026-11-28",
+      "status": "accepted"
+    },
+    {
+      "repo": "liam-mcelhaney122/gta6-modding-sdk",
+      "url": "https://github.com/liam-mcelhaney122/gta6-modding-sdk",
+      "submitted_by": "ViceDeck fork sweep (README check)",
+      "note": "Single-player modding SDK: C ABI, C/C++/Python/Luau bindings, ImGui overlay, mock runtime; tested read-only under DexNom. No license file yet.",
+      "family": "tool",
+      "vendor": "standalone",
+      "category": "standalone",
+      "stars": 1,
+      "pushed_at": "2026-11-26",
+      "added": "2026-11-28",
+      "status": "pending"
+    },
+    {
       "repo": "Linox-IDK/LNX-victory",
       "url": "https://github.com/Linox-IDK/LNX-victory",
       "submitted_by": "ViceDeck maintainers (seed)",
@@ -333,6 +388,19 @@
       "pushed_at": "2026-11-27",
       "added": "2026-11-28",
       "status": "accepted"
+    },
+    {
+      "repo": "modpapi/scripthook-vi",
+      "url": "https://github.com/modpapi/scripthook-vi",
+      "submitted_by": "ViceDeck fork sweep (README check)",
+      "note": "Script hook, typed NativeDB, D3D12 overlay and offline simulator; fail-closed online guard (plugins stop if online or anti-cheat appears). Runs under a VIctory-based layer. No license file yet.",
+      "family": "tool",
+      "vendor": "standalone",
+      "category": "standalone",
+      "stars": 11,
+      "pushed_at": "2026-11-27",
+      "added": "2026-11-28",
+      "status": "pending"
     },
     {
       "repo": "myokex/victory-amd",
@@ -531,15 +599,84 @@
       "status": "accepted"
     },
     {
+      "repo": "sawgrass-mp/sawgrass",
+      "url": "https://github.com/sawgrass-mp/sawgrass",
+      "submitted_by": "ViceDeck fork sweep (README check)",
+      "note": "Watch only. Rust roleplay server for 4,096 players; client tested on a fake game, plans to run through VIctory or XCL. Online play carries publisher takedown risk.",
+      "family": "multiplayer",
+      "vendor": "standalone",
+      "category": "standalone",
+      "license": "AGPL-3.0",
+      "stars": 1,
+      "pushed_at": "2026-11-28",
+      "added": "2026-11-28",
+      "status": "pending"
+    },
+    {
+      "repo": "SixM-labs/SixM",
+      "url": "https://github.com/SixM-labs/SixM",
+      "submitted_by": "ViceDeck fork sweep (README check)",
+      "note": "Watch only. FiveM-style multiplayer framework in Rust (Lua 5.4, QUIC). Server works; no game client yet. Online play carries publisher takedown risk.",
+      "family": "multiplayer",
+      "vendor": "standalone",
+      "category": "standalone",
+      "license": "GPL-3.0",
+      "stars": 0,
+      "pushed_at": "2026-11-28",
+      "added": "2026-11-28",
+      "status": "pending"
+    },
+    {
+      "repo": "skornuta/victory-memory-stack",
+      "url": "https://github.com/skornuta/victory-memory-stack",
+      "submitted_by": "ViceDeck fork sweep (README check)",
+      "note": "Opt-in patch series for any VIctory fork (git am --3way), each change behind an off-by-default VICTORY_* switch; VRAM 12.6 to 8.55 GB, same picture. No license file yet.",
+      "family": "tool",
+      "vendor": "standalone",
+      "category": "standalone",
+      "stars": 45,
+      "pushed_at": "2026-11-27",
+      "added": "2026-11-28",
+      "status": "pending"
+    },
+    {
       "repo": "Slaktarn700/SlaktarnVI",
       "url": "https://github.com/Slaktarn700/SlaktarnVI",
       "submitted_by": "ViceDeck repo refresh (live check)",
-      "note": "Valhalla by Slaktarn: VIctory-based layer. New on PortWatch Scout. Source only.",
+      "note": "Takedown risk: carries code from avatarmanz/VIctory-7900XTX or Belobug/VIctory-Belobug-AMD, which GitHub removed for ToS on 2026-11-27. Not a MegaFork donor. Valhalla by Slaktarn: VIctory-based layer. New on PortWatch Scout. Source only.",
       "family": "victory",
       "vendor": "cross",
       "category": "fork",
       "license": "GPL-3.0-or-later",
       "stars": 173,
+      "pushed_at": "2026-11-27",
+      "added": "2026-11-28",
+      "status": "pending"
+    },
+    {
+      "repo": "soldsawn/victory-nvidia-8gb",
+      "url": "https://github.com/soldsawn/victory-nvidia-8gb",
+      "submitted_by": "ViceDeck fork sweep (README check)",
+      "note": "8 GB NVIDIA fork of fxceless/victory-fork: VICTORY_TEXTURE_DROP_MIPS=2 stops VRAM exhaustion; 8-10 fps on an RTX 4060 laptop at 1080p. F10 overlay. Source only.",
+      "family": "victory",
+      "vendor": "nvidia",
+      "category": "fork",
+      "license": "GPL-3.0-or-later",
+      "stars": 103,
+      "pushed_at": "2026-11-25",
+      "added": "2026-11-28",
+      "status": "accepted"
+    },
+    {
+      "repo": "SonnyTaylor/VickiHub",
+      "url": "https://github.com/SonnyTaylor/VickiHub",
+      "submitted_by": "ViceDeck fork sweep (README check)",
+      "note": "Tauri launcher for VIctory-based layers: lists every build, keeps 4 exes for rollback, opt-in auto-update, shared saves, mirrors, mod recipes. Fork of Mandyhub.",
+      "family": "tool",
+      "vendor": "standalone",
+      "category": "standalone",
+      "license": "GPL-3.0-or-later",
+      "stars": 0,
       "pushed_at": "2026-11-27",
       "added": "2026-11-28",
       "status": "accepted"
@@ -548,7 +685,7 @@
       "repo": "Spaghetih/victory-sley-fork",
       "url": "https://github.com/Spaghetih/victory-sley-fork",
       "submitted_by": "ViceDeck repo refresh (live check)",
-      "note": "NVIDIA fork with FSR 3.1 upscaler. Source only.",
+      "note": "Takedown risk: carries code from avatarmanz/VIctory-7900XTX or Belobug/VIctory-Belobug-AMD, which GitHub removed for ToS on 2026-11-27. Not a MegaFork donor. NVIDIA fork with FSR 3.1 upscaler. Source only.",
       "family": "victory",
       "vendor": "nvidia",
       "category": "fork",
@@ -556,7 +693,7 @@
       "stars": 163,
       "pushed_at": "2026-11-27",
       "added": "2026-11-28",
-      "status": "accepted"
+      "status": "pending"
     },
     {
       "repo": "T-Crypt/bathyal",
@@ -587,10 +724,38 @@
       "status": "accepted"
     },
     {
+      "repo": "Tronkster/ProjectVI",
+      "url": "https://github.com/Tronkster/ProjectVI",
+      "submitted_by": "ViceDeck fork sweep (README check)",
+      "note": "Watch only. Multiplayer launcher, server browser, mod registry, C# resources. Online play carries publisher takedown risk.",
+      "family": "multiplayer",
+      "vendor": "standalone",
+      "category": "standalone",
+      "license": "MIT",
+      "stars": 0,
+      "pushed_at": "2026-11-25",
+      "added": "2026-11-28",
+      "status": "pending"
+    },
+    {
+      "repo": "tsuremen2/MandyMenu",
+      "url": "https://github.com/tsuremen2/MandyMenu",
+      "submitted_by": "ViceDeck fork sweep (README check)",
+      "note": "In-game mod menu built into a VIctory fork (cargo --features menu, VICTORY_SPAWN=1): god mode, wanted level, ped swap, spawns. Story mode only.",
+      "family": "victory",
+      "vendor": "cross",
+      "category": "fork",
+      "license": "GPL-3.0-or-later",
+      "stars": 1,
+      "pushed_at": "2026-11-27",
+      "added": "2026-11-28",
+      "status": "accepted"
+    },
+    {
       "repo": "vix0e0e/VIctory-LITE",
       "url": "https://github.com/vix0e0e/VIctory-LITE",
       "submitted_by": "ViceDeck repo refresh (live check)",
-      "note": "Fork for 4 GB VRAM GPUs and 16 GB RAM. Source only.",
+      "note": "Built on crossducking/RAZDA4A-XEN (leaked files) per its README. Kept for the record only: never combine or download. Fork for 4 GB VRAM GPUs and 16 GB RAM. Source only.",
       "family": "victory",
       "vendor": "cross",
       "category": "fork",
@@ -598,7 +763,7 @@
       "stars": 53,
       "pushed_at": "2026-11-28",
       "added": "2026-11-28",
-      "status": "accepted"
+      "status": "pending"
     },
     {
       "repo": "voidopcode/vilocity",
@@ -631,7 +796,7 @@
       "repo": "whiteh4cker-tr/VIctory_sm86",
       "url": "https://github.com/whiteh4cker-tr/VIctory_sm86",
       "submitted_by": "ViceDeck repo refresh (live check)",
-      "note": "RTX 30 (sm86) fork with DLSS SR and Frame Generation. Source only.",
+      "note": "Takedown risk: carries code from avatarmanz/VIctory-7900XTX or Belobug/VIctory-Belobug-AMD, which GitHub removed for ToS on 2026-11-27. Not a MegaFork donor. RTX 30 (sm86) fork with DLSS SR and Frame Generation. Source only.",
       "family": "victory",
       "vendor": "nvidia",
       "category": "fork",
@@ -639,7 +804,7 @@
       "stars": 63,
       "pushed_at": "2026-11-28",
       "added": "2026-11-28",
-      "status": "accepted"
+      "status": "pending"
     },
     {
       "repo": "XaviFortes/VIctory-RDNA",
@@ -652,6 +817,33 @@
       "license": "GPL-3.0-or-later",
       "stars": 31,
       "pushed_at": "2026-11-28",
+      "added": "2026-11-28",
+      "status": "accepted"
+    },
+    {
+      "repo": "Z-rox/mandyhub",
+      "url": "https://github.com/Z-rox/mandyhub",
+      "submitted_by": "ViceDeck fork sweep (README check)",
+      "note": "Community launcher reading the PortWatch list (fps, GPU, verified). Original author's account (Zettrox) is gone; this copy has no license file.",
+      "family": "tool",
+      "vendor": "standalone",
+      "category": "standalone",
+      "stars": 123,
+      "pushed_at": "2026-11-27",
+      "added": "2026-11-28",
+      "status": "pending"
+    },
+    {
+      "repo": "zm0kiemedia/Neptune_VI",
+      "url": "https://github.com/zm0kiemedia/Neptune_VI",
+      "submitted_by": "ViceDeck fork sweep (README check)",
+      "note": "VIctory fork with a translucent performance overlay that other 8 GB forks adopted. Source only.",
+      "family": "victory",
+      "vendor": "nvidia",
+      "category": "fork",
+      "license": "GPL-3.0-or-later",
+      "stars": 95,
+      "pushed_at": "2026-11-26",
       "added": "2026-11-28",
       "status": "accepted"
     },

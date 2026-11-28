@@ -235,6 +235,23 @@ ViceDeck/
 
 ---
 
+## Make It Yours with an AI Agent
+
+Fork ViceDeck, open the fork in **Claude Code**, **Codex**, **Cursor**, **Copilot** or any coding agent, paste a starter prompt, test, and launch your own edition.
+
+1. **Fork** with the topbar **⑂ Fork** button and click **Follow my fork**.
+2. **Clone** your fork and open it in your agent (`claude`, `codex`, or File → Open Folder).
+3. **Paste a prompt** from **Guide → Make it yours with an AI agent**. **Copy** adds your edition, runtime, preset and GPU, never keys or paths.
+4. **Test** with `python -m pytest -q` and `python app/dev.py`, then **▶ PLAY**, push, and **Restart to Update**.
+
+| File | For |
+| --- | --- |
+| [`AGENTS.md`](AGENTS.md) | The agent: architecture, safe extension points and the rules (API stays loopback + token, secrets stay out of config, user data survives updates). `CLAUDE.md` imports it. |
+| [`docs/AGENT_GUIDE.md`](docs/AGENT_GUIDE.md) | You: the full fork → agent → test → launch walkthrough. |
+| [`docs/AGENT_PROMPTS.md`](docs/AGENT_PROMPTS.md) | 14 copy-paste prompts: rebrand, theme, add a runtime, GPU preset, mod, news sources, catalog, bug fix, upstream sync, review, release. |
+
+---
+
 ## Contributing & License
 
 Contributions across **AMD RDNA** and **NVIDIA** tuning, **Multiplayer/ASI Mods**, UI polish, and P2P tooling are welcome via fork + pull request. Released under **`GPL-3.0-or-later`** — see [`LICENSE`](LICENSE) for details.
