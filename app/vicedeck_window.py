@@ -360,7 +360,7 @@ def launch_pywebview(port: int, owned_proc: subprocess.Popen[bytes] | None) -> b
     try:
         import webview  # type: ignore
     except ImportError:
-        return False
+        return False  # optional extra; the app window below needs no install
 
     class WinApi:
         def __init__(self) -> None:
@@ -436,9 +436,87 @@ def launch_pywebview(port: int, owned_proc: subprocess.Popen[bytes] | None) -> b
             webview.start(func=_on_loaded, private_mode=False, storage_path=storage_dir)
         except TypeError:  # very old pywebview without these options
             webview.start(func=_on_loaded)
-    finally:
-        _shutdown_backend(port, owned_proc)
+    except Exception as exc:
+        # pywebview is installed but its GUI backend could not start (missing pythonnet /
+        # WebView2, unsupported Python version...). Fall through to the next host instead of
+        # crashing; the backend keeps running for it.
+        print(f"[ViceDeck] pywebview could not open its window ({exc}); trying the app window instead.", flush=True)
+        return False
+    _shutdown_backend(port, owned_proc)
     return True
+
+
+def _app_window_browsers() -> list[str]:
+    """Chromium browsers that can show ViceDeck as its own app window (--app), best first.
+    Edge ships with every Windows 10/11 install, so this works with zero extra installs."""
+    found: list[str] = []
+    if os.name == "nt":
+        roots = [os.environ.get(k) for k in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")]
+        rels = [
+            ("Microsoft", "Edge", "Application", "msedge.exe"),
+            ("Google", "Chrome", "Application", "chrome.exe"),
+            ("BraveSoftware", "Brave-Browser", "Application", "brave.exe"),
+        ]
+        for rel in rels:
+            for root in roots:
+                if root:
+                    p = os.path.join(root, *rel)
+                    if os.path.isfile(p) and p not in found:
+                        found.append(p)
+        names = ("msedge", "chrome")
+    else:
+        names = ("microsoft-edge", "google-chrome", "chromium", "chromium-browser")
+    for name in names:
+        p = shutil.which(name)
+        if p and p not in found:
+            found.append(p)
+    return found
+
+
+def app_window_profile_dir() -> Path:
+    """Dedicated browser profile for the app window, outside the ViceDeck folder so updates,
+    re-downloads and re-extracts never touch it."""
+    base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".local", "share")
+    return Path(base) / "ViceDeck" / "app-window"
+
+
+def app_window_args(browser: str, port: int, profile: Path) -> list[str]:
+    return [
+        browser,
+        f"--app=http://127.0.0.1:{port}/?host=app",
+        f"--user-data-dir={profile}",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-features=Translate,msEdgeSidebarV2,msHubApps",
+        "--window-size=1280,820",
+    ]
+
+
+def launch_app_window(port: int, owned_proc: subprocess.Popen[bytes] | None) -> bool:
+    """Open ViceDeck in its own window via Edge/Chrome app mode and stay alive until it closes."""
+    profile = app_window_profile_dir()
+    try:
+        profile.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return False
+    lock = profile / "lockfile"  # Chromium holds this open while the profile is in use (Windows)
+    for browser in _app_window_browsers():
+        try:
+            proc = subprocess.Popen(app_window_args(browser, port, profile))
+        except OSError:
+            continue
+        print(f"[ViceDeck] Opened the ViceDeck window ({Path(browser).stem} app mode).", flush=True)
+        # A second launch hands off to the window that is already open and exits at once, so
+        # watch the profile lock as well as our own process.
+        started = time.monotonic()
+        while True:
+            alive = proc.poll() is None
+            if not alive and not lock.exists() and time.monotonic() - started > 4.0:
+                break
+            time.sleep(1.0)
+        _shutdown_backend(port, owned_proc)
+        return True
+    return False
 
 
 def launch_tkinter_host(
@@ -568,8 +646,12 @@ def run_check() -> int:
     import importlib.util
     has_tk = importlib.util.find_spec("tkinter") is not None
     has_wv = importlib.util.find_spec("webview") is not None
-    print(f"vicedeck_window check: ok=True tkinter={has_tk} pywebview={has_wv} icon={ICON_PATH.is_file()}")
-    return 0 if (has_tk or has_wv) else 1
+    app_browsers = _app_window_browsers()
+    print(
+        f"vicedeck_window check: ok=True tkinter={has_tk} pywebview={has_wv} "
+        f"app_window={Path(app_browsers[0]).stem if app_browsers else 'none'} icon={ICON_PATH.is_file()}"
+    )
+    return 0 if (has_tk or has_wv or app_browsers) else 1
 
 
 def _configured_window_mode() -> str:
@@ -577,7 +659,7 @@ def _configured_window_mode() -> str:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="ViceDeck Edge-Free Native Window Wrapper")
+    parser = argparse.ArgumentParser(description="ViceDeck desktop window host")
     parser.add_argument("--port", type=int, default=18420)
     parser.add_argument("--dev", action="store_true")
     parser.add_argument("--browser", action="store_true")
@@ -598,8 +680,17 @@ def main() -> None:
     if mode == "browser":
         launch_tkinter_host(args.port, owned, force_browser=args.browser)
         return
-    if mode == "tray" or not launch_pywebview(args.port, owned):
+    if mode == "tray":
         launch_tkinter_host(args.port, owned)
+        return
+    # Standalone window, best host first: pywebview (frameless) -> Edge/Chrome app window
+    # (always there on Windows 10/11) -> small controller + system browser as a last resort.
+    if launch_pywebview(args.port, owned):
+        return
+    if launch_app_window(args.port, owned):
+        return
+    print("[ViceDeck] No app window host found; opening ViceDeck in your browser.", flush=True)
+    launch_tkinter_host(args.port, owned)
 
 
 if __name__ == "__main__":

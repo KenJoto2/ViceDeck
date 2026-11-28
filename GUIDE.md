@@ -33,10 +33,10 @@ The in-app **Guide** tab shows a condensed version of this file (Guide → searc
    - **Release ZIP** (recommended): `ViceDeck-<version>.zip` from [GitHub Releases](https://github.com/KenJoto2/ViceDeck/releases) (the Pages preview's **Download This Launcher** serves the same build as `ViceDeck-Standalone.zip`). One `ViceDeck/` folder with the launcher, `app/`, `ui/`, docs and `release-manifest.json` (SHA-256 of every file). Check the archive against the `.sha256` file next to it.
    - **Repo ZIP**: Code → Download ZIP. A `ViceDeck-main/` folder with the full source (`tools/`, `tests/`, `desktop/`, screenshots). Runs the same way.
 2. **Extract the whole ZIP** to a normal folder you own (not inside the ZIP viewer, not `Program Files`). If Windows flags it, right-click the ZIP → Properties → **Unblock** before extracting.
-3. **Start it:** double-click `Launch-ViceDeck.bat` (Linux/macOS: `bash app/launch.sh`). The first run creates `config.json` (from `app/config.example.json`), `workspace/` and `logs/`. No user state ships in either ZIP.
+3. **Start it:** double-click `Launch-ViceDeck.bat` (Linux/macOS: `bash app/launch.sh`). The first run creates `config.json` (from `app/config.example.json`), `workspace/` and `logs/`. No user state ships in either ZIP. ViceDeck opens in **its own window** after a few seconds: the frameless pywebview window if installed, otherwise an Edge/Chrome app window (no install needed on Windows 10/11). The small black console window that stays open is ViceDeck's log; closing the ViceDeck window stops it.
 4. **Follow the setup wizard** (next section). It ends on a **Play** button.
 
-Launcher options (both `.bat` and `launch.sh`): `--port N` (control port, default 18420), `--browser` (open in your browser instead of the app window), `--dev` (live reload), `--install-extras` (installs optional `pywebview` for a frameless window), `--help`. `launch.sh` also has `--check`.
+Launcher options (both `.bat` and `launch.sh`): `--port N` (control port, default 18420), `--browser` (open in your browser instead of the app window), `--dev` (live reload), `--install-extras` (installs optional `pywebview` for a frameless window; not required, the Edge app window is used otherwise), `--help`. `launch.sh` also has `--check`.
 
 ---
 
@@ -221,6 +221,8 @@ The header of Settings also has **Guided Tour** and **⚙ Setup Wizard**.
 | Problem | What to do |
 |---|---|
 | *Python 3.10 or newer was not found* | Install Python from python.org with *Add python.exe to PATH* (or use the `py` launcher). Close the window and run `Launch-ViceDeck.bat` again. |
+| ViceDeck opens in my browser instead of its own window | Settings → App → Window Host Mode should be *Auto*. Auto uses pywebview if installed, then an Edge/Chrome app window. If both are missing (very rare on Windows 10/11), it falls back to your browser. `python app/vicedeck_window.py --check` shows which host it found. |
+| My presets / added folders are gone | They live in `config.json` and are copied to `workspace/user/user_sources.json` on every save. If `config.json` is missing or broken, ViceDeck brings them back from there on the next start. Updates never touch either file. Presets from an older, separate ViceDeck folder are not picked up automatically: use Settings → App → **Import Bundle JSON** with that folder's `config.json`. |
 | *Windows protected your PC* (SmartScreen) or Defender warns about the `.bat` | Downloaded scripts are flagged by default. Click **More info → Run anyway**, or right-click the ZIP → Properties → **Unblock** before extracting. ViceDeck ships no executables; the `.bat` only starts Python. |
 | *Missing app\server.py next to this launcher* | You ran it from inside the ZIP viewer or moved the `.bat`. Extract the whole ZIP and run the `.bat` in the extracted folder. |
 | Firewall prompt for Python | That is the P2P listener (TCP 18430) and LAN discovery (UDP 18429). Allow **Private** networks to chat with friends; deny if you don't use P2P. The control panel stays on 127.0.0.1 either way. |

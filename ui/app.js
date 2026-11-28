@@ -66,6 +66,15 @@ function safeUrl(u) {
   return "";
 }
 
+// The launcher opens the Edge/Chrome app window with ?host=app. Those hosts have a native title bar,
+// so the frameless min/max/close buttons (pywebview only) are hidden.
+(function markWindowHost() {
+  try {
+    const host = new URLSearchParams(location.search).get("host");
+    if (host) document.documentElement.classList.add("host-native-frame", `host-${host.replace(/[^a-z]/gi, "")}`);
+  } catch (_) {}
+})();
+
 function ipc(msg) {
   try {
     if (window.pywebview && window.pywebview.api) {

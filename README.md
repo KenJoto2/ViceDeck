@@ -152,12 +152,12 @@ cd vicedeck
 Launch-ViceDeck.bat
 ```
 
-Or simply **Download ZIP** from GitHub, extract anywhere, and double-click **`Launch-ViceDeck.bat`** (complete step-by-step manual in [`GUIDE.md`](GUIDE.md)). Runs cleanly with **Python 3.10+ stdlib** via the built-in Edge-free `tkinter` host + system browser.
+Or simply **Download ZIP** from GitHub, extract anywhere, and double-click **`Launch-ViceDeck.bat`** (complete step-by-step manual in [`GUIDE.md`](GUIDE.md)). Runs on **Python 3.10+ stdlib** and opens in **its own window**: the frameless pywebview window if you installed it, otherwise an Edge (or Chrome) app window, which every Windows 10/11 PC already has. Your normal browser is only used with `--browser` or when neither is available.
 
 ### 3. Optional Embedded Desktop Window
 
 ```powershell
-# Optional: enables frameless pywebview embedded window + PrintWindow viewport streaming
+# Optional: frameless pywebview window + PrintWindow viewport streaming (ViceDeck already opens in its own Edge app window without it)
 Launch-ViceDeck.bat --install-extras
 
 # Optional: build standalone Windows WebView2 executable (desktop/)
@@ -215,7 +215,7 @@ ViceDeck/
 ├── tests/                  # pytest suite for the stdlib helpers and release tooling
 ├── app/                    # Engine internals (cleanly tucked out of root for zero-clutter ZIPs)
 │   ├── server.py           # Python 3.10+ HTTP/SSE backend, Warehouse, Combinator, Preflight & AI
-│   ├── vicedeck_window.py  # Edge-free native window wrapper (pywebview + stdlib tkinter)
+│   ├── vicedeck_window.py  # Window host: pywebview → Edge/Chrome app window → browser fallback
 │   ├── dev.py              # Zero-compile dev runner with automatic hot-reload
 │   ├── config.example.json # Default AMD + NVIDIA presets, 29 PortWatch repos, 12 Warehouse mods
 │   ├── milestones.json     # Release stage checklist

@@ -67,5 +67,10 @@ Method credited to KLBF Lab's BM-v1.
 - Named mod profiles with drag-to-reorder load order, fewer top-level pages, and every launch format (native, custom,
   dev docked) verified on a real PC with the game installed.
 
+## Phase 8: A standalone window, every time
+- ✅ Double-click `Launch-ViceDeck.bat` and ViceDeck opens in its own window: pywebview if installed, otherwise an
+  Edge/Chrome app window (built into Windows 10/11). The browser is only the last resort or `--browser`.
+- ✅ An install that already has a real game set skips the first-run wizard.
+
 ## Not planned
 Code or binaries from repos that claim to use leaked console files are not added or copied.

@@ -5,6 +5,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for `launcher_version` (in `app/config.example.json`).
 Release tags (`vX.Y.Z`) trigger `.github/workflows/release.yml`.
 
+## [Unreleased] — Phase 8: a standalone window, every time
+
+### Fixed
+- **ViceDeck opens in its own window again instead of your browser.** `pywebview` is optional and the launcher never installs it, so on a PC without it ViceDeck used to fall back to a small Tk controller plus your default browser. The window host now tries, in order: the frameless pywebview window, then an **Edge (or Chrome/Brave) app window** with no tabs or address bar (Edge ships with Windows 10/11, so nothing to install), and only then the browser. The app window uses its own profile in `%LOCALAPPDATA%\ViceDeck\app-window`, outside the ViceDeck folder, so updates and re-downloads never reset it. Closing the window stops ViceDeck as before. In the app window ViceDeck's own min/max/close buttons hide, since the window has a normal title bar. (`app/vicedeck_window.py`: `launch_app_window`, `app_window_args`; tests in `tests/test_window_host.py`.)
+- **pywebview that is installed but cannot start** (missing WebView2 or pythonnet, unsupported Python) no longer crashes the launcher; it falls through to the app window.
+- **The setup wizard no longer reopens on every start** for an install that already points at a real game exe but never saved the wizard's final step. (`tests/test_first_run.py`)
+
+### Changed
+- `--check` also reports which app-window browser was found. Settings → App → Window Host Mode *Auto* now reads "own app window (pywebview, else Edge/Chrome app window)". README and GUIDE describe the new start flow and add two troubleshooting rows (opens in browser; presets gone).
+
 ## [Unreleased] — Phase 7 (part 4): updates that never dead-end, and a clear Home
 
 ### Fixed

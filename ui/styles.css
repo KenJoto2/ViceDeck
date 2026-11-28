@@ -206,6 +206,8 @@ h1, h2, .brand-title, .nav-item, .raised-btn, .seg-btn, .footer-lbl, .card-head,
 .win-ctl svg { width: 12px; height: 12px; }
 .win-ctl:hover { background: rgba(255,255,255,0.09); border-color: rgba(255,255,255,0.12); color: #fff; }
 .win-ctl.close:hover { background: #b83434; color: #fff; }
+/* App-window / browser hosts draw their own title bar, so hide ViceDeck's frameless controls there. */
+html.host-native-frame .win-controls { display: none; }
 
 .stage { flex: 1; padding: 14px 18px 16px; overflow-y: auto; min-width: 0; min-height: 0; }
 .stage.flush-stage { padding: 0; overflow: hidden; display: flex; flex-direction: column; }

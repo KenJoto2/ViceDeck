@@ -67,12 +67,12 @@ if not exist "workspace\saves" mkdir "workspace\saves" >nul 2>nul
 if not exist "workspace\cache" mkdir "workspace\cache" >nul 2>nul
 
 if not "%VD_INSTALL_EXTRAS%"=="1" goto after_extras
-echo [ViceDeck] Installing optional pywebview embedded window package...
+echo [ViceDeck] Installing the optional pywebview frameless window...
 %PY_CMD% -m pip install -r app\requirements.txt
-if errorlevel 1 echo [ViceDeck] Warning: pip install failed; ViceDeck will fall back to the browser/tk host.
+if errorlevel 1 echo [ViceDeck] Warning: pip install failed; ViceDeck will open in the Edge/Chrome app window instead.
 :after_extras
 
-echo [ViceDeck] Starting ViceDeck on http://127.0.0.1:%VD_PORT%/ ...
+echo [ViceDeck] Starting ViceDeck on http://127.0.0.1:%VD_PORT%/ ^(its own window opens in a few seconds^)...
 if "%VD_DEV%"=="" goto run_window
 echo [ViceDeck] Dev live-reload mode enabled.
 %PY_CMD% app\dev.py --port %VD_PORT%
@@ -133,9 +133,9 @@ echo   Launch-ViceDeck.bat [options]
 echo.
 echo Options:
 echo   --port ^<N^>          Listen port (default: 18420)
-echo   --browser           Open directly in default browser with mini host controller
+echo   --browser           Use your normal browser instead of the ViceDeck window
 echo   --dev               Start live-reloading backend + desktop window
-echo   --install-extras    Install optional pywebview embedded desktop window via pip
+echo   --install-extras    Install the optional pywebview frameless window ^(not needed: Edge app window is used otherwise^)
 echo   --help, -h          Show this help message
 echo.
 exit /b 0

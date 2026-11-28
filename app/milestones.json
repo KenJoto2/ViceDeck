@@ -161,6 +161,20 @@
         "Fewer top-level pages; Dev tools behind one entry",
         "Launch matrix (native / custom / dev docked) passes on a real install"
       ]
+    },
+    {
+      "id": "p8_standalone_window",
+      "title": "Phase 8: A standalone window, every time",
+      "status": "ready",
+      "branch": "main",
+      "phase": 8,
+      "description": "Launch-ViceDeck.bat always opens ViceDeck in its own window (pywebview, else an Edge/Chrome app window), never only in the browser, and an install with a game set skips the setup wizard.",
+      "checks": [
+        "Own window without pywebview (Edge/Chrome app mode, own profile outside the install)",
+        "Broken pywebview falls through instead of crashing",
+        "Setup wizard stops reopening once a real game exe is set",
+        "Tests: tests/test_window_host.py, tests/test_first_run.py"
+      ]
     }
   ]
 }

@@ -677,6 +677,18 @@ class LauncherState:
                 cfg["close_launcher_on_play"] = bool(example["close_launcher_on_play"])
                 changed = True
 
+        # An install that already points at a real game exe has finished setup: don't reopen the
+        # first-run wizard on every launch just because the final "Done" click was never saved.
+        if cfg.get("setup_completed") is False:
+            g_exe = str((cfg.get("game") or {}).get("exe") or "").strip().strip('"')
+            if g_exe:
+                exe_p = Path(g_exe)
+                if not exe_p.is_absolute():
+                    exe_p = ROOT / exe_p
+                if exe_p.is_file():
+                    cfg["setup_completed"] = True
+                    changed = True
+
         # Migrate a legacy plaintext mesh secret out of config.json into .vicedeck.local.json.
         mp_sec = cfg.get("multiplayer")
         if isinstance(mp_sec, dict) and str(mp_sec.get("mesh_secret") or "").strip():
