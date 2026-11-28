@@ -142,7 +142,8 @@ def validate(store: Store) -> list[str]:
     except (ValueError, UnicodeDecodeError) as exc:
         return [f"{cm.LIST_REL}: {exc}"]
     problems.extend(cm.validate_list(entries, store.tracked()))
-    if not problems and raw.decode("utf-8") != cm.dumps_document(entries):
+    # Compare text, not bytes: a Windows checkout with core.autocrlf turns LF into CRLF.
+    if not problems and raw.decode("utf-8").replace("\r\n", "\n") != cm.dumps_document(entries):
         problems.append(f"{cm.LIST_REL} is not in canonical form (sorted, 2-space JSON); run: python tools/community.py sync")
     if not store.ui.exists():
         problems.append(f"{cm.UI_LIST_REL} is missing; run: python tools/community.py sync")
