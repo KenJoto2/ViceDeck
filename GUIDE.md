@@ -1,119 +1,263 @@
-# ViceDeck Complete Operator Guide
+# ViceDeck Operator Guide
 
-Welcome to **ViceDeck**, a zero-install, Edge-free, GPL-3.0-or-later desktop manager and runtime bridge for **Miami Simulator** across **AMD**, **NVIDIA**, and **Intel** GPUs.
+ViceDeck is a portable, GPL-3.0-or-later launcher and runtime manager for **Miami Simulator** on AMD, NVIDIA and Intel GPUs. It does not include the game or a runtime: it helps you get a community runtime, tune it for your GPU, manage mods, and play, optionally coordinating with friends over a direct peer-to-peer chat.
 
----
+The in-app **Guide** tab shows a condensed version of this file (Guide → search box). Both describe the same behavior; if they ever disagree, this file is the reference.
 
-## 1. Zero-Warning ZIP Quick Start
+**Contents**
 
-### Fresh install (pick one ZIP)
-- **Release ZIP (recommended, ~1 MB):** download `ViceDeck-<version>.zip` from the GitHub **Releases** page (or **`⬇ Download This Launcher`** on the Pages preview, which serves the same build as `ViceDeck-Standalone.zip`). It contains a single `ViceDeck/` folder with only the launcher, `app/`, `ui/`, docs and a `release-manifest.json` listing the SHA-256 of every file; check the archive itself against the `.sha256` file published next to it.
-- **Repo ZIP:** **Code → Download ZIP** on GitHub gives a `ViceDeck-main/` folder with the full source (also `desktop/`, `tools/`, `tests/`, screenshots). It runs the same way.
-
-Either way: extract anywhere, open the extracted folder, and double-click `Launch-ViceDeck.bat` (Windows) or run `bash app/launch.sh` (Linux/macOS). No user state ships in either ZIP — `config.json`, `./workspace/`, `logs/` and secrets are created locally on first run.
-
-1. Download a ZIP as above and extract it anywhere (no installer, no admin prompt, no bundled `.exe`/`.dll`/`.ps1` files).
-2. Inside the extracted folder, keep these top-level files together alongside `app/` and `ui/`:
-   - **`Launch-ViceDeck.bat`** — Double-click on Windows to launch ViceDeck (supports `--browser`, `--dev`, `--port <N>`, `--install-extras`, `--help`).
-   - **`app/launch.sh`** — Cross-platform POSIX launcher for **Linux / macOS** (`bash app/launch.sh`, supporting `--port <N>`, `--browser`, `--dev`, `--install-extras`, `--check`, `--help`).
-   - **`README.md`** — Overview, screenshots, architecture, and live GitHub Pages preview link.
-   - **`GUIDE.md`** — This complete handbook.
-3. On first launch, `config.json` is automatically initialized and deep-merged from `app/config.example.json` (so clean ZIP extractions and upstream pulls never conflict with your local paths or presets).
-
-### Requirements
-- **Windows 10 / 11 (x64)** or **Linux / macOS** with **Python 3.10+** (`Add Python to PATH` checked on Windows).
-- **Git** installed on `PATH` for cloning/building community runtime repositories and applying Restart-to-Update pulls.
-- Optional: `Launch-ViceDeck.bat --install-extras` installs `pywebview` if you want a frameless native OS webview window instead of the standard tkinter host + system browser.
+1. [Quick start: from ZIP to PLAY](#1-quick-start-from-zip-to-play)
+2. [The setup wizard](#2-the-setup-wizard)
+3. [The guided tour](#3-the-guided-tour)
+4. [Playing: runtimes, presets and the launch guard](#4-playing-runtimes-presets-and-the-launch-guard)
+5. [Play with a friend (P2P walkthrough)](#5-play-with-a-friend-p2p-walkthrough)
+6. [Messages and P2P reference](#6-messages-and-p2p-reference)
+7. [Mods, Warehouse and saves](#7-mods-warehouse-and-saves)
+8. [Repositories, code families and MegaFork](#8-repositories-code-families-and-megafork)
+9. [Updates and rollback](#9-updates-and-rollback)
+10. [Agents, Dev Dashboard and tooling](#10-agents-dev-dashboard-and-tooling)
+11. [Security model](#11-security-model)
+12. [Settings reference](#12-settings-reference)
+13. [Troubleshooting](#13-troubleshooting)
+14. [FAQ](#14-faq)
+15. [Glossary](#15-glossary)
+16. [For developers: testing](#16-for-developers-testing)
 
 ---
 
-## 2. First-Run Setup Wizard
+## 1. Quick start: from ZIP to PLAY
 
-When you open ViceDeck locally for the first time, the **4-Step Setup Wizard** launches automatically (or anytime via **Hero -> Setup Wizard** or **Settings -> Workspace & Preflight -> Re-run Setup Wizard**):
+**You need:** Windows 10/11 x64 (or Linux/macOS) with **Python 3.10+** (on Windows tick *Add python.exe to PATH*; the `py` launcher also works). **Git** is needed to clone runtimes and for git-based self-updates. **Rust/cargo** is only needed if you build VIctory-family runtimes from source.
 
-1. **Step 1 — Game & Workspace Folders**: Browse to your Miami Simulator executable and game root folder, or pick custom **Workspace**, **Saves**, **Shader Cache**, and **Mods** directories.
-2. **Step 2 — GPU & Runtime Profile**: Inspect auto-detected GPU vendor/VRAM, pick an **AMD**, **NVIDIA**, or **Low-VRAM / Laptop** preset, and choose your preferred window & display mode.
-3. **Step 3 — Runtime & Multiplayer Starter**: Optionally clone a starter runtime repository (`Marvisak/VIctory`, `Belobug/VIctory-Belobug-AMD`, `trustno1-coder/VIctory-NVIDIA`, `ToLIManl/VIctory-Hydra`, or `R0Y00/Xbox2Windows`) and install starter **Multiplayer / Co-Op** + **ASI Loader** warehouse packages.
-4. **Step 4 — Preflight & Ready to Play**: Review live preflight checks (Python, Git, workspace, executable path, runtime binary, staged mods) and click **Complete Setup & Close**.
+1. **Download one ZIP** from [github.com/KenJoto2/ViceDeck](https://github.com/KenJoto2/ViceDeck) (look around first in the browser preview: [kenjoto2.github.io/ViceDeck](https://kenjoto2.github.io/ViceDeck/))
+   - **Release ZIP** (recommended): `ViceDeck-<version>.zip` from [GitHub Releases](https://github.com/KenJoto2/ViceDeck/releases) (the Pages preview's **Download This Launcher** serves the same build as `ViceDeck-Standalone.zip`). One `ViceDeck/` folder with the launcher, `app/`, `ui/`, docs and `release-manifest.json` (SHA-256 of every file). Check the archive against the `.sha256` file next to it.
+   - **Repo ZIP**: Code → Download ZIP. A `ViceDeck-main/` folder with the full source (`tools/`, `tests/`, `desktop/`, screenshots). Runs the same way.
+2. **Extract the whole ZIP** to a normal folder you own (not inside the ZIP viewer, not `Program Files`). If Windows flags it, right-click the ZIP → Properties → **Unblock** before extracting.
+3. **Start it:** double-click `Launch-ViceDeck.bat` (Linux/macOS: `bash app/launch.sh`). The first run creates `config.json` (from `app/config.example.json`), `workspace/` and `logs/`. No user state ships in either ZIP.
+4. **Follow the setup wizard** (next section). It ends on a **Play** button.
 
----
-
-## 3. Proper Game Launch Pipeline & Playability Engine
-
-When you click the pink-to-purple gradient **▶ PLAY** footer button (or **Launch Safe Mode** / **Preview Launch Command**):
-
-1. **Runtime Launch Adapter & Environment Resolution (`VD_*` -> `VICTORY_*` / `XCL_*`)**:
-   - Uses each runtime's native launch template (`VIctory`, `Leonida`, `xcl`, `Xbox2Windows`, etc.) and builds vendor-tuned environment variables (`VICTORY_ADAPTER_PREF`, `VICTORY_SHADER_BACKEND`, `VICTORY_ASYNC_COMPUTE`, `VICTORY_PRESENT_MODE`, `VICTORY_DLSS_FSR_MODE`, `VICTORY_RESOLUTION_SCALE`, `VICTORY_FPS_CAP`, `VICTORY_TEXTURE_STREAMING_MB`, `VICTORY_RAYTRACING_MODE`, `VICTORY_FAST_CORES`, `VICTORY_SMOOTH_MOTION`, `VICTORY_AUTO_ENTER_GAME`, `VICTORY_LOW_LATENCY`, plus `DXVK_STATE_CACHE_PATH` / `__GL_SHADER_DISK_CACHE_PATH` / `XCL_CACHE_DIR` pointing into `./workspace/cache/`).
-   - **Single Player vs. Multiplayer** footer toggle directly controls `VD_MP_ENABLED` and `vicedeck_mp.json`.
-2. **Manifest-Tracked Hardlink Mod Overlay & Conflict Matrix**:
-   - Stages enabled mods in load order (`↑` / `↓`) using instant zero-copy NTFS **hardlinks** (`os.link`, falling back cleanly to copy across volumes), prunes files from disabled/removed mods via `.vicedeck_manifest.json`, and surfaces overlapping path conflicts directly in **Mods**.
-3. **Zero-Stutter OS & Shader Cache Safeguards**:
-   - **Low-Overhead Game Mode** pauses heavy background telemetry/GitHub sensors while the game is running.
-   - Optional **Pin Hybrid CPU P-Cores** (`GetLogicalProcessorInformationEx` + `SetProcessAffinityMask`) and **Session High-Performance Power Plan** (auto-restored on exit), plus **Shader Cache Driver-Change Guard**, **Pre-Warm**, **Archive & Purge**, and full **Process Tree Termination** on Stop.
-   - Non-zero exits trigger **Crash Exit-Code Intelligence** (decoding `0x887A0005`, `0x887A0006` TDR/Device Hung, `0xC0000005`, `0xC0000135`, and rapid crash loops) with **Launch Safe Mode** and **Export PII-Scrubbed Diagnostic ZIP**.
+Launcher options (both `.bat` and `launch.sh`): `--port N` (control port, default 18420), `--browser` (open in your browser instead of the app window), `--dev` (live reload), `--install-extras` (installs optional `pywebview` for a frameless window), `--help`. `launch.sh` also has `--check`.
 
 ---
 
-## 4. Mods Warehouse (Multiplayer + Community)
+## 2. The setup wizard
 
-Open **Mods -> Mods Warehouse (MP + Community)** to browse ready-to-stage packages filtered by category:
+The wizard opens automatically on first run and any time from **Settings → ⚙ Setup Wizard**, **Home → Setup Wizard**, or **Guide → Run setup wizard**. Every step explains itself in plain words; you can go back by clicking a finished step, and **Skip setup** marks setup done without changing anything.
 
-- **Multiplayer / Co-Op**:
-  - `MiamiNet P2P Co-Op Bridge` — LAN/VPN UDP co-op discovery + session relay config (`vicedeck_mp.json`).
-  - `ViceRP Dedicated Lobby Helper` — Custom host relay & tickrate (`30`/`60` Hz) starter config.
-  - `FiveM-Style Vicinity Voice Config` — Spatial proximity voice range & push-to-talk overlay `.ini`.
-  - `Split-Screen & Dual-Pad Enabler` — Dual XInput controller binding override.
-- **Loaders & Tools**:
-  - `Ultimate ASI Loader Bridge` — Stage `dinput8.dll` / `.asi` plugin folder layout (`ThirteenAG/Ultimate-ASI-Loader`).
-  - `RPF9 Archive Explorer Bridge` — Workspace manifest & unpack paths (`breadbbbb/rpf9-explorer`).
-  - `RageForge Asset & Texture Prep` — Asset workspace staging (`nullbrik/RageForge`).
-- **Performance & Visuals**:
-  - `8GB–10GB VRAM Card-Buffer Clamp`, `Shader Pipeline Warmup Boost`, `Low-Latency Input & Raw Mouse`, `4K Crisp Sharpness & Bloom Balance`, and `Free-Cam & HUD Toggle Hotkeys`.
-
-Most warehouse packages are **config templates**: they write `.ini`/`.json` files into `./workspace/mods/overlay/<mod-id>/` (staged into the game's overlay folder at launch) and set `VD_*` environment hints. They only take effect if your runtime reads them — ViceDeck does not patch the game, and nothing here bypasses online checks. Tool bridges can optionally clone their linked GitHub repository into `./workspace/tools/<mod-id>/`.
-
----
-
-## 5. PortWatch Live Discovery, MegaFork & Easy Forking
-
-- **Discovery Tab (`PortWatch Tracker + GitHub Search`) & Project Mandy Spotlight**:
-  - Features **Project Mandy (`ProjectLeonida/mandy`)** (`FEATURED · LEONIDA CONTINUED`, GPL-3.0 static recompilation & Vulkan SPIR-V runtime for **Miami Simulator**) prominently at the top of **Repositories**, with 1-click **Save Locally**, **Activate Runtime (`project_mandy`)**, and commit inspection.
-  - Fetches live efforts, tools, and candidate forks from **PortWatch** (`https://portwatch-vi.xyz/data/tracker.json` by default) and queries public GitHub repositories in real time; drag-and-drop URLs, paste lists, or drop `.txt`/`.json` files into **Watchlist Dropzone** to track custom forks immediately.
-- **MegaFork Integration Studio**:
-  - Pick an upstream main (`ProjectLeonida/mandy`, `Marvisak/VIctory`, `ItsNotRexed/Leonida`, `xcl-dev/xcl`, `ToLIManl/VIctory-Hydra`), cherry-pick or blend donor forks across AMD/NVIDIA/Xbox layers, run build scripts, and manage conflicts.
-- **Local Repo Vault (`./workspace/repos/`) & Full Git Push Workflow**:
-  - Click **Save Local** on any tracked repository (or clone/initialize new repositories in **Developer Dashboard -> Git, Fork & Push**) to manage multiple local repos cleanly: create branches, add/update remotes, pull upstream, commit changes cleanly with automatic local git identity fallback, export working-tree ZIP archives, or push with ephemeral PAT authentication headers (never written to `.git/config`).
-- **Easy Forking & Emboldened Atomic Auto-Update (`Fork -> Track -> Build -> Launch -> Push`)**:
-  - When a new release or commit is sensed, ViceDeck surfaces a prominent **Auto-Update Banner** + pulsing topbar **`↻ Update Ready`** pill (with optional **Auto-Check** & **Auto-Apply Safe Updates** toggles). **ZIP/release installs** stage the new files, `py_compile`-check them, snapshot the files they replace into `.update_backup/` for **One-Click Rollback**, and roll back automatically if the new version fails to boot. **Git installs** (a `git clone` with a `.git` folder) update with a fast-forward-only pull and refuse to merge if your checkout has diverged. Both preserve `config.json`, `workspace/`, `.vicedeck.local.json`, chat and approvals.
+1. **Game & folders.** Paste or browse to the game's `.exe`. The path is checked as you type:
+   - green: the file exists and looks like the game;
+   - amber: it exists but looks wrong (an installer/redistributable/crash reporter, a tiny file, or not an `.exe`);
+   - red: not found. If you pointed at a folder, or the file name is slightly off, the `.exe` files found there are offered as one-click suggestions.
+   The **workspace** (default `./workspace`) holds runtimes, mods, save checkpoints and caches; **Create folders** makes it now.
+2. **GPU & display.** Shows the detected GPU and VRAM and recommends a preset with the reason (for example: *NVIDIA card with 8 GB: 540p internal resolution upscaled to 1080p keeps the frame rate steady*). AMD ≤ 9 GB → AMD 8GB RDNA2 Balanced; larger AMD → AMD RDNA3 Speed; NVIDIA ≥ 11.5 GB → NVIDIA 12GB+ Quality; NVIDIA 7.5–11.5 GB → NVIDIA 8GB Speed; smaller NVIDIA, Intel or undetected → Cross-Vendor Low-Latency. Also pick the ViceDeck window mode and the game display mode.
+3. **Get a runtime.** Runtimes are listed by **code family**, with one **recommended per vendor** (AMD / NVIDIA / any GPU) and a *best match for your GPU* marker. It also shows whether Git and cargo were found. For each runtime:
+   - **Download release** fetches the newest prebuilt Windows asset from the project's GitHub Releases into `workspace/runtimes/<id>/release-bin/`. Fastest, but only works if the project publishes releases.
+   - **Clone & build** (or **Clone source** for runtimes without a build step) clones with Git, then runs `cargo build` with the runtime's build arguments. The live log streams into the wizard, with a progress bar and **Cancel**.
+   - **Skip for now** goes straight to preflight; you can get a runtime later from Repositories.
+   Optional starter mods (MiamiNet P2P Co-Op Bridge config, Ultimate ASI Loader layout) can be staged here; both are config templates (see §7).
+4. **Preflight & play.** Runs the launch checks. **Needed** items (game executable, runtime binary) block PLAY; **optional** ones (cargo, TdrDelay, Game Mode/HAGS, VC++ runtime, disk space, VRAM headroom) only help. Each failing check has a fix-it action: jump back to the right step, create folders, open the Git/Rust/Python/VC++ download page, or copy the exact registry/command fix. Finish with **▶ Play**, **Open Mods** or **Take the tour**.
 
 ---
 
-## 6. Off-Discord P2P Chat Mesh, Releases & Agentic Tooling
+## 3. The guided tour
 
-- **Isolated Direct P2P Mesh (`18430`)**:
-  - Control APIs and settings stay strictly bound to `127.0.0.1` (localhost-only), while LAN/VPN peer discovery & chat messages listen on an isolated P2P HTTP port (**`18430`** by default, serving only `/api/chat/ping` and `/api/chat/p2p-receive` with a strict `64 KB` payload cap) plus the toggleable UDP beacon (`18429`).
-  - Configure **P2P Port (`18430`)** and an optional **Mesh Passphrase** in **Settings -> Multiplayer & P2P**; with a passphrase set, chat messages are signed (HMAC) and only peers with the same passphrase are accepted. The passphrase itself is never sent over the network.
-  - Share patch notes, join custom `#channels`, connect remote friend URLs, and **Push Active Fork** directly to connected peers.
-- **Prebuilt Runtime Releases (`⬇ Download Release`)**:
-  - In **Developer Dashboard -> Runtimes**, click **`⬇ Download Release`** next to any tracked runtime repository to fetch prebuilt Windows/archive binaries directly from GitHub Releases into `./workspace/runtimes/<id>/release-bin/` without requiring a full local C++/Rust toolchain.
-- **My Agents, Friend Agents & Agentic Tooling (`19` Tools)**:
-  - Manage personal and friend agents inside **Developer Dashboard -> AI Workbench** (`openai_compat`, `vicedeck_peer`, or built-in offline `heuristic`). Ping endpoints, share secret-free Agent Cards into P2P chat (`Share Peer`), import friends' cards, and dispatch prompts directly—all agent API keys stay isolated inside `.vicedeck.local.json`.
-  - Run deterministic approval-gated tool plans across `19` tools spanning repo search, cloning (`save_repo_locally`), custom agent dispatch (`run_custom_agent`), prebuilt release downloads, building, preflight checks, warehouse installs, preset switching, game launching, and live diagnostic triage.
-  - Write/destructive actions can optionally wait for multi-user confirmation in **Approvals & Living Folders** (Shared Folder Mode safely mirrors approved saves, mods, and runtime packages into your chosen shared folder).
-
-### Security model
-- **Control API (`127.0.0.1:18420`)** is loopback-only and every `/api` call needs the per-session token the launcher sets as a cookie when it opens the UI (local tools can read it from `.vicedeck.session`). Other websites open in your browser cannot drive ViceDeck.
-- **P2P listener (`18430`)** accepts chat only (ping + message receive, `64 KB` cap) — it cannot change settings, launch anything, or install updates. Set a Mesh Passphrase to require HMAC-signed messages.
-- Secrets (GitHub token, agent API keys, mesh passphrase) stay in gitignored `.vicedeck.local.json` / `config.json` and are never included in release ZIPs or diagnostic bundles.
+An optional 8-stop spotlight tour: sidebar, Play bar, Mods, Repositories/MegaFork, Messages (P2P), Developer Dashboard, Guide, and Settings → App & Updates (where the Restart to Update flow, channel and local feed live). Start it from the end of the wizard, **Guide → Take the tour**, or **Settings → Guided Tour**. Keys: **→ / Enter** next, **←** back, **Esc** closes, **Tab** stays inside the tour card. Finishing or skipping remembers that you saw it (browser storage); it never starts on its own.
 
 ---
 
-## 7. Replete Settings Reference (6 Sub-Tabs)
+## 4. Playing: runtimes, presets and the launch guard
 
-Go to **Settings** for full control across six focused sub-tabs:
-1. **Graphics & Launch**: Preset selector, Shader Backend, DLSS/FSR Upscaler, Raytracing Mode, FPS Cap, Texture Streaming Pool, Resolution Scale, Fullscreen/Windowed mode, Windows Process Priority, **Low-Overhead Game Mode**, **Pin Hybrid P-Cores**, **Session High-Performance Power Plan**, Custom CLI Flags, and **Preview Launch Command**.
-2. **Multiplayer & P2P**: P2P Nickname, Co-Op Role (`auto`/`host`/`client`), Dedicated P2P Port (`18430`), Optional Mesh Passphrase, Bind Port (`18435`), Peer Relay URL, Lobby Tickrate, NAT UPnP toggle, and UDP LAN Discovery toggle (`18429`).
-3. **Workspace & Preflight**: Game Executable, Runtime Binary / MegaFork selector, Mods Overlay, Workspace, Saves, Shader Cache (all with OS **Browse...** dialogs), **Shader Cache Hygiene & Driver-Change Guard** (**Pre-Warm** / **Archive & Purge**), **Export Diagnostic ZIP**, plus expanded **12-Point Launch Preflight Checklist** (`TdrDelay`, disk space, VRAM headroom, Game Mode/HAGS, VC++ Runtime, with copyable `Fix` hints).
-4. **App, Updates & Edition**: Custom Edition Name, Window Mode (`Auto` / `System Browser` / `Tray`), Auto-Open Browser, **Auto-Check Updates**, **Auto-Apply Safe Updates**, **Auto-Backup Saves Before Restore**, Dev Watch Logs, Upstream Update Repo + Branch + Channel (`branch`/`release`), GitHub Token (masked locally in `.vicedeck.local.json`), Shared Folder Mode, PortWatch Tracker URL, **Export/Import Edition Bundle**, and **Factory Reset**.
-5. **Environment & CLI**: Direct `VD_*` / `VICTORY_*` environment override editor (key/value pairs + one-click delete chips), **Apply Preset Defaults**, **Preview Launch Command**, and masked Local Network Endpoint IP display for streamers.
-6. **Customize & Theme**: Live theme swatches (`Vice Neon`, `Mandy Cyber`, `Emerald Matrix`, `Sunset Gold`, `Crimson Stealth`), custom primary/secondary hex colors, compact/comfortable UI density, font scaling (`85%–120%`), personal hero branding, sidebar tab visibility toggles, and pinned Home quick-shortcut buttons.
+- **Runtime:** the community program that runs the game on PC (VIctory forks, Project Mandy/Leonida, Xbox2Windows, ...). PLAY starts the active runtime with your game exe using that runtime's own launch template and environment (`VICTORY_*`, `MANDY_*`, `XCL_*` mapped from ViceDeck's `VD_*` settings; shader caches point into `workspace/cache/`).
+- **Launch guard:** if the active runtime has not been built or downloaded, PLAY refuses with *Runtime '…' is not built or downloaded yet* and takes you to Repositories. It never guesses at random `.exe` files. Shader pre-warm actions refuse the same way.
+- **Presets** bundle internal resolution, upscaler, texture streaming pool, FPS cap, async compute and similar settings. Change them in the footer **PROFILE** menu or Settings → Graphics & Launch.
+- **Single Player / Multiplayer** (footer) sets `VD_MP_ENABLED` and writes `vicedeck_mp.json` with the multiplayer settings (port 18435, tickrate, UPnP, relay URL as `VD_MP_*`) for runtimes and co-op mods that read them. ViceDeck itself does not host game sessions.
+- **Preview Launch Command** shows the exact command line, working folder and environment without launching.
+- **During play:** Low-Overhead Game Mode pauses heavy background polling; optional P-core pinning and a session High-Performance power plan (restored on exit). **Stop** ends the whole process tree.
+- **Crashes:** non-zero exits are decoded (see §13), with **Launch Safe Mode** (mods off) and **Export Diagnostic ZIP** (PII-scrubbed).
+
+---
+
+## 5. Play with a friend (P2P walkthrough)
+
+ViceDeck nodes talk to each other directly. There is no ViceDeck server in the middle, so each of you must be able to reach the other: the same home network (LAN), or a VPN such as **Tailscale** or **ZeroTier**. Opening the P2P port to the whole internet is not recommended.
+
+1. **Both:** choose a **Mesh Passphrase** together and enter the same one in **Settings → Multiplayer & P2P → P2P Mesh Shared Secret**, then **Save & Apply**. It is stored only in `.vicedeck.local.json` and never sent; every message is signed with it.
+2. **Both:** when Windows Firewall asks about Python, allow **Private networks**. That covers TCP **18430** (messages) and UDP **18429** (LAN discovery).
+3. **You:** open **Messages**. In the right rail, under **Your node address (share this)**, copy the LAN or VPN address (for example `http://192.168.1.20:18430` or your Tailscale `http://100.x.y.z:18430`). Send it to your friend however you like.
+4. **Friend:** clicks **+** in the Peers rail and pastes your address (`host:port` is enough; the port defaults to 18430). **You** add your friend's address the same way. On the same LAN you can instead click **Approve** on your friend under **Discovered**.
+5. **Click Test** on the peer. You should see a latency in ms. Otherwise the reason is spelled out:
+   - *mesh secret mismatch* → the passphrases differ;
+   - *connection refused* → ViceDeck is not running there, or the port is wrong (use the P2P port 18430, never the 18420 control port);
+   - *timed out* → wrong address, VPN down, or firewall.
+6. **Send a message.** Under it you see *sent to 1/1 peer*, or which peer failed and why. Use **Push Fork ↑** to share the branch and commit you are running (`launcher` = ViceDeck itself, `runtime` = the active runtime; it must be a git checkout), or **Share Peer** on an agent (Dev → AI Workbench) to send a secret-free agent card.
+
+**How far messages go:** one hop. Your node sends each message to the peers *you* trusted (added or approved). Receivers do not forward it, so in a group everyone adds everyone. Your friend's replies reach you only once they have added you. This chat is for coordinating; in-game multiplayer is up to the runtime and co-op mods.
+
+---
+
+## 6. Messages and P2P reference
+
+| | |
+|---|---|
+| Control panel | `127.0.0.1:18420` (loopback only, session token required) |
+| P2P listener | `0.0.0.0:18430` TCP, configurable. Serves only `GET /api/chat/ping` and `POST /api/chat/p2p-receive`; anything else is 404 |
+| LAN discovery | UDP broadcast on `18429` every 10 s with your handle and P2P port; peers not seen for 45 s drop off. Toggle in Settings → Multiplayer & P2P |
+| Signing | With a passphrase: `X-ViceDeck-Ts` + `X-ViceDeck-Sig` = HMAC-SHA256(passphrase, timestamp + "." + body). Older than 5 min → rejected. Unsigned or wrongly signed → 403 |
+| Without a passphrase | Anyone who can reach your P2P port can post into your chat (the Messages rail warns about this) |
+| Limits | 64 KB per request, 20 requests per 10 s per sender IP (then 429), text up to 1200 chars, 150 messages kept per channel, 32 channels |
+| Channels | Remote peers cannot create channels on your node; a message for an unknown channel lands in `#general-lobby` |
+| Peers | **Trusted** (you added or approved them) receive your messages. **Discovered** (seen on UDP) receive nothing until approved |
+| Delivery | Each sent message shows *sending…*, *sent to N/M peers*, *failed* with the reason per peer, or *local only* when you have no trusted peers |
+| Message types | text, fork push (repo key, label, branch, short SHA, subject, sanitized remote URL), agent cards (secret-free) |
+
+The Messages rail shows your node addresses (LAN/VPN first, `127.0.0.1` marked *same PC only*), whether the P2P listener is running, whether a passphrase is set, and whether LAN discovery is on. If the P2P port is taken (for example a second ViceDeck copy on the same PC), it says so; change the P2P port and restart.
+
+Developers can verify all of the above with `python tools/p2p_smoke.py` (§16).
+
+---
+
+## 7. Mods, Warehouse and saves
+
+- **Install Mod ZIP / File** unpacks safely into `workspace/mods/overlay/<pack>/` and adds a toggle card. Load order is the list order (↑ / ↓).
+- **Overlay staging:** at launch enabled mods are hardlinked (copied when across drives) into the overlay folder and tracked in `.vicedeck_manifest.json`. Files from disabled or removed mods are pruned at the next launch. Overlapping files appear in the **conflict** list.
+- **Mods Warehouse (MP + Community)** has Multiplayer/Co-Op (MiamiNet P2P Co-Op Bridge, ViceRP Lobby Helper, Vicinity Voice config, Split-Screen enabler), Loaders & Tools (Ultimate ASI Loader bridge, RPF9 Explorer bridge, RageForge prep) and Performance & Visuals (VRAM clamp, shader warmup, low-latency input, sharpness/bloom, free-cam hotkeys).
+  **These are config templates:** they write `.ini`/`.json` files into the overlay and set `VD_*` hints. They only take effect if your runtime or another mod reads them. ViceDeck does not patch the game and nothing here bypasses online checks. Tool bridges can optionally clone their GitHub repo into `workspace/tools/<id>/`.
+- **Saves:** **Snapshot** copies the live save folder into a named checkpoint under the saves folder. Live saves are replaced **only** when you click **Restore** on a checkpoint; first, the current live saves are backed up as `pre_restore_YYYYMMDD_HHMMSS` (the newest 10 are kept). Turn the backup off with *Auto-Backup Saves Before Restore* in Settings → App. Restore replaces the folder (files not in the checkpoint are removed), it does not merge.
+- **Shared Folder Mode** (Settings → App) mirrors approved saves, mods and runtime packages into a folder you choose, for teams sharing a drive.
+
+---
+
+## 8. Repositories, code families and MegaFork
+
+- **Tracked repositories:** Project Mandy (`ProjectLeonida/mandy`) is featured at the top; every row can be saved locally, cloned/pulled into `workspace/runtimes/`, inspected, or activated as a runtime.
+- **Code families:** each runtime has a `family`: `victory` (Marvisak/VIctory and its forks), `leonida` (Leonida, Project Mandy), `independent` (Xbox2Windows, Kelvaroq, ...) and `isolated` (GPL-2.0-only, e.g. xcl). Forks in the same family share git history and can be merged; different families cannot.
+- **MegaFork Studio:** pick a base, add donor forks, and ViceDeck clones the base with full history, fetches each donor and merges it with `git merge --no-ff` onto a fresh branch. Each donor is reported as merged, **unrelated** (no common history, skipped: combine at runtime level instead), **conflict** (merge aborted and rolled back), **blocked** (license) or fetch error. The result is added as a new runtime you can build and select.
+- **License firewall:** each donor's SPDX license is resolved and checked against the target's license; incompatible donors are blocked. `standalone_only` / GPL-2.0-only runtimes are never combined with anything.
+- **Stack Aggregator & Approvals:** queue commits from several forks for review (optionally shared into `#fork-approvals`), or merge them onto an `aggregated-stack` branch.
+- **Discovery & watchlist:** PortWatch (`https://portwatch-vi.xyz/data/tracker.json` by default) plus GitHub search rank candidate forks. Drop or paste GitHub links or `.txt`/`.json`/`.url` files to watch them.
+- **Local repo vault & Easy Fork:** clone/init repos under `workspace/repos/`, branch, commit (with a local identity fallback), export ZIPs, push with a one-off PAT header (never written to `.git/config`). **⑂ Fork** walks you through naming, branching and pushing your own ViceDeck edition.
+
+---
+
+## 9. Updates and rollback
+
+- **The topbar update button is stateful:** *Up to date ✓* (click to check again or change the channel), **Restart to Update vX** when a new version is ready, *Restarting… / Checking health…* while it runs, and *Rolled back ⚠* when the last update failed. A ready update also shows as a **Home banner** and in the Session panel. If no update source is linked yet, the button says so and lets you link your ViceDeck repo (default `KenJoto2/ViceDeck`) or a local feed.
+- **Confirm dialog:** shows the version and changes, and lists what is kept. If a game session is running it offers **Stop & Restart to Update**.
+- **Progress window:** Download → Verify → Backup → Apply → Restart → Health check, with the current step and elapsed time. The page reconnects to the restarted server on its own; if it cannot, it tells you to reload (F5).
+- **Git installs** (a `git clone` with `.git/`): fast-forward-only pull. If your checkout has diverged (local commits not on the upstream branch), it refuses instead of merging; resolve with `git status`.
+- **ZIP / release installs:** the new release ZIP is downloaded (or read from a local feed), verified, every Python file is compile-checked, the files it replaces are backed up in `.update_backup/`, and only then applied. Files that were in the previous release but not the new one are cleaned up using `release-manifest.json`.
+- **Health check & automatic rollback:** after the restart the watchdog (`vicedeck_window.py --server-only`) waits for the new server to stay up (~15 s). If it fails to boot or crashes first, the previous version is restored automatically and the button shows *Rolled back ⚠* with details.
+- **Manual roll back:** for **10 minutes** after an update a **Roll back** button restores the backed-up files and restarts; One-Click Rollback remains available in Settings → App.
+- **Local / LAN update feed:** without GitHub access, set *Local / LAN update feed* to a folder or network share containing `ViceDeck-<version>.zip` release files (with their `.sha256`), or to one ZIP / `file://` path. ViceDeck picks the newest version there.
+- **Never touched by updates:** `config.json`, `workspace/`, `.vicedeck.local.json`, chat and approvals.
+- **Channel:** follow a branch (default `main`) or stable releases (Settings → App). *Auto-Check Updates* is on by default; *Auto-Apply Safe Updates* is off.
+
+---
+
+## 10. Agents, Dev Dashboard and tooling
+
+- **AI Workbench** (Developer Dashboard): describe a goal or use a quick action. ViceDeck builds an inspectable tool plan (repo search, clone, release download, build, preflight, warehouse install, preset switch, launch, diagnostics, custom agent dispatch, ...) and runs steps only after **Approve & Execute**; each plan runs at most once. Works offline with the built-in heuristic agent, or with any OpenAI-compatible endpoint (Ollama, LM Studio).
+- **My Agents / Friend Agents:** transports `openai_compat`, `vicedeck_peer` or `heuristic`. API keys live in `.vicedeck.local.json`. **Share Peer** posts a secret-free agent card to the current channel; friends can import it.
+- **External tools:** `GET /api/agent/tools` (with the session token) returns the tool manifest; *Copy Prompt Bundle* gives a key-free context bundle.
+- **Approvals & Living Folders:** write/destructive actions can wait for multi-user confirmation.
+
+---
+
+## 11. Security model
+
+- **Control API** (`127.0.0.1:18420`) is loopback-only. Every `/api` call except `/api/health` needs the per-boot **session token**: the launcher sets it as an HttpOnly `vd_session` cookie when it serves the UI; local scripts read it from `.vicedeck.session` and send `X-ViceDeck-Token`. Foreign `Host` headers (DNS rebinding), foreign `Origin` headers, and non-JSON POST bodies are rejected, so other websites in your browser cannot drive ViceDeck. After a restart the UI reloads once to pick up the new token.
+- **P2P listener** can only receive chat (§6). It cannot change settings, launch anything or install updates.
+- **Secrets** (GitHub token, agent API keys, mesh passphrase) are kept in gitignored `.vicedeck.local.json` (a legacy passphrase in `config.json` is migrated out automatically) and never included in release ZIPs, edition bundles or diagnostic ZIPs.
+- **Downloads:** release ZIPs ship no `.exe`, `.dll` or `.ps1`; the `.bat` only finds Python and starts `app/`.
+
+---
+
+## 12. Settings reference
+
+1. **Graphics & Launch:** preset, shader backend, upscaler, ray tracing, FPS cap, texture pool, resolution scale, display mode, process priority, Low-Overhead Game Mode, P-core pinning, power plan, custom CLI flags, Preview Launch Command.
+2. **Multiplayer & P2P:** nickname, co-op role, **P2P Mesh Node Port** (18430), **P2P Mesh Shared Secret** (passphrase), co-op bind port (18435), relay URL, tickrate, UPnP, UDP LAN discovery (18429). The co-op fields are passed to runtimes/mods as `VD_MP_*`; the P2P chat uses only the P2P port, passphrase and discovery toggle.
+3. **Workspace & Preflight:** game executable, runtime binary, mods overlay, workspace, saves, shader cache (all with Browse), shader cache Pre-Warm / Archive & Purge with driver-change guard, Export Diagnostic ZIP, the full preflight checklist with copyable fixes.
+4. **App, Updates & Edition:** edition name, window mode, auto-open browser, auto-check / auto-apply updates, auto-backup before restore, dev watch logs, upstream repo/branch/channel, GitHub token (stored in `.vicedeck.local.json`), Shared Folder Mode, PortWatch URL, export/import edition bundle, factory reset.
+5. **Environment & CLI:** `VD_*` / `VICTORY_*` override editor, Apply Preset Defaults, Preview Launch Command.
+6. **Customize & Theme:** theme swatches, custom colors, density, font scale, hero branding, sidebar tab visibility, Home shortcuts.
+
+The header of Settings also has **Guided Tour** and **⚙ Setup Wizard**.
+
+---
+
+## 13. Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| *Python 3.10 or newer was not found* | Install Python from python.org with *Add python.exe to PATH* (or use the `py` launcher). Close the window and run `Launch-ViceDeck.bat` again. |
+| *Windows protected your PC* (SmartScreen) or Defender warns about the `.bat` | Downloaded scripts are flagged by default. Click **More info → Run anyway**, or right-click the ZIP → Properties → **Unblock** before extracting. ViceDeck ships no executables; the `.bat` only starts Python. |
+| *Missing app\server.py next to this launcher* | You ran it from inside the ZIP viewer or moved the `.bat`. Extract the whole ZIP and run the `.bat` in the extracted folder. |
+| Firewall prompt for Python | That is the P2P listener (TCP 18430) and LAN discovery (UDP 18429). Allow **Private** networks to chat with friends; deny if you don't use P2P. The control panel stays on 127.0.0.1 either way. |
+| *A ViceDeck server is already running on port 18420* / port in use | ViceDeck is already open: use that window or `http://127.0.0.1:18420/`. For a second copy use `Launch-ViceDeck.bat --port 18421`. |
+| Messages rail says *Not listening* / log says *failed to bind P2P listener* | Another program (often a second ViceDeck copy) has port 18430. Set another P2P port in Settings → Multiplayer & P2P and restart; give friends the new address. |
+| *Runtime '…' is not built or downloaded yet* | Open the setup wizard step 3 (or Repositories → Runtimes): **Download release**, or **Clone & build** (needs Git; VIctory-family builds need Rust from rustup.rs). If the project has no releases, download fails with a message saying so: build instead. |
+| Clone or build fails | The wizard log shows the git/cargo output. Check your network, that Git/Rust are installed, and free disk space; then retry. **Cancel** stops a running job without touching the game. |
+| Crash `0x887A0005` (device removed) / `0x887A0006` (device hung) | Use a lighter preset, set TdrDelay to 8 s (preflight shows the copyable `reg add` fix), Archive & Purge the shader cache after driver updates, remove GPU overclocks. |
+| Crash `0xC0000005` (access violation) | Usually a conflicting ASI/overlay mod. **Launch Safe Mode** (mods off), then re-enable mods one at a time; check the conflict list. |
+| Crash `0xC0000135` (DLL not found) | Install the Microsoft Visual C++ 2015-2022 Redistributable (x64). |
+| Crash `0xC00000FD` or crash within 10 s | Stack overflow / immediate exit: try Safe Mode, clear custom launch args, rebuild or re-download the runtime. |
+| P2P message shows *failed* | Read the reason under the message or click **Test**: *secret mismatch* = different passphrases; *refused* = not running or wrong port (18430, not 18420); *timed out* = address, VPN or firewall; *rate-limited* = slow down. |
+| Friend's messages never arrive | They have not added you (one hop), their passphrase differs, or your firewall blocks TCP 18430. |
+| Page shows *session expired* / API returns 401 | The server restarted with a new token; the page reloads itself. If not, reload it. Scripts must re-read `.vicedeck.session`. |
+| Update refused, failed, or button shows *Rolled back ⚠* | Click the button for details. Git: the checkout diverged; `git status`, then fast-forward or reset. ZIP: a failed health check rolls back automatically; you can also Roll back within 10 minutes or use One-Click Rollback. No GitHub access: set a Local / LAN update feed. |
+| GitHub API rate limit | Add a GitHub token in Settings → App (stored in `.vicedeck.local.json`). |
+
+Logs are in `logs/`; **Export Diagnostic ZIP** collects them with personal paths scrubbed.
+
+---
+
+## 14. FAQ
+
+**Does ViceDeck include the game or a runtime?** No. You bring the game; runtimes are community projects ViceDeck downloads or builds for you.
+
+**Does it modify my game files?** Mods are staged into an overlay folder and tracked by a manifest; disabling a mod removes its files at the next launch. Saves are only replaced by an explicit Restore, after a backup.
+
+**Is the chat on the internet?** Only between peers you add. There is no central server. Use a LAN or a VPN.
+
+**Do my friends and I need the same ViceDeck version?** Any version with the signed mesh (this one and later) works together as long as the passphrases match.
+
+**Release ZIP or repo ZIP?** The release ZIP is smaller and has a SHA-256 manifest. The repo ZIP has the full source. Both run and update the same way; a `git clone` updates with fast-forward pulls.
+
+**Where are my settings and data?** `config.json` (settings), `.vicedeck.local.json` (secrets), `chat_store.json` (chat), `approvals.json`, `workspace/` (runtimes, mods, saves, caches), `logs/`. Export an **Edition Bundle** in Settings to move settings to another PC; copy `workspace/saves` for saves.
+
+**Can I fork ViceDeck?** Yes, it is GPL-3.0-or-later. Use **⑂ Fork** or fork on GitHub; set your fork as the update upstream in Settings → App.
+
+**Does the GitHub Pages preview do anything real?** No. It runs in your browser with simulated data (including a simulated setup wizard and P2P chat) so you can look around. Download a ZIP to use it for real.
+
+---
+
+## 15. Glossary
+
+- **Runtime:** the program that runs the game on PC (VIctory, Project Mandy, Xbox2Windows, ...). ViceDeck launches it with your game exe.
+- **Family:** runtimes that share git history (`victory`, `leonida`, `independent`, `isolated`). Only same-family forks can be merged.
+- **MegaFork:** a runtime built by merging several same-family forks onto one base, with license checks and a report of what was merged, skipped or conflicted.
+- **Overlay:** the folder where enabled mods are staged at launch, tracked by a manifest so it can be cleaned up.
+- **Preset:** a named bundle of graphics settings tuned for a GPU class.
+- **Peer (trusted / discovered):** another ViceDeck node. Trusted peers receive your messages; discovered peers were only seen on the LAN.
+- **Mesh Passphrase:** the shared secret that signs P2P messages; both sides need the same one.
+- **Warehouse:** the built-in catalog of config templates and tool bridges you can stage as mods.
+- **Checkpoint:** a named copy of your save folder.
+- **Session token:** the random per-boot token every control API call must carry.
+- **Preflight:** the launch readiness checks (needed vs optional).
+
+---
+
+## 16. For developers: testing
+
+```bash
+python3 -m py_compile app/*.py tools/*.py
+node --check ui/app.js && node --check ui/guide.js
+ruff check app tools tests
+python3 -m pytest -q
+python3 tools/p2p_smoke.py            # two scratch nodes, ~1 min, cleans up after itself
+python3 tools/fresh_install_check.py dist/ViceDeck-<version>.zip
+```
+
+`tools/p2p_smoke.py [--repo PATH] [--keep]` copies a ViceDeck folder into two temporary nodes with their own control/P2P ports and the same passphrase, then checks: session-token enforcement, signed/unsigned/wrong-secret pings, manual peer add, message delivery and the *sent to 1/1* status, one-hop behavior (replies stay local until the other side adds you), LAN discovery + approve (skipped if broadcast does not loop back), connection test, fork push, agent card share, wrong-secret / unsigned / expired-signature rejection, unknown-channel fallback, control routes refused on the P2P port, rate limit (429), 64 KB cap (413), and a passphrase mismatch surfacing as a failed delivery with the reason.
+
+The in-app Guide tab is generated from `GUIDE_SECTIONS` in `ui/guide.js`; keep it consistent with this file.

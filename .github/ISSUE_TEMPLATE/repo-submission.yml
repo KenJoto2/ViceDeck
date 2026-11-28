@@ -1,0 +1,77 @@
+name: Suggest a repo for the community list
+description: Drop a GitHub repo (runtime fork, MegaFork, tool) so it can be added to ViceDeck's community catalog.
+title: "[repo] "
+labels: ["repo-submission"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for sharing a repo! When a maintainer (or the `repo-submission` label) picks this up, a bot opens a pull request
+        adding it to `community/repos.json` as **pending**. Once reviewed it becomes **accepted** and shows up in everyone's
+        Repositories tab with a COMMUNITY badge.
+
+        Repos with no license (or a license that is not GPL-3.0 compatible) can still be listed, but ViceDeck's license firewall
+        keeps them out of merges and MegaForks until a maintainer records a compatible SPDX id.
+
+        Prefer a pull request? See CONTRIBUTING.md in the repository root (`python tools/community.py add ...`).
+  - type: input
+    id: repo_url
+    attributes:
+      label: Repository URL
+      description: "GitHub only: https://github.com/owner/repo, git@github.com:owner/repo.git or owner/repo"
+      placeholder: https://github.com/owner/repo
+    validations:
+      required: true
+  - type: input
+    id: family
+    attributes:
+      label: Code family
+      description: "Which code base it descends from, if you know: victory, leonida, independent, tool ... (leave empty if unsure)"
+      placeholder: victory
+    validations:
+      required: false
+  - type: input
+    id: vendor
+    attributes:
+      label: GPU vendor
+      description: "One of: nvidia, amd, cross, standalone (leave empty if unsure)"
+      placeholder: cross
+    validations:
+      required: false
+  - type: input
+    id: category
+    attributes:
+      label: Type
+      description: "One of: main, megafork, fork, standalone (leave empty if unsure)"
+      placeholder: fork
+    validations:
+      required: false
+  - type: textarea
+    id: description
+    attributes:
+      label: What does it do?
+      description: One or two sentences (max 280 characters are kept). What GPU/VRAM does it target, what does it fix?
+    validations:
+      required: true
+  - type: input
+    id: license
+    attributes:
+      label: License (SPDX id)
+      description: "As shown on the repo page, e.g. GPL-3.0-or-later, MIT. Leave empty if the repo has no license."
+      placeholder: GPL-3.0-or-later
+    validations:
+      required: false
+  - type: input
+    id: submitter
+    attributes:
+      label: Credit as
+      description: Optional name to credit. Your GitHub handle is recorded automatically.
+    validations:
+      required: false
+  - type: checkboxes
+    id: terms
+    attributes:
+      label: Checks
+      options:
+        - label: This is a public GitHub repository and I am not submitting anything that contains game assets or other copyrighted material.
+          required: true

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/vicedeck-logo.png" alt="ViceDeck" width="760" />
+  <img src="docs/hero/vicedeck-hero.png" alt="ViceDeck Runtime Hub" width="900" />
 </p>
 
 <p align="center">
@@ -19,9 +19,14 @@
 **ViceDeck** is a lightweight, zero-compile, zero-warning desktop runtime hub built for **Miami Simulator** across **AMD**, **NVIDIA**, and **Intel** GPUs. Extract the ZIP — keeping only [`Launch-ViceDeck.bat`](Launch-ViceDeck.bat), [`README.md`](README.md), and [`GUIDE.md`](GUIDE.md) at the root with zero bundled `.exe`, `.dll`, or `.ps1` binaries — complete the **4-Step Setup Wizard**, install **Multiplayer Co-Op & Community Mods**, combine forks safely through the **License Firewall**, embed the game directly inside the **Dev Window**, or test everything live on **GitHub Pages**.
 
 <p align="center">
+  <img src="docs/launch/vicedeck-demo.gif" alt="ViceDeck in action: quick mods, Mods Warehouse install, dropping a repo link, Discover, MegaFork Studio, News and Restart to Update" width="100%" />
+</p>
+<p align="center"><em>About 30 seconds of ViceDeck: toggle a quick mod, install from the Mods Warehouse, drop a GitHub link into the watchlist, rank forks in Discover, open MegaFork Studio and News, then hit Restart to Update. A full-quality MP4 is in <a href="docs/launch/vicedeck-demo.mp4"><code>docs/launch/</code></a>.</em></p>
+
+<p align="center">
   <img src="docs/screenshots/01-home.png" alt="ViceDeck Home Deck" width="100%" />
 </p>
-<p align="center"><em>Main Home Deck &mdash; PortWatch news &amp; telemetry feed, quick GPU mod toggles, P2P community pulse, one-click Setup Wizard, Restart-to-Update, Fork controls, and the glossy PLAY bar.</em></p>
+<p align="center"><em>Home Deck &mdash; the "update ready" banner with <strong>Restart to Update</strong> (also in the top bar and the Session card), the X / PortWatch pulse carousel, quick GPU mod toggles, the P2P community pulse, Setup Wizard and Fork Edition shortcuts, and the PLAY bar.</em></p>
 
 ---
 
@@ -29,9 +34,13 @@
 
 ### 1. Zero-Warning First-Run Setup Wizard
 
-Launch [`Launch-ViceDeck.bat`](Launch-ViceDeck.bat) and ViceDeck auto-initializes your local `config.json` and opens a guided 4-step wizard. Browse to your `MiamiSimulator.exe`, initialize your portable `./workspace/` folders, accept the auto-detected **AMD** or **NVIDIA** GPU preset, optionally stage **MiamiNet P2P Co-Op** + **Ultimate ASI Loader**, and verify every prerequisite via the live 7-point **Launch Preflight Checklist**.
+Launch [`Launch-ViceDeck.bat`](Launch-ViceDeck.bat) and ViceDeck auto-initializes your local `config.json` and opens a guided 4-step wizard: **1. Game & folders** (browse to your `MiamiSimulator.exe`, create the portable `./workspace/` folders), **2. GPU & display** (accept the auto-detected **AMD** or **NVIDIA** preset), **3. Get a runtime** (download a prebuilt release or clone & build one per code family, optionally stage **MiamiNet P2P Co-Op** + **Ultimate ASI Loader** templates), and **4. Preflight & play** (every prerequisite checked live, then straight to **PLAY**).
 
-<img src="docs/screenshots/11-setup-wizard.png" alt="First-Run Setup Wizard" width="100%" />
+<img src="docs/screenshots/11-setup-wizard.png" alt="First-Run Setup Wizard, step 3: Get a runtime" width="100%" />
+
+Finish (or skip) the wizard and an **8-stop guided tour** spotlights each area of the launcher. Restart it anytime from **Guide** or **Settings**; the **Guide** tab itself holds 12 searchable sections, from quick start to troubleshooting.
+
+<img src="docs/screenshots/13-guided-tour.png" alt="Guided tour over the Guide tab" width="100%" />
 
 ---
 
@@ -57,6 +66,7 @@ Manage `29+` curated PortWatch repositories led prominently by **Project Mandy (
 - **How the Repo Combinator works:** Choose a target runtime branch, select any `GPL-3.0` fork, load its recent commits, and either **Cherry-Pick** directly or submit commits to the **Approvals Queue** for teammates to review.
 - **Automatic License Firewall:** Any `GPL-2.0-only` standalone runtime (such as `xcl-dev/xcl`) is automatically tagged **ISOLATED** and blocked from cross-branch mixes into `GPL-3.0` builds.
 - **Watchlist Dropzone & `Ctrl+K`:** Drop `.txt`, `.json`, `.url` files or paste GitHub URLs anywhere over ViceDeck to watch, classify, and pin (`★`) custom forks immediately.
+- **Community list:** **Share to Community** opens a prefilled GitHub submission (plus a ready JSON snippet / `tools/community.py add` line for a PR) so the repo can join the version-controlled `community/repos.json`. Accepted entries show up for everyone under the **Community** chip, discovery picks land under **Candidates**, and the live-list strip shows where the list was last loaded from (see [`CONTRIBUTING.md`](CONTRIBUTING.md)).
 
 <img src="docs/screenshots/03-repositories.png" alt="Repo Combinator and Curated Watchlist" width="100%" />
 
@@ -64,7 +74,7 @@ Manage `29+` curated PortWatch repositories led prominently by **Project Mandy (
 
 ### 4. Personal MegaFork Studio & PortWatch Discovery Algo
 
-Stitch your own multi-fork runtime locally without manual command-line merges: pick a mainline base (`ItsNotRexed/Leonida`, `Marvisak/VIctory`, `xcl-dev/xcl`, or `ToLIManl/VIctory-Hydra`), check off compatible **AMD** and **NVIDIA** donor forks, dry-run or build onto a clean `megafork/<slug>` branch with automatic conflict rollback, compile with `cargo build`, and activate it in one click.
+Stitch your own multi-fork runtime locally without manual command-line merges: pick a mainline base (`ItsNotRexed/Leonida`, `Marvisak/VIctory`, `xcl-dev/xcl`, or `ToLIManl/VIctory-Hydra`), check off compatible **AMD** and **NVIDIA** donor forks, dry-run or build onto a clean `megafork/<slug>` branch with automatic conflict rollback, compile with `cargo build`, and activate it in one click. The **Living ViceDeck MegaFork** card below it is a curated, version-controlled stack (`megafork/vicedeck-living.json`): one recipe per code family, with forks that can't merge with the base reported instead of forced in, and every donor passing the License Firewall.
 
 <img src="docs/screenshots/09-megafork-studio.png" alt="Personal MegaFork Studio" width="100%" />
 
@@ -99,7 +109,7 @@ Pick a quick objective (`Auto-Tune My GPU`, `Discover Top Forks`, `Check & Integ
 
 ### 7. Off-Discord P2P Chat Mesh & Direct Fork Pushes
 
-Skip third-party chat servers: ViceDeck runs an HTTP + **UDP `18429`** beacon for automatic LAN peer discovery and connects over VPN/Tailscale/ZeroTier by URL. Broadcast active fork commits to `#fork-approvals` or click **`Push Fork ↑`** so teammates can review, approve, and sync builds from inside chat.
+Skip third-party chat servers: ViceDeck runs an HTTP + **UDP `18429`** beacon for automatic LAN peer discovery and connects over VPN/Tailscale/ZeroTier by URL. Messages show their delivery status, and **Test** checks that a peer is reachable before you rely on it. Broadcast active fork commits to `#fork-approvals` or click **`Push Fork ↑`** so teammates can review, approve, and sync builds from inside chat.
 
 <img src="docs/screenshots/04-messages.png" alt="Off-Discord P2P Messages" width="100%" />
 
@@ -115,7 +125,7 @@ Full command over your installation across six focused tabs: **Graphics & Launch
 
 ### 9. X / Twitter News & Live Sentiment Pulse
 
-Follow `@handles`, `#topics`, or public RSS/Nitter feeds right from **News**. ViceDeck aggregates live community pulse items alongside PortWatch updates, scores posts (`Bullish` / `Neutral` / `Cautious`), renders a 3-segment **Community Sentiment Meter**, lets you filter by mood or keyword, and surfaces trending pulse summaries on the Home News dock.
+Follow `@handles`, `#topics`, or public RSS/Nitter feeds right from **News**. The **Watched X accounts** grid shows each account you follow (seeded from `app/news_sources.json`) with a one-click **Open on X**. ViceDeck aggregates live community pulse items alongside PortWatch updates, scores posts (`Bullish` / `Neutral` / `Cautious`), renders a 3-segment **Community Sentiment Meter**, lets you filter by mood or keyword, and surfaces trending pulse summaries on the Home News dock.
 
 <img src="docs/screenshots/12-news-sentiment.png" alt="X Twitter News and Community Sentiment Pulse" width="100%" />
 
@@ -190,7 +200,7 @@ ViceDeck runs interactively right in your browser (`PAGES PREVIEW`) backed by `l
 ## P2P Mesh, Shared Living Folders & AI Setup
 
 - **LAN & VPN P2P:** Keep ViceDeck running on port `18420` (with **UDP `18429`** discovery enabled or disabled inside **Settings → Multiplayer & P2P**) or add any remote friend URL (`http://100.x.y.z:18420`) manually in **Messages**.
-- **Restart-to-Update:** Click **`↻ Update`** in the top bar. ZIP/release installs download the new version, stage and `py_compile`-check it, back up the files being replaced to `.update_backup/`, and roll back automatically if the new version fails to boot. Git installs update with a fast-forward-only pull (no merge commits; a diverged checkout is left alone). Neither touches your `config.json`, `./workspace/`, `.vicedeck.local.json`, chat, or approvals.
+- **Restart-to-Update:** When an update is found, the top-bar button turns into **`⬆ Restart to Update`** and Home shows an "update ready" banner; click either. ZIP/release installs download the new version, stage and `py_compile`-check it, back up the files being replaced to `.update_backup/`, and roll back automatically if the new version fails to boot. Git installs update with a fast-forward-only pull (no merge commits; a diverged checkout is left alone). Neither touches your `config.json`, `./workspace/`, `.vicedeck.local.json`, chat, or approvals.
 - **Portable `./workspace/` Layout:** All downloaded runtimes, shader caches, game targets, mod overlays, telemetry runs, and checkpoints live inside gitignored `./workspace/`.
 
 ```text
@@ -211,10 +221,17 @@ ViceDeck/
 │   ├── milestones.json     # Release stage checklist
 │   ├── DESIGN.md           # UI & twilight design system specification
 │   └── requirements.txt    # Optional dependencies (Pillow, pywebview)
-├── docs/                   # Project wordmark & feature screenshots (docs/screenshots/)
+├── docs/                   # README hero (docs/hero/), feature screenshots (docs/screenshots/), demo GIF/MP4 + launch posts (docs/launch/)
 ├── desktop/                # Optional Rust (Tao + Wry) WebView2 desktop shell
 └── ui/                     # Single-page frontend (live backend + zero-404 GitHub Pages preview)
 ```
+
+---
+
+## Community Links & Forking
+
+- **Drop a repo link:** paste it in **Repositories** and use **Share to Community** (prefilled GitHub submission), or add it with `tools/community.py`. Accepted links become a line in [`community/repos.json`](community/repos.json) so the list stays in version control. Details in [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- **Fork ViceDeck:** the topbar **⑂ Fork** button walks you through it. Point **Restart to Update** at your fork, rename your edition, and ship your own curated list and Pages site. Details in [`FORKING.md`](FORKING.md).
 
 ---
 

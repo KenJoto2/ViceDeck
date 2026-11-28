@@ -1,0 +1,23 @@
+{
+  "about": "Search settings for .github/workflows/discover.yml (tools/discover_candidates.py). Results are review-only candidates in community/candidates.json; add a repo to 'rejected' to stop it reappearing.",
+  "keywords": [
+    "xbox compat layer",
+    "xenia",
+    "victory runtime",
+    "miami simulator",
+    "leonida recomp",
+    "static recompilation xbox"
+  ],
+  "topics": [
+    "xenia",
+    "xbox-emulator",
+    "static-recompilation",
+    "miami-simulator"
+  ],
+  "min_stars": 3,
+  "pushed_within_days": 120,
+  "per_query": 30,
+  "max_candidates": 60,
+  "forget_after_days": 30,
+  "rejected": []
+}

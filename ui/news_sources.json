@@ -1,0 +1,41 @@
+{
+  "_note": "Shared, version-controlled list of X/Twitter accounts, RSS feeds and #topics shown in the ViceDeck News tab (live app + GitHub Pages preview). Edit with `python tools/news_sources.py add <handle> --label \"...\" --tags runtime,dev` / `remove <handle>` / `list`, or by hand; keep app/news_sources.json and ui/news_sources.json byte-identical (the tool writes both). Entries with \"example\": true are placeholders to be replaced by the maintainer's real list. Users' own follows stay local in config.json (twitter_feed) and are merged on top of this list. handle_feed_templates (optional) are per-handle RSS mirror URLs with {handle}, e.g. a Nitter-style instance; they are unreliable, so the UI always falls back to an 'Open on X' link.",
+  "version": 1,
+  "x_handles": [
+    {
+      "handle": "ProjectLeonida",
+      "label": "Project Mandy / Leonida",
+      "tags": [
+        "runtime",
+        "featured"
+      ],
+      "example": true
+    },
+    {
+      "handle": "PortWatchVI",
+      "label": "PortWatch tracker",
+      "tags": [
+        "tracker"
+      ],
+      "example": true
+    },
+    {
+      "handle": "ItsNotRexed",
+      "label": "Leonida upstream",
+      "tags": [
+        "runtime",
+        "dev"
+      ],
+      "example": true
+    }
+  ],
+  "rss_feeds": [],
+  "topics": [
+    "#ProjectMandy",
+    "#PortWatch",
+    "#MiamiSimulator",
+    "#VIctory",
+    "#Leonida"
+  ],
+  "handle_feed_templates": []
+}

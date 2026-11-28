@@ -7,6 +7,8 @@
   <title>ViceDeck</title>
   <link rel="icon" type="image/png" href="assets/tray-icon.png" />
   <link id="mainCss" rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="update-flow.css" />
+  <link rel="stylesheet" href="guide.css" />
 </head>
 <body>
   <div class="app-shell">
@@ -79,7 +81,7 @@
         <div class="topbar-right">
           <span class="mono-stat" id="hwStatLine">VRAM --/-- GB · RAM --/-- GB</span>
           <div class="top-quick-group">
-            <button class="raised-btn raised-xs update-restart-btn" id="restartUpdateBtn" title="Pull latest from main ViceDeck repo &amp; restart">↻ Update</button>
+            <button type="button" class="raised-btn raised-xs update-restart-btn" id="restartUpdateBtn" title="Check for ViceDeck updates" aria-haspopup="dialog">↻ Updates</button>
             <button class="raised-btn raised-xs" id="openEasyForkBtn" title="Fork ViceDeck or create your own edition">⑂ Fork</button>
             <button class="raised-btn raised-xs updates-pill" id="updatesPillBtn" title="PortWatch &amp; Repo Update Sensor">🔔 0 Updates</button>
             <button class="raised-btn raised-xs" id="topFocusBtn" title="Center / Focus Active Game Window"><span class="tray-dot" id="trayDot"></span> Focus</button>
@@ -315,9 +317,23 @@
                     <input type="checkbox" id="pasteRepoPinChk" checked /> Pin to Top (★)
                   </label>
                   <button class="raised-btn raised-play-sm" id="importReposBtn">+ Watch Repo(s)</button>
+                  <button class="raised-btn raised-sm community-share-btn" id="communityShareBtn" title="Suggest the selected / pasted / just-dropped repos for the community list (prefilled GitHub issue or PR snippet)">📣 Share to Community</button>
                 </div>
               </div>
               <textarea id="pasteRepoInput" class="grey-input" rows="2" style="resize:vertical;font-family:Consolas,monospace;font-size:11.5px;" placeholder="Paste one or more GitHub URLs (https://github.com/owner/repo), git@github.com:owner/repo.git, owner/repo lines, or drop a .txt / .json / .url file anywhere..."></textarea>
+            </div>
+
+            <!-- Community list strip (community/repos.json, see CONTRIBUTING.md) -->
+            <div class="community-strip" id="communityStrip">
+              <span class="community-badge">COMMUNITY</span>
+              <span class="community-strip-text">Repos dropped by other players live in <code>community/repos.json</code> in the ViceDeck repo. Accepted ones appear below with a COMMUNITY badge; unknown licenses stay blocked from merges until reviewed.</span>
+              <span class="news-tag" id="communityCountTag">loading…</span>
+              <span class="community-live-status" id="communityLiveStatus"></span>
+              <span class="pane-actions">
+                <label class="check-row" style="font-size:11px;display:inline-flex;align-items:center;gap:4px;" title="Fetch the followed repo's community/repos.json + candidates.json (cached ~6 h) so new repos show up without a release"><input type="checkbox" id="communityLiveChk" checked /> Live list</label>
+                <button class="raised-btn raised-xs" id="communitySuggestBtn" title="Open the Suggest-a-repo issue form on GitHub">Suggest a repo ↗</button>
+                <button class="raised-btn raised-xs" id="communityReloadBtn" title="Fetch the live list now (falls back to the bundled copy)">↻</button>
+              </span>
             </div>
 
             <div class="grey-card">
@@ -329,9 +345,12 @@
                     <option value="combine_branch">Mode: Combine Branch</option>
                   </select>
                   <button class="raised-btn raised-play-sm" id="aggregateSelectedBtn">⚡ Aggregate Selected</button>
+                  <button class="raised-btn raised-sm" id="communityShareSelectedBtn" title="Share the ticked repos to the community list">📣 Share Selected</button>
                   <div class="seg-group seg-sm" id="repoVendorFilter">
                     <button class="seg-btn active" data-vendor="all">All</button>
                     <button class="seg-btn" data-vendor="pinned">Pinned</button>
+                    <button class="seg-btn" data-vendor="community" title="Accepted community submissions (community/repos.json)">Community</button>
+                    <button class="seg-btn" data-vendor="candidates" title="Review-only repos found by the daily discovery workflow (community/candidates.json)">Candidates <span class="community-cand-count" id="communityCandCount">0</span></button>
                     <button class="seg-btn" data-vendor="cat:main">Mains</button>
                     <button class="seg-btn" data-vendor="cat:megafork">MegaForks</button>
                     <button class="seg-btn" data-vendor="nvidia">NVIDIA</button>
@@ -340,6 +359,7 @@
                   </div>
                 </div>
               </div>
+              <div class="curated-source-meta" id="curatedSourceMeta"></div>
               <div class="repo-table-wrap" style="max-height:330px;">
                 <table class="repo-table">
                   <thead><tr><th style="width:28px;"><input type="checkbox" id="repoSelectAllChk" title="Select all shown" /></th><th style="width:26px;">★</th><th>Repo</th><th>Type</th><th>Vendor</th><th>Role</th><th>License</th><th>Stars / 7d</th><th>Actions</th></tr></thead>
@@ -525,6 +545,42 @@
                 <pre class="env-preview" id="mfResultBox" style="max-height:360px;">Configure your base mainline and check forks on the left, then click ⚡ Build &amp; Activate MegaFork. (Uncheck Dry-Run to clone &amp; merge locally into ./workspace/runtimes/)</pre>
               </div>
             </div>
+
+            <!-- Living ViceDeck MegaFork (megafork/vicedeck-living.json, rendered by living-megafork.js) -->
+            <div class="grey-card lmf-card" id="livingMegaforkCard" style="margin-top:12px;">
+              <div class="card-head">
+                <span>LIVING VICEDECK MEGAFORK <span class="news-tag" id="lmfVersionTag" title="Recipe version">recipe</span></span>
+                <div class="pane-actions">
+                  <label class="check-row lmf-toggle" title="When the update sensor sees a new commit on a base or donor, run a dry run and post the result to Updates."><input type="checkbox" id="lmfAutoRefreshChk" /> Rebuild when upstream moves</label>
+                  <a class="raised-btn raised-xs" id="lmfDocsLink" href="../docs/REPO_FAMILIES.md" target="_blank" rel="noopener">Repo families guide</a>
+                </div>
+              </div>
+              <div class="lmf-body">
+                <div class="lmf-intro muted">One curated stack per code family. Only forks that share git history with the base can merge; the others are reported as <em>unrelated</em> and stay separate runtimes. Every donor passes the License Firewall first.</div>
+                <div class="lmf-controls">
+                  <div class="seg-group" id="lmfFamilyTabs" role="tablist" aria-label="Code family"></div>
+                  <label class="lmf-vendor">GPU profile
+                    <select id="lmfVendorSelect" class="grey-input">
+                      <option value="">All donors</option>
+                      <option value="nvidia">NVIDIA + cross</option>
+                      <option value="amd">AMD + cross</option>
+                      <option value="cross">Cross-vendor only</option>
+                    </select>
+                  </label>
+                  <div class="pane-actions lmf-actions">
+                    <button class="raised-btn raised-xs" id="lmfDryRunBtn">Dry run</button>
+                    <button class="raised-btn raised-play-sm" id="lmfBuildBtn">Build living MegaFork</button>
+                  </div>
+                </div>
+                <div class="lmf-pages-note hidden" id="lmfPagesNote">Preview mode: this is the recipe read-only. <strong>Download the launcher to build</strong> it locally (clone + merge happens on your PC in ./workspace/runtimes/).</div>
+                <div class="lmf-stack" id="lmfStack"><div class="muted">Loading recipe…</div></div>
+                <div class="lmf-status muted" id="lmfStatus"></div>
+                <details class="lmf-gists" id="lmfGists">
+                  <summary>Repo gists (what each tracked repo does, from app/repo_intel.json)</summary>
+                  <div id="lmfGistsBody" class="muted">Open to load.</div>
+                </details>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -588,10 +644,11 @@
               </div>
               <div class="chat-popover-form hidden" id="newPeerForm">
                 <input type="text" id="newPeerNameInput" class="grey-input rect-sm" placeholder="Peer / Server Name" />
-                <input type="text" id="newPeerUrlInput" class="grey-input rect-sm" placeholder="http://peer-ip:18420" />
+                <input type="text" id="newPeerUrlInput" class="grey-input rect-sm" placeholder="friend-ip:18430 (their node address)" />
                 <button class="raised-btn raised-play-sm" id="addPeerBtn">Connect</button>
               </div>
-              <div class="chat-node-row">
+              <div class="gd-mesh" id="chatMeshPanel" aria-live="polite"></div>
+              <div class="chat-node-row hidden">
                 <span class="footer-lbl">YOUR P2P NODE</span>
                 <div class="chat-node-copy">
                   <code id="chatLocalEndpoint">http://127.0.0.1:18420</code>
@@ -944,6 +1001,16 @@
             </div>
           </div>
 
+          <!-- Shared X / Twitter accounts: app/news_sources.json (ui/news_sources.json in the Pages preview) -->
+          <div class="grey-card x-handles-card" id="xHandlesCard">
+            <div class="card-head" style="flex-wrap:wrap;gap:8px;">
+              <span>WATCHED X ACCOUNTS</span>
+              <span class="muted" id="xHandlesMeta" style="font-size:11px;">Loading shared handle list...</span>
+            </div>
+            <div class="seg-group seg-sm x-handle-tagbar" id="xHandleTagBar"></div>
+            <div class="x-handle-grid" id="xHandleGrid"><div class="muted">Loading...</div></div>
+          </div>
+
           <div class="grey-card sentiment-card">
             <div class="card-head" style="flex-wrap:wrap;gap:8px;">
               <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -1001,125 +1068,19 @@
         <section class="tab-pane" id="tab-guide">
           <div class="pane-head">
             <div>
-              <h2>ViceDeck Complete User &amp; Team Guide</h2>
-              <p class="sub">Interactive setup handbook for Miami Simulator, AMD + NVIDIA tuning, GitHub Pages, Non-Edge Windowing, P2P, Shared Repos, Approvals, and Agentic AI.</p>
+              <h2>ViceDeck Guide</h2>
+              <p class="sub">From ZIP to PLAY, playing with a friend over P2P, mods, MegaFork, updates, troubleshooting, FAQ and glossary.</p>
             </div>
             <div class="pane-actions">
-              <button class="raised-btn raised-play-sm" id="guideInitWsBtn">Initialize Living Workspace</button>
+              <button class="raised-btn raised-sm" id="guideTourBtn" type="button">Take the tour</button>
+              <button class="raised-btn raised-sm" id="guideWizardBtn" type="button">Run setup wizard</button>
+              <button class="raised-btn raised-play-sm" id="guideInitWsBtn" type="button">Initialize Workspace</button>
             </div>
           </div>
 
-          <div class="guide-layout">
-            <aside class="grey-card guide-nav">
-              <div class="card-head"><span>SECTIONS</span></div>
-              <div class="guide-links">
-                <button class="guide-link-btn active" data-guide-target="g-quickstart">1. Quick Start &amp; Game Files</button>
-                <button class="guide-link-btn" data-guide-target="g-p2p">2. Off-Discord P2P Mesh</button>
-                <button class="guide-link-btn" data-guide-target="g-repos">3. Repos, Mods &amp; Living Folders</button>
-                <button class="guide-link-btn" data-guide-target="g-approvals">4. Aggregator &amp; Approvals</button>
-                <button class="guide-link-btn" data-guide-target="g-ai">5. Agentic AI &amp; Tooling</button>
-                <button class="guide-link-btn" data-guide-target="g-dev">6. Non-Edge Window &amp; Pages</button>
-                <button class="guide-link-btn" data-guide-target="g-discover">7. Discovery, Updates &amp; MegaFork</button>
-              </div>
-            </aside>
-
-            <div class="guide-body" id="guideScrollBody">
-              <div class="grey-card guide-card" id="g-quickstart">
-                <div class="card-head"><span>1. QUICK START · GAME FILES &amp; AMD + NVIDIA GPUS</span><button class="raised-btn raised-xs" id="guideOpenSettingsBtn">Open Settings →</button></div>
-                <div class="guide-content">
-                  <p>Grabbing the ViceDeck ZIP requires zero build tools. Pick your game files and GPU profile right from the Deck:</p>
-                  <ul class="guide-list">
-                    <li><strong>Browse Game Files:</strong> In <strong>Settings → Living Folders</strong>, click <code>Browse...</code> next to <em>Game Executable Path</em> to point directly at your <code>MiamiSimulator.exe</code>, or click <em>Initialize Living Workspace</em> to create portable <code>./workspace/</code> folders.</li>
-                    <li><strong>AMD + NVIDIA Hardware Profiles:</strong> Pick <strong>NVIDIA 8GB Speed / Balanced / 12GB Quality</strong> or <strong>AMD RDNA3 Speed / 8GB RDNA2 Balanced</strong> in the footer <code>PROFILE</code> menu.</li>
-                    <li><strong>Window Modes:</strong> Launch in compact <code>800×450 Windowed</code>, Borderless, Fullscreen, or docked <code>In Dev Window</code>.</li>
-                  </ul>
-                </div>
-              </div>
-
-              <div class="grey-card guide-card" id="g-p2p">
-                <div class="card-head">
-                  <span>2. OFF-DISCORD P2P CHAT MESH &amp; LAN/VPN DISCOVERY</span>
-                  <div class="pane-actions">
-                    <button class="raised-btn raised-xs" id="guideCopyP2pBtn">Copy My P2P URL</button>
-                    <button class="raised-btn raised-xs" id="guideOpenMessagesBtn">Open Messages →</button>
-                  </div>
-                </div>
-                <div class="guide-content">
-                  <p>Peer-to-peer chat works directly between ViceDeck nodes without Discord or external servers:</p>
-                  <ul class="guide-list">
-                    <li><strong>LAN Auto-Discovery:</strong> ViceDeck broadcasts a lightweight <code>vicedeck_peer</code> heartbeat on UDP port <code>18429</code> so nearby teammates appear automatically.</li>
-                    <li><strong>Remote VPN Friends:</strong> Exchange node URLs (Tailscale / ZeroTier) and click <strong>+</strong> in <em>Peers &amp; Servers</em> to relay chat and fork pushes directly.</li>
-                  </ul>
-                </div>
-              </div>
-
-              <div class="grey-card guide-card" id="g-repos">
-                <div class="card-head">
-                  <span>3. INSTALL REPOS, MOD ZIPS &amp; LIVING WORKSPACE FOLDERS</span>
-                  <div class="pane-actions">
-                    <button class="raised-btn raised-xs" id="guideOpenModsBtn">Open Mods →</button>
-                    <button class="raised-btn raised-xs" id="guideOpenReposBtn">Open Repositories →</button>
-                  </div>
-                </div>
-                <div class="guide-content">
-                  <ul class="guide-list">
-                    <li><strong>Install Mod ZIPs / Files:</strong> On the <strong>Mods</strong> tab, click <code>+ Install Mod ZIP / File</code> to safely unpack archives into <code>./workspace/mods/overlay/&lt;pack&gt;/</code> and register toggleable cards immediately.</li>
-                    <li><strong>Clone / Pull Runtimes &amp; Forks:</strong> Click <code>Install</code> on any tracked repository row or Runtime card to clone upstream forks directly into <code>./workspace/runtimes/</code>.</li>
-                    <li><strong>Shareable Team Bundles:</strong> Export or import <code>vicedeck-bundle.json</code> in <strong>Settings</strong> (with Merge mode) to sync repos, mods, and presets with teammates.</li>
-                  </ul>
-                </div>
-              </div>
-
-              <div class="grey-card guide-card" id="g-approvals">
-                <div class="card-head"><span>4. STACK AGGREGATOR, COMMIT APPROVALS &amp; LICENSE FIREWALL</span><button class="raised-btn raised-xs" id="guideOpenApprovalsBtn">Open Approvals Queue →</button></div>
-                <div class="guide-content">
-                  <ul class="guide-list">
-                    <li><strong>Stack Aggregator:</strong> Check multiple AMD, NVIDIA, and Cross-Vendor forks in <strong>Repositories</strong> and click <code>⚡ Aggregate Selected</code> to either queue them for peer approval or merge them onto an <code>aggregated-stack</code> branch.</li>
-                    <li><strong>GPL-2.0 Firewall:</strong> Any fork marked <code>GPL-2.0-only</code> or <code>Standalone</code> is automatically blocked from cross-branch merges while compatible GPL-3.0 cherry-picks roll back cleanly on conflicts.</li>
-                  </ul>
-                </div>
-              </div>
-
-              <div class="grey-card guide-card" id="g-ai">
-                <div class="card-head">
-                  <span>5. AGENTIC AI WORKBENCH &amp; TOOL MANIFEST</span>
-                  <div class="pane-actions">
-                    <button class="raised-btn raised-xs" id="guideCopyPromptBtn">Copy Prompt Bundle</button>
-                    <button class="raised-btn raised-xs" id="guideOpenAiBtn">Open AI Workbench →</button>
-                  </div>
-                </div>
-                <div class="guide-content">
-                  <ul class="guide-list">
-                    <li><strong>Approval-Gated Agent Plans:</strong> Describe a goal (or click <em>Auto-Tune My GPU</em> / <em>Aggregate Forks</em>) in <strong>Developer Dashboard → AI Workbench</strong>. ViceDeck generates an inspectable tool plan — offline via the built-in heuristic agent OR via local Ollama/LM Studio — and executes steps only after you click <em>Approve &amp; Execute Plan</em>.</li>
-                    <li><strong>External Agent Tool Manifest:</strong> Fetch <code>GET /api/agent/tools</code> or click <em>Copy Tool Manifest</em> for external AI agents, plus one-click <em>Copy Zero-Key Prompt Bundle</em>.</li>
-                  </ul>
-                </div>
-              </div>
-
-              <div class="grey-card guide-card" id="g-dev">
-                <div class="card-head"><span>6. NON-EDGE NATIVE WINDOW &amp; GITHUB PAGES PREVIEW</span></div>
-                <div class="guide-content">
-                  <p>ViceDeck launches without Edge using <code>app/vicedeck_window.py</code> (optional <code>pywebview</code> frameless desktop window or zero-pip <code>tkinter</code> native host + system browser) and also runs interactively as a static preview on <strong>GitHub Pages</strong>.</p>
-                  <pre class="env-preview" style="background:var(--bg-input);border-radius:6px;margin-top:6px;"># Run non-Edge native window (double-click root Launch-ViceDeck.bat)
-Launch-ViceDeck.bat --port 18420
-
-# Optional: enable embedded frameless window + live PrintWindow capture
-Launch-ViceDeck.bat --install-extras</pre>
-                </div>
-              </div>
-
-              <div class="grey-card guide-card" id="g-discover">
-                <div class="card-head"><span>7. WATCHLIST DROP, DISCOVERY, UPDATES, MEGAFORK &amp; SELF-FORK</span></div>
-                <div class="guide-content">
-                  <ul class="guide-list">
-                    <li><strong>Drag/Drop &amp; Paste Watchlist:</strong> Drop GitHub links or <code>.txt</code>/<code>.json</code>/<code>.url</code> files anywhere (or paste in <strong>Watchlist &amp; Drop</strong> / <code>Ctrl+K</code>) to watch and pin repos in your own edition.</li>
-                    <li><strong>Restart to Update:</strong> Click <strong>↻ Update</strong> in the topbar to pull updates from the main ViceDeck repo without overwriting your <code>config.json</code> or <code>./workspace/</code> files.</li>
-                    <li><strong>Discovery &amp; Update Sensor:</strong> Inside <strong>Discover Algo</strong> and <strong>Updates &amp; Approvals</strong>, rank repos 0–100 across PortWatch &amp; GitHub and integrate updates in 1 click.</li>
-                    <li><strong>MegaFork Studio &amp; Easy Fork (⑂):</strong> Combine base mains + GPL-3.0 forks into your own runtime, or click <strong>⑂ Fork</strong> anytime to name, branch, and push your own ViceDeck edition.</li>
-                  </ul>
-                </div>
-              </div>
-            </div>
+          <!-- Rendered by ui/guide.js from structured content (GUIDE.md is the long-form version). -->
+          <div class="guide-layout" id="guideLayout">
+            <div class="grey-card guide-card"><div class="guide-content">Loading the guide... If this stays empty, open <code>GUIDE.md</code> in your ViceDeck folder.</div></div>
           </div>
         </section>
 
@@ -1131,6 +1092,7 @@ Launch-ViceDeck.bat --install-extras</pre>
               <p class="sub">Full control over graphics, CLI launch args, multiplayer networking, workspace paths, preflight verification, updates, and environment switches.</p>
             </div>
             <div class="pane-actions">
+              <button class="raised-btn raised-sm" id="settingsTourBtn" type="button">Guided Tour</button>
               <button class="raised-btn raised-sm" id="openWizardFromSettingsBtn">⚙ Setup Wizard</button>
               <button class="raised-btn raised-play-sm" id="saveSettingsBtn">Save &amp; Apply</button>
             </div>
@@ -1399,6 +1361,7 @@ Launch-ViceDeck.bat --install-extras</pre>
                     <label>Main ViceDeck Upstream Repo <input type="text" id="settingLauncherUpstream" class="grey-input rect-sm" placeholder="Auto-detected from git remote (or paste owner/repo)" /></label>
                     <label>Upstream Branch <input type="text" id="settingLauncherBranch" class="grey-input rect-sm" placeholder="main" /></label>
                   </div>
+                  <div class="edition-follow-row"><span class="edition-follow-line" id="settingEditionFollowLine">Edition: ViceDeck</span><button class="raised-btn raised-xs" id="settingsForkSetupBtn" title="Fork ViceDeck and point Restart to Update at your fork">⑂ Fork setup…</button></div>
                   <label>PortWatch / Community Tracker JSON URL <input type="text" id="settingTrackerUrl" class="grey-input rect-sm" placeholder="https://portwatch-vi.xyz/data/tracker.json" /></label>
                   <label class="check-row"><input type="checkbox" id="settingAutoOpenBrowser" /> Auto-open web deck on backend start</label>
                   <label class="check-row"><input type="checkbox" id="settingAutoCheckUpdates" /> Background check PortWatch &amp; upstream commits</label>
@@ -1630,11 +1593,59 @@ Launch-ViceDeck.bat --install-extras</pre>
     </div>
   </div>
 
+  <!-- Share to Community modal (prefilled GitHub issue + PR snippet) -->
+  <div class="modal hidden" id="communityShareModal">
+    <div class="modal-card grey-card" style="width:620px;max-width:94vw;">
+      <div class="card-head"><span>📣 SHARE TO THE COMMUNITY LIST</span><button class="win-ctl" id="closeCommunityShareBtn">✕</button></div>
+      <div class="modal-body form-stack">
+        <div class="muted" id="csSourceLine" style="font-size:11.5px;"></div>
+        <div class="two-col">
+          <label>Your name / GitHub handle <input type="text" id="csByInput" class="grey-input" maxlength="64" placeholder="your-handle" /></label>
+          <label>License (SPDX, if known) <input type="text" id="csLicenseInput" class="grey-input" maxlength="64" placeholder="GPL-3.0-or-later" /></label>
+        </div>
+        <label>What does it do? <input type="text" id="csNoteInput" class="grey-input" maxlength="280" placeholder="One line: GPU target, what it fixes… (defaults to the repo's tag)" /></label>
+        <div class="two-col">
+          <label>Family <input type="text" id="csFamilyInput" class="grey-input" maxlength="32" placeholder="victory / leonida / tool" /></label>
+          <label>Vendor / Type
+            <span style="display:flex;gap:6px;">
+              <select id="csVendorSel" class="grey-input"><option value="">vendor?</option><option>nvidia</option><option>amd</option><option>cross</option><option>standalone</option></select>
+              <select id="csCategorySel" class="grey-input"><option value="">type?</option><option>main</option><option>megafork</option><option>fork</option><option>standalone</option></select>
+            </span>
+          </label>
+        </div>
+        <div id="csResults" class="cs-results"></div>
+      </div>
+      <div class="modal-foot">
+        <span class="muted" style="font-size:11px;margin-right:auto;">Issue form → bot opens a <em>pending</em> PR. Or paste the CLI line in your clone and open a PR yourself.</span>
+        <button class="raised-btn raised-play-sm" id="csGenerateBtn">Generate share links</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 1-Click Easy Fork & Custom Edition Modal -->
   <div class="modal hidden" id="easyForkModal">
-    <div class="modal-card grey-card" style="width:520px;max-width:92vw;">
+    <div class="modal-card grey-card" style="width:620px;max-width:92vw;">
       <div class="card-head"><span>⑂ FORK IT YOURSELF · CUSTOMIZE YOUR EDITION</span><button class="win-ctl" id="closeEasyForkBtn">✕</button></div>
       <div class="modal-body form-stack">
+        <div class="fork-steps" id="forkStepsBox">
+          <div class="edition-follow-line" id="forkFollowLine">Edition: ViceDeck</div>
+          <ol class="fork-steps-list">
+            <li><strong>Fork on GitHub.</strong> <button class="raised-btn raised-xs" id="forkStepOpenFork" data-fork-link>Open fork page ↗</button> <span class="muted">(uses the repo you currently follow)</span></li>
+            <li><strong>Follow your fork</strong> so <em>Restart to Update</em> pulls from it:
+              <div class="fork-follow-row">
+                <input type="text" id="forkUrlInput" class="grey-input" placeholder="https://github.com/you/vicedeck or you/vicedeck" />
+                <input type="text" id="forkBranchFollowInput" class="grey-input" placeholder="main" title="Branch to follow (optional)" style="max-width:110px;" />
+                <button class="raised-btn raised-play-sm" id="forkFollowBtn">Follow my fork</button>
+              </div>
+              <div class="muted" id="forkFollowStatus" style="font-size:11px;"></div>
+            </li>
+            <li><strong>Rename your edition</strong> in <em>Edition Display Name</em> below (saved with Follow / Configure).</li>
+            <li><strong>Enable Pages</strong> on your fork (Settings → Pages → Source: GitHub Actions) for a live web preview. <button class="raised-btn raised-xs" id="forkStepPages" data-fork-link>Pages settings ↗</button></li>
+            <li><strong>Tag releases</strong> to publish a ZIP via the Release workflow: <code id="forkStepTagCmd">git tag vX.Y.Z &amp;&amp; git push origin vX.Y.Z</code> <button class="raised-btn raised-xs" id="forkStepActions" data-fork-link>Actions ↗</button> <button class="raised-btn raised-xs" id="forkStepReleases" data-fork-link>Releases ↗</button></li>
+          </ol>
+          <div class="muted" style="font-size:11px;">Full guide: <code>FORKING.md</code>. Everything lives in your config (<code>launcher_upstream</code>, <code>launcher_branch</code>, <code>edition_name</code>); nothing is hard-coded to one upstream.</div>
+        </div>
+        <div class="muted" style="font-size:11px;margin-top:4px;"><strong>Advanced:</strong> configure git remotes for a local clone (needs git):</div>
         <div class="two-col">
           <label>Fork Target
             <select id="easyForkTargetSel" class="grey-input">
@@ -1701,72 +1712,100 @@ Launch-ViceDeck.bat --install-extras</pre>
     </div>
   </div>
 
-  <!-- 4-Step First-Run Setup Wizard Modal -->
-  <div class="modal hidden" id="setupWizardModal">
-    <div class="modal-card grey-card" style="width:640px;max-width:94vw;">
-      <div class="card-head"><span>⚙ VICEDECK FIRST-RUN SETUP WIZARD</span><button class="win-ctl" id="closeSetupWizardBtn">✕</button></div>
+  <!-- First-run Setup Wizard (logic in ui/guide.js) -->
+  <div class="modal hidden" id="setupWizardModal" role="dialog" aria-modal="true" aria-labelledby="gwTitle">
+    <div class="modal-card grey-card gw-card">
+      <div class="card-head"><span id="gwTitle">⚙ SET UP VICEDECK</span><button class="win-ctl" id="gwCloseBtn" type="button" aria-label="Close setup">✕</button></div>
       <div class="modal-body form-stack">
-        <div class="wizard-steps-bar" id="wizardStepsBar">
-          <div class="wizard-step-pill active" data-wstep="1">1. Game &amp; Folders</div>
-          <div class="wizard-step-pill" data-wstep="2">2. GPU &amp; Display</div>
-          <div class="wizard-step-pill" data-wstep="3">3. Runtimes &amp; MP</div>
-          <div class="wizard-step-pill" data-wstep="4">4. Preflight &amp; Play</div>
-        </div>
+        <ol class="wizard-steps-bar gw-steps" id="gwSteps" aria-label="Setup steps">
+          <li><button type="button" class="wizard-step-pill active" data-gwstep="1">1. Game &amp; folders</button></li>
+          <li><button type="button" class="wizard-step-pill" data-gwstep="2">2. GPU &amp; display</button></li>
+          <li><button type="button" class="wizard-step-pill" data-gwstep="3">3. Get a runtime</button></li>
+          <li><button type="button" class="wizard-step-pill" data-gwstep="4">4. Preflight &amp; play</button></li>
+        </ol>
+        <div class="gw-progress" aria-hidden="true"><div id="gwProgressFill"></div></div>
 
-        <div id="wizPane1" class="form-stack" style="padding:0;">
-          <p class="sub" style="margin:0;">Select your Miami Simulator executable and portable workspace folder (nothing leaves your machine).</p>
-          <label>Miami Simulator Executable Path
-            <div class="path-browse-row">
-              <input type="text" id="wizGameExe" class="grey-input rect-sm" style="flex:1;" />
-              <button class="raised-btn raised-xs" id="wizBrowseExeBtn">Browse...</button>
-            </div>
-          </label>
-          <label>Portable Workspace Folder
-            <div class="path-browse-row">
-              <input type="text" id="wizWorkspaceDir" class="grey-input rect-sm" style="flex:1;" />
-              <button class="raised-btn raised-xs" id="wizBrowseWsBtn">Browse...</button>
-              <button class="raised-btn raised-xs" id="wizInitWsBtn">Initialize Now</button>
-            </div>
-          </label>
-        </div>
+        <section id="gwPane1" class="gw-pane" aria-labelledby="gwH1">
+          <h3 id="gwH1">Where is the game?</h3>
+          <p class="gw-explain">ViceDeck does not include the game. Point it at the game's executable so PLAY knows what to start. Paths stay on this PC; nothing is uploaded.</p>
+          <label for="gwGameExe">Game executable (.exe)</label>
+          <div class="path-browse-row">
+            <input type="text" id="gwGameExe" class="grey-input rect-sm" style="flex:1;" placeholder="C:\Games\Miami Simulator\MiamiSimulator.exe" autocomplete="off" spellcheck="false" />
+            <button class="raised-btn raised-xs" id="gwBrowseExeBtn" type="button">Browse...</button>
+          </div>
+          <div class="gw-status" id="gwExeStatus" role="status" aria-live="polite"></div>
+          <div class="gw-sugs hidden" id="gwExeSuggest" aria-label="Executables found nearby"></div>
+          <label for="gwWorkspaceDir">Workspace folder</label>
+          <div class="path-browse-row">
+            <input type="text" id="gwWorkspaceDir" class="grey-input rect-sm" style="flex:1;" />
+            <button class="raised-btn raised-xs" id="gwBrowseWsBtn" type="button">Browse...</button>
+            <button class="raised-btn raised-xs" id="gwInitWsBtn" type="button">Create folders</button>
+          </div>
+          <p class="gw-hint">The workspace holds runtimes, mods, save checkpoints and shader caches. The default <code>./workspace</code> next to ViceDeck is fine for most people.</p>
+        </section>
 
-        <div id="wizPane2" class="form-stack hidden" style="padding:0;">
-          <div class="git-summary-line" id="wizGpuDetectedBox">Detected GPU: probing...</div>
-          <label>Recommended Hardware Preset <select id="wizPresetSel" class="grey-input"></select></label>
+        <section id="gwPane2" class="gw-pane hidden" aria-labelledby="gwH2">
+          <h3 id="gwH2">Your graphics card</h3>
+          <p class="gw-explain">A preset is a bundle of graphics settings (internal resolution, upscaler, texture memory, FPS cap). We picked one for the card we detected; you can change it later from the footer PROFILE menu.</p>
+          <div class="gw-gpu" id="gwGpuBox">Detecting GPU...</div>
+          <div class="gw-why" id="gwPresetWhy"></div>
+          <label for="gwPresetSel">Preset</label>
+          <select id="gwPresetSel" class="grey-input"></select>
           <div class="two-col">
-            <label>Window Mode
-              <select id="wizWindowModeSel" class="grey-input">
-                <option value="auto">Auto Desktop Window</option>
-                <option value="browser">System Browser + Mini Controller</option>
-                <option value="tray">Controller Tray Only</option>
+            <label>ViceDeck window
+              <select id="gwWindowModeSel" class="grey-input">
+                <option value="auto">App window (recommended)</option>
+                <option value="browser">System browser + mini controller</option>
+                <option value="tray">Tray only</option>
               </select>
             </label>
-            <label>Game Display Mode
-              <select id="wizDisplayModeSel" class="grey-input">
-                <option value="windowed">Windowed (1280×720)</option>
-                <option value="borderless">Borderless Window</option>
+            <label>Game display
+              <select id="gwDisplayModeSel" class="grey-input">
+                <option value="windowed">Windowed (1280×720), easiest to debug</option>
+                <option value="borderless">Borderless window</option>
                 <option value="fullscreen">Fullscreen</option>
               </select>
             </label>
           </div>
-        </div>
+        </section>
 
-        <div id="wizPane3" class="form-stack hidden" style="padding:0;">
-          <label>Starter Runtime / MegaFork to Target <select id="wizRuntimeSel" class="grey-input"></select></label>
-          <label class="check-row"><input type="checkbox" id="wizInstallCoopChk" checked /> Stage <strong>MiamiNet P2P Co-Op Bridge</strong> into active overlay</label>
-          <label class="check-row"><input type="checkbox" id="wizInstallAsiChk" checked /> Stage <strong>Ultimate ASI Loader Bridge</strong> (`scripts/` overlay ready)</label>
-          <label class="check-row"><input type="checkbox" id="wizCloneRuntimeChk" /> Clone selected runtime GitHub repo into `./workspace/runtimes` in background</label>
-        </div>
+        <section id="gwPane3" class="gw-pane hidden" aria-labelledby="gwH3">
+          <h3 id="gwH3">Get a runtime</h3>
+          <p class="gw-explain">A runtime is the community program that actually runs the game on PC. Runtimes are grouped by code family; we mark one recommended per GPU vendor. <strong>Download release</strong> grabs a prebuilt binary (fastest, if the project publishes releases). <strong>Clone &amp; build</strong> fetches the source with Git and compiles it.</p>
+          <div class="gw-tools muted" id="gwToolsLine"></div>
+          <div class="gw-runtimes" id="gwRuntimeList" role="radiogroup" aria-label="Runtimes"></div>
+          <div class="gw-job hidden" id="gwJobPanel">
+            <div class="gw-job-head"><strong id="gwJobTitle" role="status" aria-live="polite"></strong><button class="raised-btn raised-xs gw-cancel hidden" id="gwJobCancelBtn" type="button">Cancel</button></div>
+            <div class="gw-job-track"><div class="gw-job-bar indeterminate" id="gwJobBar"></div></div>
+            <pre class="gw-job-log" id="gwJobLog" aria-label="Job log"></pre>
+          </div>
+          <details class="gw-extra"><summary>Optional starter mods (config templates)</summary>
+            <label class="check-row"><input type="checkbox" id="gwInstallCoopChk" /> Stage <strong>MiamiNet P2P Co-Op Bridge</strong> config</label>
+            <label class="check-row"><input type="checkbox" id="gwInstallAsiChk" /> Stage <strong>Ultimate ASI Loader Bridge</strong> folder layout</label>
+          </details>
+          <button class="raised-btn raised-xs gw-skip-link" id="gwSkipRuntimeBtn" type="button">Skip for now, I will get a runtime later →</button>
+        </section>
 
-        <div id="wizPane4" class="form-stack hidden" style="padding:0;">
-          <div class="preflight-list" id="wizPreflightBox"></div>
-        </div>
+        <section id="gwPane4" class="gw-pane hidden" aria-labelledby="gwH4">
+          <h3 id="gwH4">Preflight</h3>
+          <p class="gw-explain">A quick check of everything PLAY needs. <em>Needed</em> items block PLAY; <em>optional</em> ones only help performance or building.</p>
+          <div class="gw-preflight" id="gwPreflight"></div>
+          <div class="gw-status" id="gwReadyLine" role="status" aria-live="polite"></div>
+          <div class="gw-final">
+            <button class="raised-btn raised-play-sm" id="gwPlayBtn" type="button">▶ Play</button>
+            <button class="raised-btn raised-sm" id="gwModsBtn" type="button">Open Mods</button>
+            <button class="raised-btn raised-sm" id="gwTourBtn" type="button">Take the tour</button>
+            <button class="raised-btn raised-xs" id="gwRecheckBtn" type="button">Re-check</button>
+          </div>
+          <p class="gw-hint">Staying current: when a new ViceDeck version is ready, the top-bar button turns into <strong>Restart to Update</strong>. It keeps your settings, workspace and secrets, shows each step, rolls back by itself if the new version fails its health check, and offers Roll back for 10 minutes. No GitHub access? Set a Local / LAN update feed in Settings &rarr; App.</p>
+        </section>
       </div>
       <div class="modal-foot">
-        <button class="raised-btn raised-sm" id="wizSkipBtn">Skip for Now</button>
-        <button class="raised-btn raised-sm hidden" id="wizBackBtn">← Back</button>
-        <button class="raised-btn raised-play-sm" id="wizNextBtn">Next →</button>
-        <button class="raised-btn raised-play-sm hidden" id="wizFinishBtn">✓ Complete Setup</button>
+        <button class="raised-btn raised-sm" id="gwSkipAllBtn" type="button">Skip setup</button>
+        <span style="flex:1"></span>
+        <button class="raised-btn raised-sm hidden" id="gwBackBtn" type="button">← Back</button>
+        <button class="raised-btn raised-play-sm" id="gwNextBtn" type="button">Next →</button>
+        <button class="raised-btn raised-play-sm hidden" id="gwFinishBtn" type="button">✓ Finish setup</button>
       </div>
     </div>
   </div>
@@ -1808,5 +1847,8 @@ Launch-ViceDeck.bat --install-extras</pre>
 
   <div class="toast hidden" id="toastBox"></div>
   <script src="app.js"></script>
+  <script src="living-megafork.js"></script>
+  <script src="update-flow.js"></script>
+  <script src="guide.js"></script>
 </body>
 </html>

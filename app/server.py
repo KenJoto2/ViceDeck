@@ -38,8 +38,14 @@ if str(APP_DIR) not in sys.path:
     sys.path.insert(0, str(APP_DIR))
 
 import agents_vault  # noqa: E402
+import community_repos as community  # noqa: E402
+import megafork_recipe  # noqa: E402
+import newsfeed  # noqa: E402
 import playability  # noqa: E402
+import runtime_fetch  # noqa: E402
 import updater  # noqa: E402
+import p2p_mesh  # noqa: E402
+import setup_guide  # noqa: E402
 
 ROOT = APP_DIR.parent
 CONFIG_PATH = ROOT / "config.json"
@@ -205,6 +211,34 @@ def _normalize_github_slug(raw: str) -> str:
         if re.match(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$", cand):
             return cand
     return ""
+
+
+# Runtime fields that ship corrected in config.example.json. Existing installs keep their config.json,
+# so without this their runtimes never received fixes (e.g. VIctory runtimes kept getting --windowed,
+# which their CLI rejects -> "runtime error" on Play). A field is updated only when it is missing or
+# still holds a value an older ViceDeck shipped, so deliberate user edits are kept.
+_MANAGED_RUNTIME_FIELDS = ("display_flags", "prebuilt", "build_note", "family", "launch_template", "exe_candidates", "env_prefix", "license")
+_LEGACY_RUNTIME_DEFAULTS: dict[str, dict[str, list[Any]]] = json.loads('{"project_mandy":{"exe_candidates":[["mandy.exe","leonida.exe","build/Release/mandy.exe","build/mandy.exe"]],"env_prefix":["MANDY_"],"license":["GPL-3.0"]},"xbox2windows_main":{"env_prefix":["VD_"],"license":["GPL-3.0-or-later"]},"cross_release":{"launch_template":[["{runtime_exe}","run","--console","{console_profile}","--execute","{game_exe}"]]},"isolated_gpl2":{"launch_template":[["{runtime_exe}","{game_exe}"]],"license":["GPL-2.0-only"],"family":["isolated"]}}')
+
+
+def _migrate_runtime_defaults(cfg: dict[str, Any], example: dict[str, Any]) -> bool:
+    ex_rts = {str(r.get("id")): r for r in example.get("runtimes") or [] if isinstance(r, dict) and r.get("id")}
+    changed = False
+    for rt in cfg.get("runtimes") or []:
+        if not isinstance(rt, dict):
+            continue
+        ex = ex_rts.get(str(rt.get("id")))
+        if not ex:
+            continue
+        legacy = _LEGACY_RUNTIME_DEFAULTS.get(str(rt.get("id")), {})
+        for key in _MANAGED_RUNTIME_FIELDS:
+            if key not in ex:
+                continue
+            if key not in rt or rt.get(key) in legacy.get(key, []):
+                if rt.get(key) != ex[key]:
+                    rt[key] = json.loads(json.dumps(ex[key]))
+                    changed = True
+    return changed
 
 
 def _github_headers() -> dict[str, str]:
@@ -531,6 +565,8 @@ class LauncherState:
                 if isinstance(ex_agents, list) and ex_agents:
                     cfg["agents"] = json.loads(json.dumps(ex_agents))
                     changed = True
+            if _migrate_runtime_defaults(cfg, example):
+                changed = True
             if "close_launcher_on_play" not in cfg and "close_launcher_on_play" in example:
                 cfg["close_launcher_on_play"] = bool(example["close_launcher_on_play"])
                 changed = True
@@ -669,6 +705,52 @@ class LauncherState:
         except Exception:
             return False
 
+    def ping_peer_detail(self, raw_url: str) -> dict[str, Any]:
+        """Signed ping of a peer's P2P port with latency and a readable failure reason."""
+        clean = self.normalize_peer_url(raw_url)
+        if not clean:
+            return {"ok": False, "url": "", "latency_ms": None, "error": "Peer URL must be a valid http:// or https:// address or LAN host."}
+        t0 = time.time()
+        try:
+            req = urllib.request.Request(f"{clean}/api/chat/ping", headers={"User-Agent": "ViceDeck-P2P", **self.mesh_sign_headers(b"")})
+            with urllib.request.urlopen(req, timeout=3.0) as resp:
+                info = json.loads(resp.read(4096).decode("utf-8", errors="replace") or "{}")
+            lat = round((time.time() - t0) * 1000)
+            res: dict[str, Any] = {"ok": True, "url": clean, "latency_ms": lat, "peer": str(info.get("peer") or "")[:32], "peer_id": str(info.get("peer_id") or "")[:32], "error": ""}
+            if "secret_required" in info and bool(info.get("secret_required")) != bool(self.get_mesh_secret()):
+                res["warning"] = ("Peer has no Mesh Passphrase but you do: your messages reach them, theirs will be rejected here."
+                                  if self.get_mesh_secret() else "Peer requires a Mesh Passphrase but you have none set.")
+            return res
+        except urllib.error.HTTPError as he:
+            try:
+                err_body = json.loads(he.read(2048).decode("utf-8", errors="replace") or "{}").get("error", "")
+            except Exception:
+                err_body = ""
+            return {"ok": False, "url": clean, "latency_ms": None, "code": he.code, "error": p2p_mesh.describe_peer_error(he.code, str(err_body))}
+        except Exception as exc:
+            reason = getattr(exc, "reason", exc)
+            return {"ok": False, "url": clean, "latency_ms": None, "error": p2p_mesh.describe_peer_error(None, "", str(reason))}
+
+    def send_peer_message_detail(self, raw_url: str, msg: dict[str, Any]) -> dict[str, Any]:
+        """Like send_peer_message but reports why a delivery failed."""
+        clean = self.normalize_peer_url(raw_url)
+        if not clean:
+            return {"ok": False, "url": raw_url, "error": "invalid peer URL"}
+        data = json.dumps(msg).encode("utf-8")
+        headers = {"Content-Type": "application/json", "User-Agent": "ViceDeck-P2P", **self.mesh_sign_headers(data)}
+        try:
+            req = urllib.request.Request(f"{clean}/api/chat/p2p-receive", data=data, headers=headers, method="POST")
+            with urllib.request.urlopen(req, timeout=3.0) as resp:
+                return {"ok": 200 <= resp.status < 300, "url": clean, "error": ""}
+        except urllib.error.HTTPError as he:
+            try:
+                err_body = json.loads(he.read(2048).decode("utf-8", errors="replace") or "{}").get("error", "")
+            except Exception:
+                err_body = ""
+            return {"ok": False, "url": clean, "error": p2p_mesh.describe_peer_error(he.code, str(err_body))}
+        except Exception as exc:
+            return {"ok": False, "url": clean, "error": p2p_mesh.describe_peer_error(None, "", str(getattr(exc, "reason", exc)))}
+
     def _resolve_shared_folder(self) -> Path | None:
         with self.lock:
             ap = self.config.get("app_prefs") or {}
@@ -762,257 +844,251 @@ class LauncherState:
             return {"ok": False, "enabled": True, "error": str(exc), "copied": 0}
 
     def download_runtime_release(self, runtime_id: str) -> dict[str, Any]:
+        """Download a runtime's prebuilt Windows release into workspace/runtimes/<id>/release-bin.
+
+        Robust path (runtime_fetch): API with retries -> scan recent releases (incl. pre-releases)
+        -> github.com release-page fallback when the API is rate limited or blocked; resumable-safe
+        temp download with retries + SHA-256 check; extraction into a fresh staging folder that is
+        swapped in only when it contains a runtime exe, so a bad download never breaks a working one.
+        """
+        rid = ""
         try:
             with self.lock:
                 rid = (runtime_id or "").strip() or str(self.config.get("active_runtime") or "")
                 rt = next((r for r in self.config.get("runtimes", []) if r.get("id") == rid), None)
                 ws_dir = _resolve_path(str(self.config.get("workspace_dir") or "./workspace"))
+            fail = lambda err, kind="error", hint="", **kw: {"ok": False, "runtime_id": rid, "asset": kw.pop("asset", None), "path": "", "kind": kind, "error": err, "hint": hint, **kw}  # noqa: E731
             if not rt:
-                return {"ok": False, "runtime_id": rid, "asset": None, "path": "", "error": f"Unknown runtime '{rid}'."}
-
+                return fail(f"Unknown runtime '{rid}'.", "unknown_runtime")
             owner_repo = _normalize_github_slug(str(rt.get("upstream") or rt.get("repo") or ""))
             if not owner_repo:
-                return {"ok": False, "runtime_id": rid, "asset": None, "path": "", "error": "No valid GitHub owner/repo configured on this runtime."}
+                return fail("No valid GitHub owner/repo configured on this runtime.", "bad_repo")
+            if rt.get("prebuilt") is False:
+                return fail(
+                    str(rt.get("build_note") or f"{rt.get('name', rid)} does not publish ready-made downloads; it has to be built on your PC."),
+                    "no_release", "Use Clone & build in the setup wizard (Get a runtime step).",
+                )
 
             opener = urllib.request.build_opener(_SafeRedirectHandler())
             headers = _github_headers()
-
-            release_data: dict[str, Any] | None = None
             etag_cache = CACHE_DIR / "github_etag_cache.json"
-            latest_url = _safe_url(f"https://api.github.com/repos/{owner_repo}/releases/latest", allowed_hosts=_GITHUB_ALLOWED_HOSTS)
+
+            def _api_get(url: str) -> Any:
+                safe = _safe_url(url, allowed_hosts=_GITHUB_ALLOWED_HOSTS)
+                body, _meta = updater.github_get_json(safe, headers, etag_cache, timeout=15)
+                return body
+
             try:
-                rel_raw, _ = updater.github_get_json(latest_url, headers, etag_cache, timeout=10)
-                if isinstance(rel_raw, dict):
-                    release_data = rel_raw
-            except urllib.error.HTTPError as he:
-                if he.code == 404:
-                    list_url = _safe_url(f"https://api.github.com/repos/{owner_repo}/releases?per_page=5", allowed_hosts=_GITHUB_ALLOWED_HOSTS)
-                    try:
-                        rel_list, _ = updater.github_get_json(list_url, headers, etag_cache, timeout=10)
-                        if isinstance(rel_list, list) and rel_list:
-                            release_data = rel_list[0]
-                    except Exception:
-                        release_data = None
-                else:
-                    return {
-                        "ok": False,
-                        "runtime_id": rid,
-                        "asset": None,
-                        "path": "",
-                        "error": f"GitHub Releases API returned HTTP {he.code} for {owner_repo}.",
-                    }
-            except Exception as exc:
-                return {
-                    "ok": False,
-                    "runtime_id": rid,
-                    "asset": None,
-                    "path": "",
-                    "error": f"Failed querying GitHub Releases for {owner_repo}: {exc}",
-                }
+                rel = runtime_fetch.resolve_release(owner_repo, _api_get, opener, log=self.append_log)
+            except runtime_fetch.FetchError as fe:
+                self.append_log(f"[runtime] {owner_repo}: {fe.message} {fe.hint}".strip())
+                return fail(fe.message, fe.kind, fe.hint)
 
-            if not isinstance(release_data, dict):
-                return {
-                    "ok": False,
-                    "runtime_id": rid,
-                    "asset": None,
-                    "path": "",
-                    "error": f"No published GitHub releases found for {owner_repo} yet. Clone and build from source instead.",
-                }
-
-            assets = release_data.get("assets") or []
-            tag_name = str(release_data.get("tag_name") or "latest")
-            supported_exts = (".zip", ".exe", ".7z", ".tar.gz", ".tgz")
-            scored_assets: list[tuple[int, dict[str, Any]]] = []
-            for a in assets:
-                if not isinstance(a, dict):
-                    continue
-                name = str(a.get("name") or "")
-                low = name.lower()
-                dl_url = str(a.get("browser_download_url") or "")
-                if not dl_url or not any(low.endswith(ext) for ext in supported_exts):
-                    continue
-                if any(bad in low for bad in (".appimage", ".dmg", ".deb", ".rpm", ".pkg", ".sha256", ".sig", ".asc")):
-                    continue
-                if any(nonwin in low for nonwin in ("linux", "darwin", "macos", "ubuntu", "aarch64", "arm64")) and not any(w in low for w in ("win", "msvc", "x86_64-pc-windows")):
-                    continue
-                score = 0
-                if any(w in low for w in ("win64", "win32", "windows", "win", "msvc", "x86_64", "x64")):
-                    score += 50
-                if low.endswith(".zip"):
-                    score += 20
-                elif low.endswith(".exe"):
-                    score += 18
-                elif low.endswith(".7z"):
-                    score += 12
-                elif low.endswith((".tar.gz", ".tgz")):
-                    score += 8
-                if any(g in low for g in ("release", "bin")):
-                    score += 10
-                if any(b in low for b in ("pdb", "debug", "symbols", "src", "source")):
-                    score -= 15
-                scored_assets.append((score, a))
-
-            if not scored_assets:
-                return {
-                    "ok": False,
-                    "runtime_id": rid,
-                    "asset": None,
-                    "path": "",
-                    "tag": tag_name,
-                    "error": f"Release '{tag_name}' of {owner_repo} has no Windows/archive/binary assets (.zip, .exe, .7z, .tar.gz).",
-                }
-
-            scored_assets.sort(key=lambda item: item[0], reverse=True)
-            chosen = scored_assets[0][1]
+            assets = rel["assets"]
+            chosen = rel["asset"]
+            tag_name = str(rel.get("tag_name") or "latest")
             asset_name = Path(str(chosen.get("name") or "release.bin")).name
-            if not asset_name or asset_name in (".", ".."):
-                return {"ok": False, "runtime_id": rid, "asset": None, "path": "", "error": "Invalid release asset filename."}
-
             dl_url = _safe_url(str(chosen.get("browser_download_url") or ""), allowed_hosts=_GITHUB_ALLOWED_HOSTS, allow_githubusercontent=True)
+            for note in rel.get("notes") or []:
+                self.append_log(f"[runtime] {note}")
 
             safe_rid = re.sub(r"[^A-Za-z0-9._-]+", "_", rid).strip("._") or "runtime"
             runtimes_root = (ws_dir / "runtimes").resolve()
-            release_dir = (runtimes_root / safe_rid / "release-bin").resolve()
+            rt_root = (runtimes_root / safe_rid).resolve()
+            release_dir = (rt_root / "release-bin").resolve()
             if not release_dir.is_relative_to(runtimes_root):
-                return {"ok": False, "runtime_id": rid, "asset": asset_name, "path": "", "error": "Invalid release destination path."}
-            release_dir.mkdir(parents=True, exist_ok=True)
+                return fail("Invalid release destination path.", asset=asset_name)
+            rt_root.mkdir(parents=True, exist_ok=True)
 
-            import hashlib  # local import keeps the module header untouched
-
-            # Integrity: prefer GitHub's per-asset "digest" ("sha256:<hex>"), else a sibling "<name>.sha256" asset.
-            expected_sha = ""
-            digest_source = ""
-            raw_digest = str(chosen.get("digest") or "").strip()
-            if raw_digest.lower().startswith("sha256:") and re.fullmatch(r"[0-9a-fA-F]{64}", raw_digest[7:]):
-                expected_sha = raw_digest[7:].lower()
-                digest_source = "github-digest"
+            # Integrity: GitHub's per-asset digest, else a "<name>.sha256" / SHA256SUMS sibling.
+            expected_sha, digest_source = "", ""
+            raw_digest = str(chosen.get("digest") or "")
+            if raw_digest.startswith("sha256:"):
+                expected_sha, digest_source = raw_digest[7:], "github-digest"
             else:
-                sib_names = {f"{asset_name}.sha256".lower(), f"{asset_name}.sha256sum".lower()}
-                sib = next((a for a in assets if isinstance(a, dict) and str(a.get("name") or "").lower() in sib_names), None)
-                if sib and sib.get("browser_download_url"):
+                sib = runtime_fetch.checksum_sibling(assets, asset_name)
+                if sib:
                     try:
                         sib_url = _safe_url(str(sib["browser_download_url"]), allowed_hosts=_GITHUB_ALLOWED_HOSTS, allow_githubusercontent=True)
-                        sib_req = urllib.request.Request(sib_url, headers={"User-Agent": "ViceDeck/2.1", "Accept": "application/octet-stream"})
-                        with opener.open(sib_req, timeout=20) as sresp:
-                            sib_text = sresp.read(65536).decode("utf-8", errors="replace")
-                        m_sha = re.search(r"\b([0-9a-fA-F]{64})\b", sib_text)
-                        if m_sha:
-                            expected_sha = m_sha.group(1).lower()
-                            digest_source = str(sib.get("name") or "sha256 file")
+                        _, sib_text = runtime_fetch.with_retries(lambda: runtime_fetch.http_get_text(opener, sib_url, limit=256 * 1024), log=self.append_log)
+                        for line in sib_text.splitlines():
+                            m_sha = re.search(r"\b([0-9a-fA-F]{64})\b", line)
+                            if m_sha and (asset_name.lower() in line.lower() or len(sib_text.split()) <= 2):
+                                expected_sha, digest_source = m_sha.group(1).lower(), str(sib.get("name") or "sha256 file")
+                                break
                     except Exception as sib_exc:
                         self.append_log(f"[runtime] Could not fetch checksum file for {asset_name}: {sib_exc}")
 
-            max_bytes = 512 * 1024 * 1024
-            tmp_download = release_dir / f".dl_{uuid.uuid4().hex[:8]}_{asset_name}"
-            total_read = 0
-            hasher = hashlib.sha256()
+            max_bytes = 768 * 1024 * 1024
+            tmp_download = rt_root / f".dl_{uuid.uuid4().hex[:8]}_{asset_name}"
+            staging = rt_root / f".staging_{uuid.uuid4().hex[:8]}"
+            actual_sha = ""
             verified = False
-            try:
-                dl_req = urllib.request.Request(dl_url, headers={"User-Agent": "ViceDeck/2.1", "Accept": "application/octet-stream"})
-                with opener.open(dl_req, timeout=60) as resp, tmp_download.open("wb") as out_f:
+            extracted_files: list[str] = []
+            self.append_log(f"[runtime] Downloading {asset_name} ({tag_name}) from {owner_repo} via {rel.get('source')}...")
+
+            def _download_once() -> str:
+                hasher = hashlib.sha256()
+                total = 0
+                req = urllib.request.Request(dl_url, headers={"User-Agent": runtime_fetch.USER_AGENT, "Accept": "application/octet-stream"})
+                with opener.open(req, timeout=60) as resp, tmp_download.open("wb") as out_f:
+                    expect_len = int(resp.headers.get("Content-Length") or 0) if resp.headers else 0
                     while True:
-                        chunk = resp.read(65536)
+                        chunk = resp.read(256 * 1024)
                         if not chunk:
                             break
-                        total_read += len(chunk)
-                        if total_read > max_bytes:
-                            raise ValueError("Release asset exceeded 512 MB download limit.")
+                        total += len(chunk)
+                        if total > max_bytes:
+                            raise ValueError("Release asset is larger than 768 MB; refusing to download.")
                         hasher.update(chunk)
                         out_f.write(chunk)
-                actual_sha = hasher.hexdigest()
+                if expect_len and total != expect_len:
+                    raise ConnectionResetError(f"download cut off at {total} of {expect_len} bytes")
+                if total == 0:
+                    raise ConnectionResetError("empty download")
+                return hasher.hexdigest()
+
+            try:
+                try:
+                    actual_sha = runtime_fetch.with_retries(_download_once, attempts=4, log=self.append_log)
+                except ValueError:
+                    raise
+                except Exception as dl_exc:
+                    kind, sentence = runtime_fetch.describe_network_error(dl_exc)
+                    return fail(f"Downloading {asset_name} failed: {sentence}", kind,
+                                "Try again; if it keeps failing check VPN/proxy/antivirus, or download the file from the repo's Releases page and use Clone & build.",
+                                asset=asset_name)
                 if expected_sha:
                     if not hmac.compare_digest(actual_sha, expected_sha):
-                        raise ValueError(f"SHA-256 mismatch for {asset_name} (expected {expected_sha[:16]}…, got {actual_sha[:16]}…). Download discarded.")
+                        return fail(f"SHA-256 mismatch for {asset_name} (expected {expected_sha[:16]}…, got {actual_sha[:16]}…). Download discarded.",
+                                    "checksum", "Try again later; the release may have been replaced mid-download.", asset=asset_name)
                     verified = True
                     self.append_log(f"[runtime] Verified {asset_name} SHA-256 via {digest_source}.")
                 else:
-                    self.append_log(f"[runtime] Warning: {asset_name} has no published SHA-256 digest; integrity not verified (sha256 {actual_sha}).")
+                    self.append_log(f"[runtime] Note: {asset_name} has no published SHA-256; integrity not verified (sha256 {actual_sha}).")
 
-                extracted_files: list[str] = []
+                staging.mkdir(parents=True, exist_ok=True)
                 low_name = asset_name.lower()
                 unpacked_total = 0
                 if low_name.endswith(".zip"):
-                    with zipfile.ZipFile(tmp_download, "r") as zf:
+                    try:
+                        zf_ctx = zipfile.ZipFile(tmp_download, "r")
+                    except zipfile.BadZipFile:
+                        return fail(f"{asset_name} is not a valid ZIP (download corrupted or the file is not an archive).", "bad_archive",
+                                    "Try again.", asset=asset_name)
+                    with zf_ctx as zf:
                         for member in zf.infolist():
-                            if member.is_dir():
+                            if member.is_dir() or ((member.external_attr >> 16) & 0o170000) == 0o120000:
                                 continue
-                            # Reject symlinks inside zip archives
-                            if ((member.external_attr >> 16) & 0o170000) == 0o120000:
-                                continue
-                            rel = Path(member.filename)
-                            if not member.filename or rel.is_absolute() or ".." in rel.parts:
-                                continue
-                            out_p = (release_dir / rel).resolve()
-                            if not out_p.is_relative_to(release_dir):
+                            out_p = runtime_fetch.safe_member_path(staging, member.filename)
+                            if out_p is None:
                                 continue
                             unpacked_total += max(0, int(member.file_size))
-                            if unpacked_total > 2 * max_bytes:
-                                raise ValueError("Release archive expands beyond 1 GB; refusing to extract.")
+                            if unpacked_total > 3 * max_bytes:
+                                raise ValueError("Release archive expands beyond 2 GB; refusing to extract.")
                             out_p.parent.mkdir(parents=True, exist_ok=True)
                             with zf.open(member, "r") as mf, out_p.open("wb") as wf:
                                 shutil.copyfileobj(mf, wf)
-                            extracted_files.append(str(rel))
+                            extracted_files.append(str(out_p.relative_to(staging)))
                 elif low_name.endswith((".tar.gz", ".tgz")):
                     with tarfile.open(tmp_download, "r:gz") as tf:
                         for member in tf.getmembers():
                             if not member.isfile():
                                 continue
-                            rel = Path(member.name)
-                            if not member.name or rel.is_absolute() or ".." in rel.parts:
-                                continue
-                            out_p = (release_dir / rel).resolve()
-                            if not out_p.is_relative_to(release_dir):
+                            out_p = runtime_fetch.safe_member_path(staging, member.name)
+                            if out_p is None:
                                 continue
                             out_p.parent.mkdir(parents=True, exist_ok=True)
                             src_f = tf.extractfile(member)
                             if src_f is not None:
                                 with src_f, out_p.open("wb") as wf:
                                     shutil.copyfileobj(src_f, wf)
-                                extracted_files.append(str(rel))
+                                extracted_files.append(str(out_p.relative_to(staging)))
                 elif low_name.endswith(".exe"):
-                    dest_exe = (release_dir / asset_name).resolve()
-                    if not dest_exe.is_relative_to(release_dir):
-                        raise ValueError("Invalid target executable path.")
-                    shutil.move(str(tmp_download), str(dest_exe))
+                    shutil.move(str(tmp_download), str(staging / asset_name))
                     extracted_files.append(asset_name)
                 elif low_name.endswith(".7z"):
-                    dest_7z = (release_dir / asset_name).resolve()
-                    if not dest_7z.is_relative_to(release_dir):
-                        raise ValueError("Invalid target archive path.")
-                    shutil.move(str(tmp_download), str(dest_7z))
-                    extracted_files.append(asset_name)
-                    seven_z = shutil.which("7z") or shutil.which("7za")
-                    if seven_z:
-                        subprocess.run([seven_z, "x", "-y", f"-o{release_dir}", str(dest_7z)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60, creationflags=_no_win_flag())
+                    ok7, detail7 = runtime_fetch.extract_7z(tmp_download, staging)
+                    if not ok7:
+                        return fail(f"{asset_name} is a .7z archive and it could not be unpacked ({detail7}).", "no_7zip",
+                                    "Install 7-Zip (7-zip.org) and click Download again.", asset=asset_name)
+                    extracted_files = [str(p.relative_to(staging)) for p in staging.rglob("*") if p.is_file()]
+
+                # Only swap in a release that actually contains a runtime exe.
+                exes = [p for p in staging.rglob("*.exe") if p.is_file() and not _is_rejected_runtime_exe(p.name)]
+                if not exes:
+                    return fail(f"{asset_name} ({tag_name}) downloaded but contains no runtime .exe (found {len(extracted_files)} file(s)).",
+                                "no_exe", "This release may be Linux/macOS-only or source-only; use Clone & build instead.",
+                                asset=asset_name, files=extracted_files[:20])
+                old_dir = rt_root / f".old_{uuid.uuid4().hex[:8]}"
+                if release_dir.exists():
+                    release_dir.rename(old_dir)
+                try:
+                    staging.rename(release_dir)
+                except Exception:
+                    if old_dir.exists() and not release_dir.exists():
+                        old_dir.rename(release_dir)
+                    raise
+                shutil.rmtree(old_dir, ignore_errors=True)
             finally:
-                if tmp_download.exists():
-                    tmp_download.unlink(missing_ok=True)
+                tmp_download.unlink(missing_ok=True)
+                if staging.exists():
+                    shutil.rmtree(staging, ignore_errors=True)
 
             found_exe = _find_runtime_exe(rt)
+            pinned = ""
+            if not found_exe.is_file():
+                # Unusual exe name: pin the single best candidate so Play finds it.
+                cands = sorted((p for p in release_dir.rglob("*.exe") if p.is_file() and not _is_rejected_runtime_exe(p.name)),
+                               key=lambda p: (len(p.parts), -p.stat().st_size))
+                if cands:
+                    try:
+                        rel_pin = cands[0].relative_to(ROOT).as_posix()
+                    except ValueError:
+                        rel_pin = str(cands[0])
+                    with self.lock:
+                        for r in self.config.get("runtimes", []):
+                            if r.get("id") == rid:
+                                r["exe_path"] = rel_pin
+                        self.save_config()
+                    pinned = rel_pin
+                    found_exe = _find_runtime_exe(next((r for r in self.config.get("runtimes", []) if r.get("id") == rid), rt))
+            with self.lock:
+                for r in self.config.get("runtimes", []):
+                    if r.get("id") == rid:
+                        r["release_tag"] = tag_name
+                self.save_config()
             self.sync_shared_folder(("runtimes",))
-            msg = f"Downloaded {asset_name} ({tag_name}) from {owner_repo} into {release_dir}."
-            self.append_log(f"[runtime] {msg}")
+            msg = f"Downloaded {asset_name} ({tag_name}) from {owner_repo}."
+            if pinned:
+                msg += f" Runtime set to {Path(pinned).name}."
+            self.append_log(f"[runtime] {msg} -> {release_dir}")
             return {
                 "ok": True,
                 "runtime_id": rid,
                 "asset": asset_name,
                 "tag": tag_name,
+                "source": rel.get("source"),
+                "notes": rel.get("notes") or [],
                 "path": str(found_exe if found_exe.is_file() else release_dir),
                 "release_dir": str(release_dir),
                 "exe_path": str(found_exe) if found_exe.is_file() else "",
                 "files": extracted_files[:40],
                 "verified": verified,
                 "sha256": actual_sha,
-                "message": msg + ("" if verified else " (no checksum published — not verified)"),
+                "message": msg + ("" if verified else " (no checksum published, not verified)"),
                 "state": self.snapshot(),
             }
         except Exception as exc:
+            self.append_log(f"[runtime] Download failed for '{rid or runtime_id}': {exc}")
             return {
                 "ok": False,
-                "runtime_id": str(runtime_id or ""),
+                "runtime_id": str(rid or runtime_id or ""),
                 "asset": None,
                 "path": "",
-                "error": f"Failed downloading runtime release: {exc}",
+                "kind": "error",
+                "error": f"Runtime download failed: {exc}",
+                "hint": "Check the Logs panel for details, then try again or use Clone & build.",
             }
 
     def stop_background(self) -> None:
@@ -1319,6 +1395,7 @@ class LauncherState:
                 "update_backups": updater.list_update_backups(ROOT),
                 "log_tail": self.log_tail[-80:],
                 "workshop_repos": self.workshop_cache,
+                "community_repos": community_catalog_rows() if "community_catalog_rows" in globals() else [],
                 "tracker": self.tracker_summary,
                 "workspace_folders": list_workspace_folders(self.config),
                 "approvals_count": len([a for a in load_approvals() if a.get("status") == "pending"]),
@@ -1962,7 +2039,9 @@ def build_launch_spec(opts: dict[str, Any] | None = None, stage_files: bool = Fa
             display_flag = "--borderless"
         else:
             display_flag = "--windowed"
-        if not any(a in ("--fullscreen", "--windowed", "--borderless") for a in runtime_args):
+        # Runtimes whose CLI has no display switches (verified for the VIctory/XCL/Kelvaroq CLIs, see
+        # app/repo_intel.json) set "display_flags": false; they toggle borderless/fullscreen in-game.
+        if rt.get("display_flags", True) is not False and not any(a in ("--fullscreen", "--windowed", "--borderless") for a in runtime_args):
             runtime_args.append(display_flag)
 
         runtime_ok = runtime_exe.is_file()
@@ -2589,7 +2668,7 @@ def get_curated_catalog() -> dict[str, Any]:
         cat = entry.get("category") or _infer_repo_meta(entry.get("repo", ""), entry.get("tag", ""), entry.get("license", ""))["category"]
         row = {**entry, "category": cat, "already_tracked": entry.get("repo", "").lower() in tracked_set}
         by_cat.setdefault(cat, []).append(row)
-    return {"ok": True, "curated": STATE.config.get("tracked_repos", []), "grouped": by_cat}
+    return {"ok": True, "curated": STATE.config.get("tracked_repos", []), "grouped": by_cat, "community": community_catalog_rows()}
 
 
 def discover_repos(query: str = "", vendor_filter: str = "all", category_filter: str = "all", include_forks: bool = True, include_portwatch: bool = True, sort: str = "score") -> dict[str, Any]:
@@ -2630,6 +2709,15 @@ def discover_repos(query: str = "", vendor_filter: str = "all", category_filter:
             "firewall": "PASS" if entry.get("combinable", True) else "ISOLATED",
             "source": "Curated Catalog",
             "description": entry.get("tag", ""),
+        })
+
+    # 1b. Accepted community submissions (community/repos.json); curated entries win.
+    for crow in community_catalog_rows():
+        _upsert(crow["repo"], {
+            "repo": crow["repo"], "tag": crow.get("tag", ""), "category": crow.get("category", ""),
+            "vendor": crow.get("vendor", ""), "license": crow.get("license", "") or "NOASSERTION",
+            "combinable": bool(crow.get("combinable")), "firewall": crow.get("firewall", "REVIEW"),
+            "source": "Community List", "description": crow.get("note", ""), "community": True,
         })
 
     pw_updated = ""
@@ -2814,7 +2902,7 @@ class UpdateSensor:
                         self.check_now(quiet=True)
                         if auto_check:
                             try:
-                                lu = check_launcher_update()
+                                lu = check_launcher_update_serialized()
                                 with STATE.lock:
                                     STATE.launcher_update_info = lu
                                     ready_now = STATE.status == "READY"
@@ -2831,7 +2919,7 @@ class UpdateSensor:
                                     STATE.append_log(
                                         f"[self-update] Auto-applying ViceDeck update ({lu.get('remote_sha') or lu.get('tag_name') or 'latest'})..."
                                     )
-                                    apply_launcher_self_update(restart=True)
+                                    run_guarded_update("self-update", {"restart": True})
                             except Exception:
                                 pass
                 except Exception:
@@ -2890,6 +2978,7 @@ class UpdateSensor:
 
         # 2. Check tracked repos against PortWatch efforts, GitHub commits API, & local clones
         repo_base = self.baseline.setdefault("repos", {})
+        living_before = {k: str((v or {}).get("sha") or "") for k, v in repo_base.items()}
         rate_limited = False
         gh_checked = 0
         tracked_list = STATE.config.get("tracked_repos", [])
@@ -2921,7 +3010,13 @@ class UpdateSensor:
                         local_head = out_h.strip()
 
             # Check live GitHub commits API (capped per cycle so unauthenticated IP stays safe)
-            if not rate_limited and gh_checked < 10:
+            # Without a token, keep most of the 60/hour anonymous quota free for runtime downloads
+            # and launcher update checks: fewer repos per cycle, and stop when the quota runs low.
+            _rl = updater.get_rate_limit_status()
+            _cap = 10 if "Authorization" in headers else 4
+            if isinstance(_rl.get("remaining"), int) and _rl["remaining"] < 15 and _rl.get("reset_in_s", 0) > 0:
+                rate_limited = True
+            if not rate_limited and gh_checked < _cap:
                 try:
                     clist, meta = updater.github_get_json(
                         f"https://api.github.com/repos/{slug}/commits?per_page=1",
@@ -2982,6 +3077,10 @@ class UpdateSensor:
 
         try:
             record_repo_snapshots(snapshot_rows)
+        except Exception:
+            pass
+        try:
+            _living_megafork_sensor_hook(self, living_before, repo_base)
         except Exception:
             pass
         self.last_checked = now_str
@@ -3335,6 +3434,154 @@ def build_megafork(name: str, base_repo: str, source_repos: list[str], vendor: s
         return {"ok": False, "error": str(exc)}
 
 
+# --- Living ViceDeck MegaFork (megafork/vicedeck-living.json) --------------------------------
+_LIVING_LAST: dict[str, dict[str, Any]] = {}
+_LIVING_LOCK = threading.Lock()
+_LIVING_BUSY: set[str] = set()
+
+
+def _living_settings() -> dict[str, Any]:
+    raw = STATE.config.get("megafork_living")
+    return dict(raw) if isinstance(raw, dict) else {}
+
+
+def get_living_megafork_recipe(recipe_path: str | None = None) -> dict[str, Any]:
+    """Load + validate the living recipe against the current config (no network, no git)."""
+    try:
+        recipe, path = megafork_recipe.load_recipe(ROOT, recipe_path)
+    except megafork_recipe.RecipeError as exc:
+        return {"ok": False, "error": str(exc)}
+    validation = megafork_recipe.validate_recipe(recipe, STATE.config.get("tracked_repos", []), license_compat_verdict)
+    try:
+        rel = path.resolve().relative_to(ROOT.resolve()).as_posix()
+    except ValueError:
+        rel = str(path)
+    with _LIVING_LOCK:
+        last = {k: dict(v) for k, v in _LIVING_LAST.items()}
+        busy = sorted(_LIVING_BUSY)
+    return {
+        "ok": True,
+        "recipe": recipe,
+        "path": rel,
+        "validation": validation,
+        "settings": {"auto_refresh": bool(_living_settings().get("auto_refresh", False))},
+        "last": last,
+        "busy": busy,
+        "launcher_upstream": str(STATE.config.get("launcher_upstream") or ""),
+    }
+
+
+def build_living_megafork(family: str, dry_run: bool = True, vendor: str = "", auto_build: bool = False, recipe_path: str | None = None) -> dict[str, Any]:
+    """Build (or dry-run) one family stack of the living recipe through ``build_megafork``."""
+    fam = str(family or "").strip().lower()
+    try:
+        recipe, _path = megafork_recipe.load_recipe(ROOT, recipe_path)
+    except megafork_recipe.RecipeError as exc:
+        return {"ok": False, "error": str(exc)}
+    plan = megafork_recipe.stack_plan(recipe, fam, STATE.config.get("tracked_repos", []), license_compat_verdict, vendor=vendor)
+    if not plan.get("ok"):
+        return plan
+    with _LIVING_LOCK:
+        if fam in _LIVING_BUSY:
+            return {"ok": False, "error": f"A living MegaFork run for '{fam}' is already in progress."}
+        _LIVING_BUSY.add(fam)
+    try:
+        stack = plan["stack"]
+        res = build_megafork(plan["name"], plan["base_repo"], plan["candidates"], plan["vendor"], bool(auto_build) and not dry_run, bool(dry_run))
+        donors = megafork_recipe.merge_reports(plan, list(res.get("report") or []))
+        if res.get("ok") and not dry_run and res.get("runtime_id"):
+            # Carry the recipe's runtime fields onto the runtime build_megafork just created.
+            with STATE.lock:
+                rt = next((r for r in STATE.config.get("runtimes", []) if r.get("id") == res["runtime_id"]), None)
+                if rt is not None:
+                    rel_repo = str(rt.get("repo_path") or "").rstrip("/")
+                    cands = [str(c) for c in stack.get("exe_candidates") or [] if str(c).strip()]
+                    if cands:
+                        rt["exe_candidates"] = cands
+                        rt["exe_path"] = f"{rel_repo}/{cands[0]}"
+                    for key in ("launch_template", "env_prefix", "display_flags"):
+                        if key in stack:
+                            rt[key] = stack[key]
+                    rt["family"] = fam
+                    rt["living_recipe"] = {"id": recipe.get("id", ""), "version": recipe.get("version", ""), "family": fam}
+                    if isinstance((stack.get("build") or {}).get("args"), list):
+                        rt["build_args"] = list(stack["build"]["args"])
+                    STATE.save_config()
+        counts: dict[str, int] = {}
+        for d in donors:
+            counts[d["status"]] = counts.get(d["status"], 0) + 1
+        summary = {
+            "family": fam,
+            "dry_run": bool(dry_run),
+            "ok": bool(res.get("ok")),
+            "at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "counts": counts,
+            "donors": donors,
+            "error": res.get("error", ""),
+            "recipe_version": recipe.get("version", ""),
+        }
+        with _LIVING_LOCK:
+            _LIVING_LAST[fam] = summary
+        out = {k: v for k, v in res.items() if k != "state"}
+        out.update({"family": fam, "base_repo": plan["base_repo"], "donors": donors, "counts": counts, "recipe_version": recipe.get("version", "")})
+        if "state" in res:
+            out["state"] = res["state"]
+        STATE.append_log(f"[living-megafork] {fam} {'dry-run' if dry_run else 'build'}: " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
+        return out
+    finally:
+        with _LIVING_LOCK:
+            _LIVING_BUSY.discard(fam)
+
+
+def set_living_megafork_settings(body: dict[str, Any]) -> dict[str, Any]:
+    with STATE.lock:
+        cur = _living_settings()
+        if "auto_refresh" in body:
+            cur["auto_refresh"] = bool(body.get("auto_refresh"))
+        STATE.config["megafork_living"] = cur
+        STATE.save_config()
+    return {"ok": True, "settings": {"auto_refresh": bool(cur.get("auto_refresh", False))}}
+
+
+def _living_megafork_sensor_hook(sensor: Any, before: dict[str, str], after: dict[str, Any]) -> None:
+    """UpdateSensor hook: when a base/donor sha moved and auto-refresh is on, dry-run that stack."""
+    if not _living_settings().get("auto_refresh"):
+        return
+    moved = {k: str((v or {}).get("sha") or "") for k, v in after.items() if before.get(k) and str((v or {}).get("sha") or "") and before.get(k) != str((v or {}).get("sha") or "")}
+    if not moved:
+        return
+    try:
+        recipe, _p = megafork_recipe.load_recipe(ROOT)
+    except megafork_recipe.RecipeError:
+        return
+    for fam, repos in megafork_recipe.stack_repos(recipe).items():
+        hits = sorted(r for r in repos if r in moved)
+        if not hits:
+            continue
+
+        def _run(fam: str = fam, hits: list[str] = hits) -> None:
+            res = build_living_megafork(fam, dry_run=True)
+            counts = res.get("counts") or {}
+            subject = f"Living MegaFork ({fam}): {', '.join(hits)[:70]} moved; dry-run " + (", ".join(f"{k} {v}" for k, v in sorted(counts.items())) or res.get("error", "failed"))
+            if sensor._upsert_update({
+                "id": uuid.uuid4().hex[:8],
+                "repo": f"living-megafork/{fam}",
+                "source": "Living MegaFork",
+                "vendor": "cross",
+                "category": "megafork",
+                "sha": "-".join(moved[h][:7] for h in hits)[:40],
+                "subject": subject[:160],
+                "pushed_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "commits7d": 0,
+                "firewall_ok": bool(res.get("ok")),
+                "status": "new",
+            }):
+                sensor._save()
+                STATE.broadcast("updates_found", sensor.status_payload())
+
+        threading.Thread(target=_run, daemon=True).start()
+
+
 def scan_workshop_repos() -> dict[str, Any]:
     headers = _github_headers()
     tracker_summary: dict[str, Any] = {}
@@ -3583,6 +3830,9 @@ def _resolve_launcher_upstream() -> tuple[str, str]:
 
 
 def check_launcher_update(channel_ovr: str = "") -> dict[str, Any]:
+    feed = str(STATE.config.get("launcher_update_feed") or "").strip()
+    if feed and not (ROOT / ".git").exists():
+        return _check_feed_update(feed)
     upstream, branch = _resolve_launcher_upstream()
     ap = STATE.config.get("app_prefs") or {}
     channel = (channel_ovr or ap.get("update_channel") or "branch").strip().lower()
@@ -3598,9 +3848,20 @@ def check_launcher_update(channel_ovr: str = "") -> dict[str, Any]:
             local_sha = out.strip()
     else:
         local_sha = str(STATE.config.get("launcher_commit_sha") or "").strip()
+        if not local_sha:
+            # Fresh release install: build_release.py stamps the source commit
+            # into release-manifest.json, so the first check is not a false "update ready".
+            try:
+                rm = json.loads((ROOT / "release-manifest.json").read_text(encoding="utf-8"))
+                cand = str(rm.get("commit") or "").strip() if isinstance(rm, dict) else ""
+                if re.fullmatch(r"[0-9a-fA-F]{40}", cand):
+                    local_sha = cand.lower()
+            except Exception:
+                pass
 
     remote_sha, remote_subj, remote_date, check_err = "", "", "", ""
     tag_name, zip_url = "", ""
+    sha256_url, release_notes = "", ""
     changelog: list[dict[str, Any]] = []
     etag_cache = CACHE_DIR / "github_etag_cache.json"
     gh_headers = _github_headers()
@@ -3625,6 +3886,8 @@ def check_launcher_update(channel_ovr: str = "") -> dict[str, Any]:
             remote_date = str(rel_info.get("date") or "")
             tag_name = str(rel_info.get("tag_name") or "")
             zip_url = str(rel_info.get("zip_url") or "")
+            sha256_url = str(rel_info.get("sha256_url") or "")
+            release_notes = _sanitize_tracker_text(str(rel_info.get("release_notes") or ""))[:2000]
             changelog = updater.fetch_update_changelog(upstream, local_sha, branch, gh_headers, etag_cache)
         except urllib.error.HTTPError as he:
             if he.code == 404:
@@ -3636,7 +3899,7 @@ def check_launcher_update(channel_ovr: str = "") -> dict[str, Any]:
             check_err = str(exc)[:120]
 
     if channel == "release":
-        local_tag = str(STATE.config.get("launcher_release_tag") or STATE.config.get("launcher_version") or "").strip().lstrip("v")
+        local_tag = str(STATE.config.get("launcher_release_tag") or installed_launcher_version() or "").strip().lstrip("v")
         remote_tag = tag_name.strip().lstrip("v")
         if remote_sha and re.match(r"^[0-9a-fA-F]{7,40}$", remote_sha) and local_sha:
             update_avail = not remote_sha.lower().startswith(local_sha[:10].lower())
@@ -3654,6 +3917,11 @@ def check_launcher_update(channel_ovr: str = "") -> dict[str, Any]:
         "channel": channel,
         "tag_name": tag_name,
         "zip_url": zip_url,
+        "sha256_url": sha256_url,
+        "release_notes": release_notes,
+        "local_version": installed_launcher_version(),
+        "remote_version": tag_name.strip().lstrip("v"),
+        "files_changed": None,
         "mode": "git" if is_git else "zip",
         "needs_upstream_config": needs_cfg,
         "local_sha": local_sha[:10] if local_sha else ("zip-install" if not is_git else ""),
@@ -3732,12 +4000,17 @@ def _schedule_launcher_restart() -> None:
     threading.Thread(target=_restart_soon, name="ViceDeck-Restart", daemon=False).start()
 
 
-def apply_launcher_zip_upload(filename: str, content_b64: str, restart: bool = True) -> dict[str, Any]:
+def apply_launcher_zip_upload(filename: str, content_b64: str, restart: bool = True, expected_sha: str = "") -> dict[str, Any]:
     if not content_b64:
         return {"ok": False, "error": "Missing update ZIP payload."}
     try:
         raw_bytes = base64.b64decode(content_b64)
-        apply_res = updater.stage_and_apply_zip_update(raw_bytes, ROOT, PROTECTED_USER_PATHS)
+        _update_progress("verifying", message=f"Verifying {filename}…")
+        verify_err, verify_info = verify_update_payload(raw_bytes, filename, expected_sha=expected_sha)
+        if verify_err:
+            return {"ok": False, "error": verify_err, "verification": verify_info}
+        _update_progress("verifying", verification=verify_info)
+        apply_res = updater.stage_and_apply_zip_update(raw_bytes, ROOT, PROTECTED_USER_PATHS, progress=_update_progress)
     except ValueError as exc:
         return {"ok": False, "error": str(exc)}
     except Exception as exc:
@@ -3751,6 +4024,8 @@ def apply_launcher_zip_upload(filename: str, content_b64: str, restart: bool = T
         "restarting": bool(restart),
         "mode": "zip-upload",
         "backup_id": apply_res.get("backup_id", ""),
+        "files_count": len(updated_files),
+        "verification": verify_info,
         "updated_files": updated_files[:30],
         "message": f"Applied {len(updated_files)} file(s) from {filename}. {'Restarting ViceDeck...' if restart else 'Ready.'}",
     }
@@ -3796,7 +4071,7 @@ def apply_launcher_self_update(upstream_ovr: str = "", branch_ovr: str = "", res
             "message": f"Dry-run: would pull {upstream} ({branch}) via {mode.upper()} preserving {', '.join(sorted(PROTECTED_USER_PATHS))}.",
         }
 
-    if not upstream or upstream.lower() == "vicedeck-community/vicedeck":
+    if (not upstream or upstream.lower() == "vicedeck-community/vicedeck") and not info.get("feed"):
         return {
             "ok": False,
             "needs_upstream_config": True,
@@ -3822,6 +4097,7 @@ def apply_launcher_self_update(upstream_ovr: str = "", branch_ovr: str = "", res
             return {"ok": False, "error": f"Could not read the current HEAD: {old_head[:120]}"}
         old_head = old_head.strip()
         fetch_ref = f"refs/tags/{info['tag_name']}" if (channel == "release" and info.get("tag_name")) else branch
+        _update_progress("downloading", mode="git", message=f"Fetching {upstream} ({fetch_ref})…")
         fetch_args = ["fetch", "--no-tags", url, fetch_ref]
         if _run_git(ROOT, ["rev-parse", "--is-shallow-repository"], timeout=5)[1].strip() == "true":
             fetch_args.insert(1, "--unshallow")  # repair clones made shallow by older versions
@@ -3850,6 +4126,9 @@ def apply_launcher_self_update(upstream_ovr: str = "", branch_ovr: str = "", res
                 "updated_files": [],
                 "message": f"Already up to date with {upstream} ({fetch_ref}).",
             }
+        _update_progress("verifying", message="Checking the new commits fast-forward cleanly…")
+        _update_progress("backup", backup_id=f"git:{old_head[:10]}", message=f"Recording rollback point {old_head[:10]}…")
+        _update_progress("applying", message="Fast-forwarding your checkout…")
         rc_m, out_m = _run_git(ROOT, ["merge", "--ff-only", "FETCH_HEAD"], timeout=60)
         if rc_m != 0:
             _run_git(ROOT, ["merge", "--abort"], timeout=10)
@@ -3877,12 +4156,17 @@ def apply_launcher_self_update(upstream_ovr: str = "", branch_ovr: str = "", res
         updated_files = changed[:40] or ["git fast-forward complete"]
     else:
         zip_url = info.get("zip_url") or f"https://github.com/{upstream}/archive/refs/heads/{branch}.zip"
+        feed_zip = str(info.get("feed_zip_path") or "")
+        _update_progress("downloading", mode="zip", message=f"Downloading {Path(feed_zip).name if feed_zip else zip_url.rsplit('/', 1)[-1]}…")
         try:
-            dl_headers = _github_headers()
-            dl_headers["Accept"] = "application/octet-stream, application/zip, */*"
-            req = urllib.request.Request(zip_url, headers=dl_headers)
-            with urllib.request.urlopen(req, timeout=45) as resp:
-                zbytes = resp.read()
+            if feed_zip:
+                zbytes = Path(feed_zip).read_bytes()
+            else:
+                dl_headers = _github_headers() if "github" in zip_url else {"User-Agent": "ViceDeck-Updater"}
+                dl_headers["Accept"] = "application/octet-stream, application/zip, */*"
+                req = urllib.request.Request(zip_url, headers=dl_headers)
+                with urllib.request.urlopen(req, timeout=45) as resp:
+                    zbytes = resp.read()
         except urllib.error.HTTPError as he:
             if he.code == 404:
                 return {
@@ -3893,8 +4177,16 @@ def apply_launcher_self_update(upstream_ovr: str = "", branch_ovr: str = "", res
             return {"ok": False, "error": f"Failed downloading update ZIP from {zip_url}: {he}"}
         except Exception as exc:
             return {"ok": False, "error": f"Failed downloading update ZIP from {zip_url}: {exc}"}
+        _update_progress("verifying", message="Verifying checksums…")
+        zip_name = Path(feed_zip).name if feed_zip else zip_url.rsplit("/", 1)[-1]
+        verify_err, verify_info = verify_update_payload(
+            zbytes, zip_name, str(info.get("sha256_path") or ""), str(info.get("sha256_url") or "")
+        )
+        if verify_err:
+            return {"ok": False, "error": verify_err, "verification": verify_info}
+        _update_progress("verifying", verification=verify_info)
         try:
-            apply_res = updater.stage_and_apply_zip_update(zbytes, ROOT, PROTECTED_USER_PATHS)
+            apply_res = updater.stage_and_apply_zip_update(zbytes, ROOT, PROTECTED_USER_PATHS, progress=_update_progress)
         except ValueError as exc:
             return {"ok": False, "error": str(exc)}
         updated_files = apply_res["updated_files"]
@@ -3906,7 +4198,7 @@ def apply_launcher_self_update(upstream_ovr: str = "", branch_ovr: str = "", res
                 STATE.config["launcher_release_tag"] = info["tag_name"]
             STATE.save_config()
 
-    STATE.append_log(f"[self-update] Updated {len(updated_files)} item(s) from {upstream}@{branch} ({mode}).")
+    STATE.append_log(f"[self-update] Updated {len(updated_files)} item(s) from {upstream or info.get('feed')}@{branch} ({mode}).")
     if restart:
         _schedule_launcher_restart()
 
@@ -3918,9 +4210,507 @@ def apply_launcher_self_update(upstream_ovr: str = "", branch_ovr: str = "", res
         "upstream": upstream,
         "branch": branch,
         "backup_id": backup_id,
+        "files_count": len(updated_files),
         "updated_files": updated_files[:30],
-        "message": f"Updated {len(updated_files)} file(s) from {upstream}. {'Restarting ViceDeck...' if restart else 'Ready.'}",
+        "message": f"Updated {len(updated_files)} file(s) from {upstream or info.get('feed')}. {'Restarting ViceDeck...' if restart else 'Ready.'}",
     }
+
+
+# ---------------------------------------------------------------------------
+# Restart-to-Update orchestration: one update at a time, persisted stages in
+# .update_status.json (so the page can recover after a reload or restart),
+# integrity checks for downloaded ZIPs, local update feeds, and the
+# "Updated from A to B" / "Rolled back" results surfaced once after restart.
+# ---------------------------------------------------------------------------
+BOOT_ID = secrets.token_hex(6)
+_UPDATE_GUARD_LOCK = threading.Lock()
+_UPDATE_BUSY: dict[str, Any] = {"active": False, "kind": "", "since": 0.0}
+_UPDATE_CHECK_LOCK = threading.Lock()
+_UPDATE_CHECK_CACHE: dict[str, Any] = {"ts": 0.0, "channel": "", "result": None}
+_UPDATE_PRESERVED = [
+    "config.json (all settings)",
+    "workspace/ (game files, mods, saves, clones, caches)",
+    ".vicedeck.local.json (API keys, mesh secret)",
+    "chat_store.json + approvals.json (chat & approvals history)",
+    "logs/ and update_state.json",
+]
+
+
+def installed_launcher_version() -> str:
+    """Version of the code on disk (app/config.example.json ships with every update; config.json may be stale)."""
+    try:
+        cfg = json.loads(CONFIG_EXAMPLE_PATH.read_text(encoding="utf-8-sig"))
+        ver = str((cfg or {}).get("launcher_version") or "").strip()
+    except (OSError, ValueError, AttributeError):
+        ver = ""
+    return ver or str(STATE.config.get("launcher_version") or "").strip()
+
+
+def _update_progress(phase: str, **extra: Any) -> None:
+    """Record an update stage in .update_status.json and push it to open pages."""
+    try:
+        st = updater.write_update_status(ROOT, phase=phase, **extra)
+    except Exception:
+        return
+    STATE.broadcast("update_progress", {"phase": st.get("phase"), "message": st.get("message", ""), "kind": st.get("kind", "")})
+
+
+def _update_blockers() -> dict[str, Any]:
+    with STATE.lock:
+        game = bool(STATE.game_proc and STATE.game_proc.poll() is None)
+        job = bool(STATE.job_proc and STATE.job_proc.poll() is None)
+        kind = str(STATE.job_kind or "build").split(":", 1)[0] if job else ""
+    return {"game": game, "job": job, "job_kind": kind, "any": game or job}
+
+
+def update_status_payload() -> dict[str, Any]:
+    st = updater.read_update_status(ROOT)
+    busy = bool(_UPDATE_BUSY["active"])
+    return {
+        "ok": True,
+        "status": st,
+        "busy": busy,
+        "busy_kind": _UPDATE_BUSY["kind"] if busy else "",
+        "in_progress": busy or updater.update_in_progress(st),
+        "version": installed_launcher_version(),
+        "boot_id": BOOT_ID,
+        "rollback_available": updater.rollback_available(st),
+        "rollback_window_s": int(updater.ROLLBACK_WINDOW_S),
+        "pending_health": (ROOT / ".update_pending.json").is_file(),
+        "blockers": _update_blockers(),
+        "preserved": list(_UPDATE_PRESERVED),
+        "backups": updater.list_update_backups(ROOT),
+    }
+
+
+def ack_update_status() -> dict[str, Any]:
+    st = updater.read_update_status(ROOT)
+    if st:
+        st = updater.write_update_status(ROOT, acknowledged=True)
+    return {"ok": True, "status": st}
+
+
+def set_update_feed(feed: str) -> dict[str, Any]:
+    """Store (or clear) a local folder / ZIP path / https ZIP URL used as the update source."""
+    clean = str(feed or "").strip()[:600]
+    if clean and not clean.lower().startswith(("http://", "https://")):
+        res = updater.resolve_local_feed(clean)
+        if not res.get("ok"):
+            return {"ok": False, "error": res.get("error") or "Update feed not found."}
+    with STATE.lock:
+        if clean:
+            STATE.config["launcher_update_feed"] = clean
+        else:
+            STATE.config.pop("launcher_update_feed", None)
+        STATE.save_config()
+    _UPDATE_CHECK_CACHE.update(ts=0.0, result=None)
+    STATE.append_log(f"[self-update] Update feed {'set to ' + clean if clean else 'cleared'}.")
+    return {"ok": True, "feed": clean}
+
+
+def _zip_changed_files(zip_bytes: bytes, limit: int = 400) -> list[str]:
+    """Files in an update ZIP whose content differs from (or is missing in) the current install."""
+    changed: list[str] = []
+    try:
+        with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as zf:
+            infos = [i for i in zf.infolist() if not i.is_dir()]
+            names = [i.filename.replace("\\", "/") for i in infos]
+            prefix = updater._zip_top_prefix(names)
+            for info, name in zip(infos, names):
+                rel = name[len(prefix):]
+                if not rel or rel == "release-manifest.json" or rel.split("/", 1)[0] in PROTECTED_USER_PATHS:
+                    continue
+                live = ROOT / Path(*rel.split("/"))
+                try:
+                    same = live.is_file() and live.stat().st_size == info.file_size and live.read_bytes() == zf.read(info)
+                except OSError:
+                    same = False
+                if not same:
+                    changed.append(rel)
+                    if len(changed) >= limit:
+                        break
+    except zipfile.BadZipFile:
+        return []
+    return changed
+
+
+def _check_feed_update(feed: str) -> dict[str, Any]:
+    """check_launcher_update() for a configured local/LAN update feed (non-git installs)."""
+    local_ver = installed_launcher_version()
+    base: dict[str, Any] = {
+        "ok": True,
+        "upstream": "",
+        "branch": "",
+        "channel": "feed",
+        "feed": feed,
+        "tag_name": "",
+        "mode": "zip",
+        "needs_upstream_config": False,
+        "local_sha": local_ver or "zip-install",
+        "local_version": local_ver,
+        "remote_sha": "",
+        "remote_version": "",
+        "remote_subject": "",
+        "remote_date": "",
+        "update_available": False,
+        "changelog": [],
+        "release_notes": "",
+        "files_changed": None,
+        "changed_files": [],
+        "zip_url": "",
+        "sha256_url": "",
+        "feed_zip_path": "",
+        "sha256_path": "",
+        "backups": updater.list_update_backups(ROOT),
+        "git_rollback": None,
+        "rate_limit": updater.get_rate_limit_status(),
+        "protected_paths": sorted(PROTECTED_USER_PATHS),
+        "check_error": "",
+    }
+    if feed.lower().startswith(("http://", "https://")):
+        remote_ver = updater.version_from_zip_name(urlparse(feed).path)
+        base.update({
+            "zip_url": feed,
+            "sha256_url": feed + ".sha256",
+            "remote_version": remote_ver,
+            "remote_sha": remote_ver,
+            "remote_subject": f"ViceDeck {remote_ver}" if remote_ver else "",
+            "update_available": updater.is_newer_version(remote_ver, local_ver),
+        })
+        if not remote_ver:
+            base["check_error"] = "The feed URL must point at a ViceDeck-<version>.zip file."
+        return base
+    res = updater.resolve_local_feed(feed)
+    if not res.get("ok"):
+        base["check_error"] = str(res.get("error") or "Update feed not found.")
+        return base
+    zip_path = Path(res["zip_path"])
+    remote_ver = str(res.get("version") or "")
+    changed: list[str] = []
+    try:
+        zbytes = zip_path.read_bytes()
+        insp = updater.inspect_update_zip(zbytes)
+        remote_ver = str(insp.get("version") or remote_ver)
+        changed = _zip_changed_files(zbytes)
+        date = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(zip_path.stat().st_mtime))
+    except OSError as exc:
+        base["check_error"] = f"Could not read {zip_path.name}: {exc}"[:160]
+        return base
+    newer = updater.is_newer_version(remote_ver, local_ver)
+    base.update({
+        "remote_version": remote_ver,
+        "remote_sha": remote_ver,
+        "remote_subject": f"ViceDeck {remote_ver} ({zip_path.name})",
+        "remote_date": date,
+        "update_available": bool(newer and changed),
+        "files_changed": len(changed),
+        "changed_files": changed[:60],
+        "changelog": [{"sha": "", "message": rel, "date": "", "author": "file"} for rel in changed[:8]],
+        "feed_zip_path": str(zip_path),
+        "sha256_path": str(res.get("sha256_path") or ""),
+    })
+    return base
+
+
+def check_launcher_update_serialized(channel_ovr: str = "", max_age_s: float = 3.0) -> dict[str, Any]:
+    """check_launcher_update() with one check at a time; concurrent callers share a fresh result."""
+    started = time.time()
+    if not _UPDATE_CHECK_LOCK.acquire(timeout=90):
+        cached = _UPDATE_CHECK_CACHE.get("result")
+        return cached if isinstance(cached, dict) else {"ok": False, "error": "Another update check is still running."}
+    try:
+        cached = _UPDATE_CHECK_CACHE.get("result")
+        if (
+            isinstance(cached, dict)
+            and _UPDATE_CHECK_CACHE.get("channel") == channel_ovr
+            and _UPDATE_CHECK_CACHE.get("ts", 0.0) >= started - max_age_s
+        ):
+            return cached
+        res = check_launcher_update(channel_ovr)
+        _UPDATE_CHECK_CACHE.update(ts=time.time(), channel=channel_ovr, result=res)
+        return res
+    finally:
+        _UPDATE_CHECK_LOCK.release()
+
+
+def _fetch_text(url: str, timeout: int = 20) -> str:
+    req = urllib.request.Request(url, headers={"User-Agent": "ViceDeck-Updater", "Accept": "text/plain, */*"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read(65536).decode("utf-8", "replace")
+
+
+def verify_update_payload(zbytes: bytes, name: str = "", sha256_path: str = "", sha256_url: str = "", expected_sha: str = "") -> tuple[str, dict[str, Any]]:
+    """Check an update ZIP against its .sha256 (when one exists) and its embedded release manifest.
+
+    Returns ``(error, info)``; *error* is '' when the payload may be applied.
+    """
+    info: dict[str, Any] = {"sha256": updater.sha256_hex(zbytes), "sha256_verified": False, "sha256_source": "", "manifest_checked": 0, "zip_version": ""}
+    expected = updater.parse_sha256_text(expected_sha, name) if expected_sha else ""
+    source = "provided" if expected else ""
+    if not expected and sha256_path:
+        try:
+            expected = updater.parse_sha256_text(Path(sha256_path).read_text(encoding="utf-8", errors="replace"), name)
+            source = Path(sha256_path).name
+        except OSError as exc:
+            return f"Could not read checksum file {sha256_path}: {exc}", info
+    if not expected and sha256_url:
+        try:
+            expected = updater.parse_sha256_text(_fetch_text(sha256_url), name)
+            source = sha256_url.rsplit("/", 1)[-1]
+        except urllib.error.HTTPError as he:
+            if he.code != 404:
+                return f"Could not download the release checksum ({he.code}); nothing was changed.", info
+        except Exception as exc:
+            return f"Could not download the release checksum ({exc}); nothing was changed.", info
+    if expected:
+        if not updater.verify_sha256(zbytes, expected):
+            return (
+                f"SHA-256 mismatch for {name or 'the update ZIP'}: expected {expected[:16]}…, got {info['sha256'][:16]}…. "
+                "The download is corrupt or was tampered with; nothing was changed."
+            ), info
+        info.update(sha256_verified=True, sha256_source=source)
+    insp = updater.inspect_update_zip(zbytes)
+    info["manifest_checked"] = int(insp.get("checked") or 0)
+    info["zip_version"] = str(insp.get("version") or "")
+    if not insp.get("ok"):
+        return f"{insp.get('error')} Nothing was changed.", info
+    return "", info
+
+
+def _finish_update_status(result: str, version: str, message: str = "") -> None:
+    st = updater.read_update_status(ROOT)
+    now = time.time()
+    from_v = str(st.get("from_version") or "")
+    if not message:
+        if result == "success":
+            message = f"Updated from v{from_v or '?'} to v{version or '?'}."
+        elif result == "reverted":
+            message = f"Rolled back to v{version or '?'}."
+        else:
+            message = f"ViceDeck restarted (v{version or '?'})."
+    updater.write_update_status(
+        ROOT,
+        phase="done",
+        result=result,
+        to_version=version,
+        running_version=version,
+        finished_at=now,
+        rollback_until=(now + updater.ROLLBACK_WINDOW_S) if result == "success" else 0,
+        acknowledged=False,
+        message=message,
+        error="",
+        boot_id=BOOT_ID,
+    )
+    STATE.append_log(f"[self-update] {message}")
+
+
+def init_update_status_on_boot() -> None:
+    """Advance a restart-in-progress status after boot (called once from main())."""
+    ver = installed_launcher_version()
+    if ver:
+        with STATE.lock:
+            if STATE.config.get("launcher_version") != ver:
+                STATE.config["launcher_version"] = ver
+                try:
+                    STATE.save_config()
+                except OSError:
+                    pass
+    st = updater.read_update_status(ROOT)
+    phase = st.get("phase")
+    if not phase:
+        return
+    try:
+        if phase in updater.PRE_RESTART_PHASES:
+            updater.write_update_status(
+                ROOT,
+                phase="failed",
+                result="failed",
+                finished_at=time.time(),
+                running_version=ver,
+                boot_id=BOOT_ID,
+                error=f"ViceDeck stopped while the update was in the '{phase}' stage. If files were already replaced, use Roll back in Settings → Updates.",
+            )
+        elif phase in ("restarting", "health_check"):
+            if (ROOT / ".update_pending.json").is_file():
+                updater.write_update_status(
+                    ROOT,
+                    phase="health_check",
+                    running_version=ver,
+                    boot_id=BOOT_ID,
+                    message=f"v{ver or '?'} started — confirming it stays healthy…",
+                )
+            else:
+                kind = str(st.get("kind") or "")
+                result = "reverted" if kind == "rollback" else ("restarted" if kind == "restart" else "success")
+                _finish_update_status(result, ver)
+        elif phase == "rolled_back":
+            updater.write_update_status(ROOT, running_version=ver, boot_id=BOOT_ID)
+    except Exception as exc:
+        STATE.append_log(f"[self-update] Could not update the status file: {exc}")
+
+
+def on_boot_health_confirmed() -> None:
+    """Called by the boot-health thread once the server has served requests for a while."""
+    st = updater.read_update_status(ROOT)
+    if st.get("phase") == "health_check":
+        try:
+            _finish_update_status("success", installed_launcher_version())
+        except Exception:
+            pass
+
+
+def run_guarded_update(kind: str, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    """Entry point for every update/rollback/restart request.
+
+    Serializes work (a second request gets ``already_updating``), refuses to run while a
+    game session or build job is active unless ``stop_first`` is set, records each stage,
+    and schedules the restart itself. ``async`` returns immediately and runs in a thread.
+    """
+    body = body if isinstance(body, dict) else {}
+    if kind == "self-update" and bool(body.get("restart_only")):
+        kind = "restart"
+    restart = bool(body.get("restart", kind != "rollback"))
+    if kind == "self-update" and bool(body.get("dry_run")):
+        res = apply_launcher_self_update(
+            str(body.get("upstream", "")), str(body.get("branch", "")), False, True, False, str(body.get("channel", ""))
+        )
+        return (200 if res.get("ok") else 400), res
+
+    blockers = _update_blockers()
+    if blockers["any"] and (restart or kind != "rollback"):
+        if not bool(body.get("stop_first")):
+            what = "a game session" if blockers["game"] else f"a {blockers['job_kind'] or 'build'} job"
+            if blockers["game"] and blockers["job"]:
+                what = f"a game session and a {blockers['job_kind'] or 'build'} job"
+            return 409, {
+                "ok": False,
+                "blocked": True,
+                "blockers": blockers,
+                "error": f"ViceDeck won't update while {what} is running. Stop it first (or choose 'Stop & update').",
+            }
+        stop_active_process(include_jobs=True)
+        STATE.append_log("[self-update] Stopped the running session/job before updating (user request).")
+
+    with _UPDATE_GUARD_LOCK:
+        if _UPDATE_BUSY["active"]:
+            return 409, {
+                "ok": False,
+                "busy": True,
+                "already_updating": True,
+                "error": f"An update is already in progress ({_UPDATE_BUSY['kind']}, started {int(time.time() - _UPDATE_BUSY['since'])} s ago).",
+                "status": updater.read_update_status(ROOT),
+            }
+        _UPDATE_BUSY.update(active=True, kind=kind, since=time.time())
+
+    def _release() -> None:
+        with _UPDATE_GUARD_LOCK:
+            _UPDATE_BUSY.update(active=False, kind="", since=0.0)
+
+    def _work() -> tuple[int, dict[str, Any]]:
+        from_version = installed_launcher_version()
+        with STATE.lock:
+            prev_cfg = {k: STATE.config.get(k) for k in ("launcher_commit_sha", "launcher_release_tag")}
+        first_phase = {"rollback": "applying", "restart": "restarting"}.get(kind, "downloading")
+        try:
+            updater.write_update_status(
+                ROOT,
+                replace=True,
+                phase=first_phase,
+                kind=kind,
+                started_at=time.time(),
+                from_version=from_version,
+                to_version="",
+                pid=os.getpid(),
+                boot_id=BOOT_ID,
+                channel=str(body.get("channel") or (STATE.config.get("app_prefs") or {}).get("update_channel") or ""),
+                message={"rollback": "Restoring the previous version…", "restart": "Restarting ViceDeck…"}.get(kind, "Downloading the update…"),
+                error="",
+                result=None,
+                acknowledged=False,
+                prev_config=prev_cfg if kind != "rollback" else (updater.read_update_status(ROOT).get("prev_config") or {}),
+            )
+        except Exception as exc:
+            STATE.append_log(f"[self-update] Could not write the status file: {exc}")
+        try:
+            if kind == "self-update":
+                res = apply_launcher_self_update(
+                    str(body.get("upstream", "")), str(body.get("branch", "")), False, False, False, str(body.get("channel", ""))
+                )
+            elif kind == "zip":
+                res = apply_launcher_zip_upload(
+                    str(body.get("filename", "vicedeck-update.zip")), str(body.get("content_b64", "")), False, str(body.get("sha256", ""))
+                )
+            elif kind == "rollback":
+                res = updater.rollback_last_update(ROOT, PROTECTED_USER_PATHS, str(body.get("backup_id", "") or ""))
+                if res.get("ok"):
+                    prev = updater.read_update_status(ROOT).get("prev_config") or {}
+                    if isinstance(prev, dict) and prev:
+                        with STATE.lock:
+                            for key, val in prev.items():
+                                if key in ("launcher_commit_sha", "launcher_release_tag"):
+                                    STATE.config[key] = val or ""
+                            STATE.save_config()
+                    STATE.append_log(f"[self-update] Rolled back to backup '{res.get('backup_id')}'.")
+                    res.setdefault("message", f"Rolled back to v{installed_launcher_version() or '?'}.")
+            else:
+                STATE.append_log("[self-update] Restarting ViceDeck cleanly on user request.")
+                res = {"ok": True, "mode": "restart", "message": "Restarting ViceDeck cleanly..."}
+        except Exception as exc:
+            res = {"ok": False, "error": f"Update failed unexpectedly: {exc}"}
+
+        if not res.get("ok"):
+            _update_progress("failed", result="failed", error=str(res.get("error") or "Update failed."), finished_at=time.time())
+            return 400, res
+        to_version = installed_launcher_version()
+        files = list(res.get("updated_files") or [])
+        if kind == "self-update" and not files and not res.get("backup_id"):
+            _finish_update_status("up_to_date", to_version, str(res.get("message") or "Already up to date."))
+            res["restarting"] = False
+            return 200, res
+        res.update(from_version=from_version, to_version=to_version, files_count=int(res.get("files_count") or len(files)))
+        if restart:
+            _update_progress(
+                "restarting",
+                to_version=to_version,
+                files_count=res["files_count"],
+                backup_id=str(res.get("backup_id") or ""),
+                message=f"Restarting into v{to_version or '?'}…",
+            )
+            res["restarting"] = True
+            _schedule_launcher_restart()
+            return 200, res
+        result = "reverted" if kind == "rollback" else "staged"
+        updater.write_update_status(
+            ROOT,
+            phase="done",
+            result=result,
+            to_version=to_version,
+            finished_at=time.time(),
+            message="Files are in place; restart ViceDeck to finish." if result == "staged" else str(res.get("message") or ""),
+        )
+        res["restarting"] = False
+        return 200, res
+
+    if bool(body.get("async")):
+        def _bg() -> None:
+            try:
+                code, res = _work()
+            except Exception as exc:
+                code, res = 500, {"ok": False, "error": str(exc)}
+                _update_progress("failed", result="failed", error=str(exc), finished_at=time.time())
+            if not res.get("restarting"):
+                _release()
+
+        threading.Thread(target=_bg, name="ViceDeck-Update", daemon=True).start()
+        return 202, {"ok": True, "started": True, "async": True, "kind": kind, "boot_id": BOOT_ID, "from_version": installed_launcher_version()}
+    try:
+        code, res = _work()
+    except Exception:
+        _release()
+        raise
+    if not res.get("restarting"):
+        _release()
+    return code, res
 
 
 def fetch_source_commits(repo_slug: str, count: int = 8) -> dict[str, Any]:
@@ -4124,6 +4914,12 @@ def check_license_firewall(runtime_id: str, source_repo: str, target_license: st
     entry = next((r for r in STATE.config.get("tracked_repos", []) if str(r.get("repo", "")).lower() == str(source_repo).strip().lower()), None)
     if entry is not None and entry.get("combinable") is False:
         return False, f"{source_repo} is marked standalone (not combinable) in the catalog."
+    if entry is None:
+        crow = community_repo_row(str(source_repo))
+        if crow is not None and not crow.get("combinable"):
+            return False, f"Blocked by License Firewall ({source_repo}): community submission awaiting license review ({crow.get('firewall_reason', '')})."
+        if crow is not None:
+            entry = crow
     spdx, origin = resolve_repo_license(source_repo, str((entry or {}).get("license") or ""), allow_network=allow_network)
     ok, reason = license_compat_verdict(spdx, target_license)
     src_label = f" [license via {origin}]" if spdx else ""
@@ -4329,7 +5125,7 @@ def get_feed_24h() -> dict[str, Any]:
     return {"ok": True, "items": items[:8], "socials": socials, "updated": time.strftime("%H:%M:%S")}
 
 
-_TWITTER_CACHE: dict[str, Any] = {"ts": 0.0, "payload": None}
+_TWITTER_CACHE: dict[str, Any] = {"ts": 0.0, "payload": None, "key": None}
 
 _POS_WORDS = {
     "breakthrough", "playable", "smooth", "boost", "fast", "faster", "stable", "fixed",
@@ -4404,45 +5200,101 @@ def _parse_rss_entries(xml_bytes: bytes, source_label: str, limit: int = 8) -> l
     return out
 
 
+def _news_sources_merged() -> dict[str, Any]:
+    """Shared app/news_sources.json list merged with the user's local twitter_feed follows."""
+    user = dict(STATE.config.get("twitter_feed") or {})
+    # Older config.example.json shipped these as personal follows; they now live in the shared list.
+    legacy = {"@projectleonida", "@portwatchvi", "@itsnotrexed", "@marvisakdev", "@belobugamd", "@vicedeckhub"}
+    if len(user.get("handles") or []) >= 4 and {str(h).lower() for h in user["handles"]} <= legacy:
+        user["handles"] = []
+    legacy_topics = {"#projectmandy", "#portwatch", "#miamisimulator", "#victory", "#leonida", "#rdna3", "#vram8gb"}
+    if len(user.get("topics") or []) >= 4 and {str(t).lower() for t in user["topics"]} <= legacy_topics:
+        user["topics"] = []
+    return newsfeed.merge_with_user(newsfeed.load(), user)
+
+
+def _fetch_feed_bytes(url: str, timeout: float = 4.0) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 ViceDeck/2.4 (+news)"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read(1_500_000)
+
+
 def fetch_twitter_sentiment_feed(force_refresh: bool = False) -> dict[str, Any]:
     now = time.time()
-    tw_cfg = STATE.config.get("twitter_feed") or {}
-    handles = list(tw_cfg.get("handles") or ["@PortWatchVI", "@ItsNotRexed", "@MarvisakDev", "@BelobugAMD", "@ViceDeckHub"])
-    topics = list(tw_cfg.get("topics") or ["#PortWatch", "#MiamiSimulator", "#VIctory", "#Leonida", "#RDNA3", "#VRAM8GB"])
-    rss_urls = list(tw_cfg.get("rss_urls") or [])
+    merged = _news_sources_merged()
+    handles = merged["handles"]
+    topics = merged["topics"] or ["#PortWatch", "#MiamiSimulator", "#VIctory", "#Leonida"]
+    rss_urls = merged["rss_urls"]
+    user_cfg = STATE.config.get("twitter_feed") or {}
 
-    if not force_refresh and _TWITTER_CACHE["payload"] and (now - _TWITTER_CACHE["ts"]) < 300:
-        cached = dict(_TWITTER_CACHE["payload"])
-        cached["handles"] = handles
-        cached["topics"] = topics
-        cached["rss_urls"] = rss_urls
-        return cached
+    def _sources_view(per_handle: dict[str, list[dict[str, Any]]], status: dict[str, str]) -> list[dict[str, Any]]:
+        out = []
+        for row in merged["x_handles"]:
+            key = row["handle"].lower()
+            out.append({
+                **row,
+                "url": f"https://x.com/{row['handle']}",
+                "feed_status": status.get(key, "none"),
+                "latest": per_handle.get(key, [])[:3],
+            })
+        return out
+
+    if not force_refresh and _TWITTER_CACHE["payload"] and (now - _TWITTER_CACHE["ts"]) < 300 and _TWITTER_CACHE.get("key") == json.dumps(merged, sort_keys=True):
+        return dict(_TWITTER_CACHE["payload"])
 
     posts: list[dict[str, Any]] = []
-    # 1. User-configured public RSS / Nitter RSS feeds
-    for rurl in rss_urls[:5]:
-        u = str(rurl).strip()
-        if not u.startswith(("https://", "http://")):
+    per_handle: dict[str, list[dict[str, Any]]] = {}
+    feed_status: dict[str, str] = {}
+    deadline = now + 10.0
+    # 1. Per-handle RSS mirrors (optional handle_feed_templates in news_sources.json; Nitter-style
+    #    mirrors are unreliable, so every miss falls back to an "Open on X" link in the UI).
+    templates = merged.get("handle_feed_templates") or []
+    if templates:
+        for row in merged["x_handles"][:8]:
+            key = row["handle"].lower()
+            feed_status[key] = "unreachable"
+            for tpl in templates[:3]:
+                if time.time() > deadline:
+                    break
+                try:
+                    url = tpl.replace("{handle}", quote(row["handle"]))
+                    items = _parse_rss_entries(_fetch_feed_bytes(url, 3.0), f"@{row['handle']}", limit=3)
+                except Exception:
+                    continue
+                if items:
+                    host = urlparse(tpl).netloc
+                    for i, it in enumerate(items):
+                        it["id"] = f"hf_{key}_{i}"
+                        it["source"] = f"X mirror · {host}"
+                        it["display_name"] = row.get("label") or row["handle"]
+                    per_handle[key] = items
+                    feed_status[key] = "live"
+                    posts.extend(items)
+                    break
+    # 2. Shared + user public RSS feeds
+    for feed in merged["rss_feeds"][:6]:
+        u = str(feed.get("url") or "").strip()
+        if not u.startswith(("https://", "http://")) or time.time() > deadline:
             continue
         try:
-            req = urllib.request.Request(u, headers={"User-Agent": "ViceDeck/2.3"})
-            with urllib.request.urlopen(req, timeout=4) as resp:
-                parsed = _parse_rss_entries(resp.read(), f"@{urlparse(u).netloc.split('.')[0]}", limit=4)
-                posts.extend(parsed)
+            label = str(feed.get("label") or "") or urlparse(u).netloc
+            parsed = _parse_rss_entries(_fetch_feed_bytes(u), f"@{urlparse(u).netloc.split('.')[0]}", limit=4)
+            for it in parsed:
+                it["source"] = f"RSS · {label[:40]}"
+            posts.extend(parsed)
         except Exception:
             pass
 
-    # 2. Live PortWatch / community efforts & changelog -> structured X-style pulse cards
+    # 3. Live PortWatch / community efforts & changelog (labelled as tracker data, never as a person's post)
     if "UPDATE_SENSOR" in globals():
         for idx, ch in enumerate((UPDATE_SENSOR.portwatch_changes or [])[:4]):
             txt = _sanitize_tracker_text(str(ch.get("text") or ""))
             if txt:
-                h = handles[idx % len(handles)] if handles else "@PortWatchVI"
                 posts.append({
                     "id": f"pw_tw_{idx}",
-                    "handle": h,
-                    "display_name": h.lstrip("@"),
-                    "source": "PortWatch X Pulse",
+                    "handle": "",
+                    "display_name": "PortWatch tracker",
+                    "source": "PortWatch changelog",
                     "text": f"{txt} #PortWatch #MiamiSimulator",
                     "url": f"https://x.com/search?q={quote('#PortWatch OR #MiamiSimulator')}",
                     "age": str(ch.get("date") or "Today"),
@@ -4452,77 +5304,44 @@ def fetch_twitter_sentiment_feed(force_refresh: bool = False) -> dict[str, Any]:
             repo = str(u.get("repo") or "")
             subj = _sanitize_tracker_text(str(u.get("subject") or ""))
             if repo and subj:
-                handle_guess = "@" + re.sub(r"[^A-Za-z0-9_]", "", repo.split("/")[0])[:18]
                 posts.append({
                     "id": f"upd_tw_{idx}",
-                    "handle": handle_guess,
+                    "handle": "",
                     "display_name": repo,
-                    "source": "Repo Activity",
+                    "source": "Repo activity (GitHub)",
                     "text": f"New commit activity on {repo}: {subj} #{repo.split('/')[-1].replace('-', '')[:16]}",
-                    "url": f"https://x.com/search?q={quote(repo)}",
+                    "url": f"https://github.com/{repo}",
                     "age": str(u.get("pushed_at") or "Today")[:10],
                     "tags": [t for t in topics[:2]],
                 })
 
-    # 3. Public RSS community pulse (gracefully optional; silent when offline)
-    try:
-        gnews = "https://news.google.com/rss/search?q=portwatch+OR+victory+emulator+OR+leonida+xbox+pc&hl=en-US&gl=US&ceid=US:en"
-        req = urllib.request.Request(gnews, headers={"User-Agent": "Mozilla/5.0 ViceDeck/2.3"})
-        with urllib.request.urlopen(req, timeout=4) as resp:
-            for item in _parse_rss_entries(resp.read(), "@CommunityNews", limit=4):
+    # 4. Public news RSS community pulse (gracefully optional; silent when offline)
+    if time.time() < deadline:
+        try:
+            gnews = "https://news.google.com/rss/search?q=portwatch+OR+victory+emulator+OR+leonida+xbox+pc&hl=en-US&gl=US&ceid=US:en"
+            for item in _parse_rss_entries(_fetch_feed_bytes(gnews), "@CommunityNews", limit=4):
                 item["id"] = f"rss_{len(posts)}"
+                item["source"] = "Google News RSS"
                 item["tags"] = topics[:2]
                 posts.append(item)
-    except Exception:
-        pass
+        except Exception:
+            pass
 
-    # 4. Curated baseline community updates (guarantees rich signal even 100% offline)
+    live_count = len(posts)
+    # 5. Offline sample notes (guarantee the panel is never empty). Clearly labelled as samples:
+    #    they are NOT posts from any X account.
     baseline = [
-        {
-            "id": "base_1",
-            "handle": "@PortWatchVI",
-            "display_name": "PortWatch Tracker",
-            "source": "X / Community Pulse",
-            "text": "Async DXIL shader pipeline warmup + 1024px mip reclamation deliver stable frame pacing on 8GB NVIDIA & AMD RDNA2 laptops. #PortWatch #VRAM8GB",
-            "url": "https://x.com/search?q=%23PortWatch%20%23VRAM8GB",
-            "age": "Today",
-            "tags": ["#PortWatch", "#VRAM8GB"],
-        },
-        {
-            "id": "base_2",
-            "handle": "@BelobugAMD",
-            "display_name": "RDNA Wave64 Lab",
-            "source": "X / Dev Notes",
-            "text": "RDNA3 Wave64 compute barrier tuning cut descriptor sync stalls dramatically across dense urban zones. Feedback welcome on Radeon 6000/7000! #RDNA3 #VIctory",
-            "url": "https://x.com/search?q=%23RDNA3",
-            "age": "Today",
-            "tags": ["#RDNA3", "#VIctory"],
-        },
-        {
-            "id": "base_3",
-            "handle": "@ItsNotRexed",
-            "display_name": "Leonida Upstream",
-            "source": "X / Dev Notes",
-            "text": "Reminder: watch memory residency limits during high-speed traversal on 8GB cards — minor texture swap stutter reported without card-buffer clamp. #Leonida",
-            "url": "https://x.com/search?q=%23Leonida",
-            "age": "Today",
-            "tags": ["#Leonida", "#VRAM8GB"],
-        },
-        {
-            "id": "base_4",
-            "handle": "@ViceDeckHub",
-            "display_name": "ViceDeck Community",
-            "source": "X / Release",
-            "text": "Multi-fork Hydra & MegaFork builds now stage Multiplayer Co-Op bridges + Ultimate ASI Loader directly inside ./workspace/mods/overlay/. #MiamiSimulator #PortWatch",
-            "url": "https://x.com/search?q=%23MiamiSimulator",
-            "age": "Today",
-            "tags": ["#MiamiSimulator", "#PortWatch"],
-        },
+        ("base_1", "Async DXIL shader pipeline warmup + 1024px mip reclamation are the usual first fixes for frame pacing on 8GB NVIDIA & AMD RDNA2 laptops. #PortWatch #VRAM8GB", ["#PortWatch", "#VRAM8GB"]),
+        ("base_2", "RDNA3 Wave64 compute barrier tuning is worth testing on Radeon 6000/7000 when dense areas stutter. #RDNA3 #VIctory", ["#RDNA3", "#VIctory"]),
+        ("base_3", "Watch memory residency during high-speed traversal on 8GB cards; enable the card-buffer clamp mod if textures swap late. #Leonida", ["#Leonida", "#VRAM8GB"]),
     ]
     seen_texts = {p["text"][:60].lower() for p in posts}
-    for b in baseline:
-        if b["text"][:60].lower() not in seen_texts:
-            posts.append(b)
+    for bid, text, tags in baseline:
+        if text[:60].lower() not in seen_texts:
+            posts.append({
+                "id": bid, "handle": "", "display_name": "ViceDeck tip", "source": "Offline sample · not a live post",
+                "sample": True, "text": text, "url": f"https://x.com/search?q={quote(tags[0])}", "age": "Built-in", "tags": tags,
+            })
 
     scored: list[dict[str, Any]] = []
     pos_cnt = neu_cnt = neg_cnt = 0
@@ -4568,40 +5387,66 @@ def fetch_twitter_sentiment_feed(force_refresh: bool = False) -> dict[str, Any]:
         "handles": handles,
         "topics": topics,
         "rss_urls": rss_urls,
+        "sources": _sources_view(per_handle, feed_status),
+        "rss_feeds": merged["rss_feeds"],
+        "user_handles": [h for h in (user_cfg.get("handles") or [])],
+        "muted": merged["muted"],
+        "live_posts": live_count,
+        "feed_mode": "live" if live_count else "offline",
+        "sources_file": "app/news_sources.json",
         "updated": time.strftime("%H:%M:%S"),
     }
     _TWITTER_CACHE["ts"] = now
     _TWITTER_CACHE["payload"] = payload
+    _TWITTER_CACHE["key"] = json.dumps(merged, sort_keys=True)
     return payload
 
 
 def update_twitter_follow(action: str, value: str) -> dict[str, Any]:
+    """Add/remove a personal follow. Shared repo handles can't be deleted locally; removing one mutes it
+    for this install (``twitter_feed.muted``) and ``action='unmute'`` brings it back."""
     val = str(value or "").strip()
     if not val:
         return {"ok": False, "error": "Enter a @handle, #topic, or public RSS URL."}
+    shared = newsfeed.load()
+    shared_handles = {h["handle"].lower() for h in shared.get("x_handles") or []}
+    shared_topics = {t.lower() for t in shared.get("topics") or []}
     with STATE.lock:
         tw = STATE.config.setdefault("twitter_feed", {"handles": [], "topics": [], "rss_urls": []})
         handles = list(tw.get("handles") or [])
         topics = list(tw.get("topics") or [])
         rss_urls = list(tw.get("rss_urls") or [])
-        if action == "remove":
-            handles = [h for h in handles if h.lower() != val.lower()]
+        muted = [str(m) for m in (tw.get("muted") or [])]
+        h_norm = newsfeed.normalize_handle(val)
+        if action == "unmute":
+            muted = [m for m in muted if m.lower() not in {val.lower(), h_norm.lower()}]
+        elif action == "remove":
+            handles = [h for h in handles if h.lower() != val.lower() and (not h_norm or newsfeed.normalize_handle(h).lower() != h_norm.lower())]
             topics = [t for t in topics if t.lower() != val.lower()]
             rss_urls = [u for u in rss_urls if u != val]
+            mute_key = h_norm if (h_norm and h_norm.lower() in shared_handles and not val.startswith("#")) else (val if val.lower() in shared_topics else "")
+            if mute_key and mute_key.lower() not in {m.lower() for m in muted}:
+                muted.append(mute_key)
         else:
-            if val.startswith(("https://", "http://")):
+            if val.startswith(("https://", "http://")) and not h_norm:
                 if val not in rss_urls:
                     rss_urls.append(val)
             elif val.startswith("#"):
+                if not newsfeed.TOPIC_RE.match(val):
+                    return {"ok": False, "error": "Topics look like #Name (letters, digits, underscore)."}
                 if not any(t.lower() == val.lower() for t in topics):
                     topics.append(val)
+                muted = [m for m in muted if m.lower() != val.lower()]
             else:
-                h = val if val.startswith("@") else f"@{val}"
-                if not any(x.lower() == h.lower() for x in handles):
-                    handles.append(h)
-        tw["handles"] = handles[:20]
+                if not h_norm:
+                    return {"ok": False, "error": "X handles are 1-15 letters, digits or underscores (e.g. @ProjectLeonida)."}
+                muted = [m for m in muted if m.lower() != h_norm.lower()]
+                if h_norm.lower() not in shared_handles and not any(newsfeed.normalize_handle(x).lower() == h_norm.lower() for x in handles):
+                    handles.append(f"@{h_norm}")
+        tw["handles"] = handles[:50]
         tw["topics"] = topics[:20]
         tw["rss_urls"] = rss_urls[:10]
+        tw["muted"] = muted[:100]
         STATE.save_config()
     _TWITTER_CACHE["ts"] = 0.0
     return fetch_twitter_sentiment_feed(force_refresh=True)
@@ -5117,6 +5962,25 @@ def run_preflight() -> dict[str, Any]:
         }
 
 
+def build_setup_guide() -> dict[str, Any]:
+    """Setup wizard data: detected GPU, recommended preset (with reason) and runtimes grouped by family."""
+    with STATE.lock:
+        gpu = dict(STATE.hw_stats)
+        presets = dict(STATE.config.get("presets") or {})
+        runtimes = [STATE.enrich_runtime(r) for r in STATE.config.get("runtimes", [])]
+        active_runtime = str(STATE.config.get("active_runtime") or "")
+    rec = setup_guide.recommend_preset(str(gpu.get("gpu_name") or ""), gpu.get("vram_total_mb"), presets)
+    choices = setup_guide.runtime_choices(runtimes, rec["vendor"])
+    return {
+        "ok": True,
+        "gpu": {"name": gpu.get("gpu_name") or "", "vram_total_mb": gpu.get("vram_total_mb") or 0, "vendor": rec["vendor"]},
+        "preset": rec,
+        "runtimes": choices,
+        "active_runtime": active_runtime,
+        "tools": {"git": shutil.which("git") is not None, "cargo": shutil.which("cargo") is not None},
+    }
+
+
 def _portable_preview_path(raw: str) -> str:
     if not raw or raw.startswith("-") or "://" in raw or not Path(raw).is_absolute():
         return raw
@@ -5172,6 +6036,44 @@ def reset_settings(keep_paths: bool = True) -> dict[str, Any]:
         STATE.save_config()
     STATE.append_log(f"[settings] Reset configuration to defaults (keep_paths={keep_paths}).")
     return {"ok": True, "state": STATE.snapshot()}
+
+
+def find_downloadable_runtime(exclude_id: str = "", max_checks: int = 6) -> dict[str, Any]:
+    """Find another configured runtime that publishes a Windows release (same code family first).
+
+    Used when the chosen runtime has no download (build-only/Diag forks): the UI offers to switch
+    to the returned runtime and download it in one click. Only looks up releases; downloads nothing.
+    """
+    with STATE.lock:
+        rts = [dict(r) for r in STATE.config.get("runtimes", []) if isinstance(r, dict)]
+    cur = next((r for r in rts if r.get("id") == exclude_id), {})
+    fam = str(cur.get("family") or "")
+    vendor = str(cur.get("vendor") or "")
+    pool = [r for r in rts if r.get("id") != exclude_id and r.get("prebuilt") is not False and _normalize_github_slug(str(r.get("upstream") or ""))]
+    pool.sort(key=lambda r: (str(r.get("family") or "") != fam, str(r.get("vendor") or "") not in (vendor, "cross"), "diag" in str(r.get("id") or "").lower()))
+    opener = urllib.request.build_opener(_SafeRedirectHandler())
+    headers = _github_headers()
+    etag_cache = CACHE_DIR / "github_etag_cache.json"
+
+    def _api_get(url: str) -> Any:
+        body, _meta = updater.github_get_json(_safe_url(url, allowed_hosts=_GITHUB_ALLOWED_HOSTS), headers, etag_cache, timeout=15)
+        return body
+
+    tried: list[dict[str, str]] = []
+    for rt in pool[:max_checks]:
+        slug = _normalize_github_slug(str(rt.get("upstream") or ""))
+        try:
+            rel = runtime_fetch.resolve_release(slug, _api_get, opener)
+        except runtime_fetch.FetchError as fe:
+            tried.append({"id": str(rt.get("id")), "reason": fe.message})
+            if fe.kind in ("rate_limited", "dns", "tls", "proxy", "timeout", "network"):
+                break  # network-wide problem: checking more repos will not help
+            continue
+        return {"ok": True, "runtime_id": rt.get("id"), "name": rt.get("name"), "family": rt.get("family"),
+                "tag": rel.get("tag_name"), "asset": (rel.get("asset") or {}).get("name"), "tried": tried}
+    return {"ok": False, "tried": tried,
+            "error": "None of the other configured runtimes publishes a Windows download right now.",
+            "hint": "Use Clone & build in the setup wizard (Get a runtime step) to compile one from source."}
 
 
 def install_runtime_repo(runtime_id: str) -> dict[str, Any]:
@@ -5801,7 +6703,7 @@ def dev_fork_self(target: str, github_user: str, fork_repo_name: str, branch: st
         if m:
             upstream_slug = m.group(1)
     if not upstream_slug:
-        upstream_slug = "Marvisak/VIctory" if target == "runtime" else ""
+        upstream_slug = "Marvisak/VIctory" if target == "runtime" else community.try_normalize(_resolve_launcher_upstream()[0])
 
     default_leaf = upstream_slug.split("/")[-1] if upstream_slug else "vicedeck"
     repo_leaf = re.sub(r"[^A-Za-z0-9._-]+", "-", (fork_repo_name or default_leaf).strip()).strip("-")
@@ -5868,6 +6770,326 @@ def dev_fork_self(target: str, github_user: str, fork_repo_name: str, branch: st
         "pushed": pushed,
         "message": msg,
         "details": dev_git_details(target),
+    }
+
+
+# --- Community repo list + forking ViceDeck itself (app/community_repos.py) -------------------------
+# community/repos.json is version-controlled; accepted entries are merged into the catalog at
+# runtime (tagged community, never overwriting curated tracked_repos). Unknown/incompatible
+# licenses stay combinable=False ("REVIEW") so the license firewall blocks merges.
+_COMMUNITY_CACHE: dict[str, Any] = {"key": None, "entries": [], "error": "", "path": ""}
+
+
+def _community_list_path() -> Path:
+    main = ROOT / community.LIST_REL
+    return main if main.exists() else ROOT / community.UI_LIST_REL
+
+
+# --- Live list: community/repos.json + candidates.json from raw.githubusercontent.com of the followed repo,
+# validated, cached in workspace/cache/community_live.json and refreshed in the background every ~6 h.
+# Falls back to the bundled files whenever the fetch fails or the live list is turned off.
+COMMUNITY_LIVE_CACHE_PATH = CACHE_DIR / "community_live.json"
+_COMMUNITY_LIVE: dict[str, Any] = {"lock": threading.Lock(), "fetching": False, "mem": None, "mem_key": None, "last_error": "", "last_attempt": 0.0}
+_COMMUNITY_LIVE_MAX_AGE = 14 * 24 * 3600  # use a stale cache (still better than the bundled copy) for up to 2 weeks
+_COMMUNITY_LIVE_RETRY = 15 * 60
+
+
+def community_live_enabled() -> bool:
+    if os.environ.get("VICEDECK_NO_COMMUNITY_LIVE") == "1":
+        return False
+    return (STATE.config.get("app_prefs") or {}).get("community_live_list", True) is not False
+
+
+def _community_live_target() -> tuple[str, str]:
+    up, br = _resolve_launcher_upstream()
+    slug = community.try_normalize(up) or community.DEFAULT_UPSTREAM
+    return slug, (br or "main")
+
+
+def _community_live_cache() -> dict[str, Any] | None:
+    """The cached live document for the current upstream/branch (None when absent, foreign or too old)."""
+    try:
+        st = COMMUNITY_LIVE_CACHE_PATH.stat()
+    except OSError:
+        return None
+    key = (st.st_mtime_ns, st.st_size)
+    if _COMMUNITY_LIVE.get("mem_key") != key:
+        try:
+            doc = json.loads(COMMUNITY_LIVE_CACHE_PATH.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            doc = None
+        _COMMUNITY_LIVE.update(mem=doc if isinstance(doc, dict) else None, mem_key=key)
+    doc = _COMMUNITY_LIVE.get("mem")
+    if not doc:
+        return None
+    slug, br = _community_live_target()
+    if str(doc.get("upstream", "")).lower() != slug.lower() or doc.get("branch") != br:
+        return None
+    if time.time() - float(doc.get("fetched_ts") or 0) > _COMMUNITY_LIVE_MAX_AGE:
+        return None
+    return doc
+
+
+def _fetch_raw_text(url: str, timeout: int = 8) -> tuple[int, str]:
+    req = urllib.request.Request(url, headers={"User-Agent": "ViceDeck-community-list", "Accept": "application/json, text/plain"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = resp.read(community.MAX_REMOTE_BYTES + 1)
+            return int(resp.status), data.decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as he:
+        return int(he.code), ""
+
+
+def refresh_community_live(force: bool = False) -> dict[str, Any]:
+    """Fetch + validate the followed repo's community lists into the local cache (synchronous)."""
+    if not community_live_enabled():
+        return {"ok": False, "error": "Live list is turned off."}
+    slug, br = _community_live_target()
+    cur = _community_live_cache()
+    if cur and not force and time.time() - float(cur.get("fetched_ts") or 0) < community.LIVE_TTL_SECONDS:
+        return {"ok": True, "cached": True, "fetched_at": cur.get("fetched_at", "")}
+    urls = community.raw_list_urls(slug, br)
+    if not urls:
+        return {"ok": False, "error": f"Cannot build raw URLs for {slug}@{br}."}
+    _COMMUNITY_LIVE["last_attempt"] = time.time()
+    try:
+        code, text = _fetch_raw_text(urls["repos"])
+        if code != 200:
+            raise ValueError(f"HTTP {code} for {urls['repos']}")
+        repos, problems = community.sanitize_remote_list(text)
+        if not repos and problems:
+            raise ValueError("; ".join(problems[:3]))
+        cands: list[dict[str, Any]] = []
+        cand_gen = ""
+        c_code, c_text = _fetch_raw_text(urls["candidates"])
+        if c_code == 200:
+            cdoc, _cp = community.sanitize_candidates_doc(c_text)
+            cands, cand_gen = cdoc["candidates"], cdoc["generated_at"]
+    except (OSError, ValueError, urllib.error.URLError) as exc:
+        _COMMUNITY_LIVE["last_error"] = str(exc)[:300]
+        STATE.append_log(f"[community] Live list fetch failed ({exc}); using {'cached' if cur else 'bundled'} copy.")
+        return {"ok": False, "error": _COMMUNITY_LIVE["last_error"]}
+    doc = {
+        "upstream": slug, "branch": br, "fetched_ts": time.time(), "fetched_at": time.strftime("%Y-%m-%d %H:%M"),
+        "urls": urls, "repos": repos, "candidates": cands, "candidates_generated_at": cand_gen, "problems": problems[:20],
+    }
+    tmp = COMMUNITY_LIVE_CACHE_PATH.with_suffix(".tmp")
+    tmp.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, COMMUNITY_LIVE_CACHE_PATH)
+    _COMMUNITY_LIVE["last_error"] = ""
+    STATE.append_log(f"[community] Live list: {len(repos)} entr(ies), {len(cands)} candidate(s) from {slug}@{br}.")
+    return {"ok": True, "cached": False, "fetched_at": doc["fetched_at"], "count": len(repos), "candidates": len(cands)}
+
+
+def kick_community_live() -> None:
+    """Start a background refresh when the cache is stale (never blocks; at most one at a time)."""
+    if not community_live_enabled() or _COMMUNITY_LIVE["fetching"]:
+        return
+    cur = _community_live_cache()
+    if cur and time.time() - float(cur.get("fetched_ts") or 0) < community.LIVE_TTL_SECONDS:
+        return
+    if time.time() - float(_COMMUNITY_LIVE.get("last_attempt") or 0) < _COMMUNITY_LIVE_RETRY:
+        return
+    with _COMMUNITY_LIVE["lock"]:
+        if _COMMUNITY_LIVE["fetching"]:
+            return
+        _COMMUNITY_LIVE["fetching"] = True
+        _COMMUNITY_LIVE["last_attempt"] = time.time()
+
+    def _run() -> None:
+        try:
+            refresh_community_live(force=True)
+        except Exception as exc:  # never let the background thread take anything down
+            _COMMUNITY_LIVE["last_error"] = str(exc)[:300]
+        finally:
+            _COMMUNITY_LIVE["fetching"] = False
+
+    threading.Thread(target=_run, name="community-live", daemon=True).start()
+
+
+def community_list_source() -> str:
+    return "live" if community_live_enabled() and _community_live_cache() else "bundled"
+
+
+def load_community_candidates() -> tuple[list[dict[str, Any]], str, str]:
+    """(candidates, generated_at, source) from the live cache, else the bundled candidates.json."""
+    live = _community_live_cache() if community_live_enabled() else None
+    if live:
+        rows, gen, src = live.get("candidates") or [], str(live.get("candidates_generated_at") or ""), "live"
+    else:
+        path = ROOT / community.CANDIDATES_REL
+        if not path.exists():
+            path = ROOT / community.UI_CANDIDATES_REL
+        try:
+            doc, _p = community.sanitize_candidates_doc(path.read_text(encoding="utf-8"))
+            rows, gen, src = doc["candidates"], doc["generated_at"], "bundled"
+        except OSError:
+            rows, gen, src = [], "", "none"
+    with STATE.lock:
+        skip = {str(r.get("repo", "")).lower() for r in STATE.config.get("tracked_repos", []) if isinstance(r, dict)}
+    skip |= {str(e.get("repo", "")).lower() for e in load_community_entries()}
+    return [c for c in rows if c["repo"].lower() not in skip], gen, src
+
+
+def load_community_entries() -> list[dict[str, Any]]:
+    """Entries from the live cache when enabled and fresh enough, else community/repos.json (ui/ copy fallback)."""
+    if community_live_enabled():
+        live = _community_live_cache()
+        if live and isinstance(live.get("repos"), list):
+            return [dict(e) for e in live["repos"] if isinstance(e, dict)]
+    return load_bundled_community_entries()
+
+
+def load_bundled_community_entries() -> list[dict[str, Any]]:
+    """Entries from community/repos.json (falls back to ui/community/repos.json), cached by mtime."""
+    path = _community_list_path()
+    try:
+        st = path.stat()
+        key = (str(path), st.st_mtime_ns, st.st_size)
+    except OSError:
+        _COMMUNITY_CACHE.update(key=None, entries=[], error="", path="")
+        return []
+    if _COMMUNITY_CACHE.get("key") != key:
+        try:
+            entries = community.parse_document(path.read_text(encoding="utf-8"))
+            _COMMUNITY_CACHE.update(key=key, entries=[e for e in entries if isinstance(e, dict)], error="", path=str(path))
+        except (OSError, ValueError) as exc:
+            _COMMUNITY_CACHE.update(key=key, entries=[], error=str(exc), path=str(path))
+    return list(_COMMUNITY_CACHE["entries"])
+
+
+def _community_license_check(spdx: str) -> tuple[bool, str]:
+    return license_compat_verdict(spdx)
+
+
+def community_catalog_rows(include_pending: bool = False) -> list[dict[str, Any]]:
+    kick_community_live()
+    with STATE.lock:
+        curated = [dict(r) for r in STATE.config.get("tracked_repos", []) if isinstance(r, dict)]
+    return community.merge_into_catalog(curated, load_community_entries(), _community_license_check, include_pending=include_pending)
+
+
+def community_repo_row(slug: str) -> dict[str, Any] | None:
+    return community.find_entry(community_catalog_rows(), slug)
+
+
+def _community_upstream() -> str:
+    """GitHub owner/repo that receives community submissions ('' when not a GitHub repo)."""
+    up, _br = _resolve_launcher_upstream()
+    return community.try_normalize(up) or community.DEFAULT_UPSTREAM
+
+
+def get_community_state() -> dict[str, Any]:
+    kick_community_live()
+    entries = load_community_entries()
+    up = _community_upstream()
+    cands, cand_gen, cand_src = load_community_candidates()
+    live = _community_live_cache() if community_live_enabled() else None
+    slug, br = _community_live_target()
+    return {
+        "candidates": cands,
+        "candidates_generated_at": cand_gen,
+        "candidates_source": cand_src,
+        "live": {
+            "enabled": community_live_enabled(),
+            "source": community_list_source(),
+            "upstream": slug,
+            "branch": br,
+            "urls": community.raw_list_urls(slug, br),
+            "fetched_at": (live or {}).get("fetched_at", ""),
+            "fetching": bool(_COMMUNITY_LIVE["fetching"]),
+            "error": _COMMUNITY_LIVE.get("last_error", ""),
+            "ttl_hours": community.LIVE_TTL_SECONDS // 3600,
+        },
+        "ok": True,
+        "entries": community.sort_entries(entries),
+        "rows": community_catalog_rows(),
+        "accepted": sum(1 for e in entries if e.get("status") == "accepted"),
+        "pending": sum(1 for e in entries if e.get("status") == "pending"),
+        "error": _COMMUNITY_CACHE.get("error", ""),
+        "upstream": up,
+        "new_issue_url": f"https://github.com/{up}/issues/new?template={community.ISSUE_TEMPLATE}" if up else "",
+        "edition_name": STATE.config.get("edition_name", "ViceDeck"),
+    }
+
+
+def community_share(body: dict[str, Any]) -> dict[str, Any]:
+    """Build share payloads (prefilled issue URL, JSON snippet, CLI line) for one or more repos."""
+    raw: list[Any] = list(body.get("repos") or [])
+    if body.get("text"):
+        raw.extend(c["repo"] for c in _extract_repo_slugs(str(body.get("text") or ""), None))
+    by = str(body.get("submitted_by") or "").strip() or str(CHAT_HUB.store.get("handle", "") if "CHAT_HUB" in globals() else "").strip() or "anonymous"
+    with STATE.lock:
+        tracked = {str(r.get("repo", "")).lower(): r for r in STATE.config.get("tracked_repos", []) if isinstance(r, dict)}
+    up = _community_upstream()
+    items: list[dict[str, Any]] = []
+    errors: list[str] = []
+    seen: set[str] = set()
+    for item in raw[:25]:
+        slug = community.try_normalize(item.get("repo") if isinstance(item, dict) else item)
+        if not slug:
+            errors.append(f"Skipped '{str(item)[:80]}': not a GitHub owner/repo.")
+            continue
+        if slug.lower() in seen:
+            continue
+        seen.add(slug.lower())
+        local = tracked.get(slug.lower(), {})
+        note = str(body.get("note") or "").strip() or str(local.get("notes") or local.get("tag") or "")
+        # License only from the submitter: local watchlist entries may carry an inferred default.
+        lic = str(body.get("license") or "").strip()
+        try:
+            entry = community.make_entry(
+                slug, by, note or "Community submission",
+                family=str(body.get("family") or local.get("family") or ""),
+                vendor=str(body.get("vendor") or local.get("vendor") or "") if str(body.get("vendor") or local.get("vendor") or "") in community.VENDORS else "",
+                category=str(body.get("category") or local.get("category") or "") if str(body.get("category") or local.get("category") or "") in community.CATEGORIES else "",
+                license=lic if re.match(r"^[A-Za-z0-9.+-]{1,64}$", lic) else "",
+            )
+        except community.CommunityError as exc:
+            errors.append(f"{slug}: {exc}")
+            continue
+        payload = community.share_payload(up, entry)
+        payload["already_listed"] = bool(community.find_entry(load_community_entries(), slug))
+        items.append(payload)
+    if not items:
+        return {"ok": False, "error": "; ".join(errors) or "Select or drop at least one GitHub repo to share."}
+    help_txt = "" if up else (
+        "No GitHub upstream is set, so there is no repo to open an issue on. Set it in Settings -> App, Updates & Edition "
+        "(Main ViceDeck Upstream Repo) or in the Fork dialog; meanwhile copy the JSON snippet or CLI line into a PR."
+    )
+    return {"ok": True, "upstream": up, "items": items, "errors": errors, "needs_upstream": not up, "help": help_txt}
+
+
+def set_fork_upstream(body: dict[str, Any]) -> dict[str, Any]:
+    """Point Restart-to-Update at a fork: validate a GitHub URL/slug and store it as launcher_upstream."""
+    raw = str(body.get("upstream") or body.get("url") or "").strip()
+    norm = _normalize_upstream_slug(raw)
+    slug = community.try_normalize(norm)
+    if not slug:
+        return {"ok": False, "error": f"'{raw[:120]}' is not a GitHub repository. Paste https://github.com/<you>/<repo> or <you>/<repo>."}
+    branch = str(body.get("branch") or "").strip()
+    if branch and not SAFE_GIT_NAME_RE.match(branch):
+        return {"ok": False, "error": "Invalid branch name."}
+    edition = re.sub(r"[\x00-\x1f\x7f]", "", str(body.get("edition_name") or "")).strip()[:64]
+    with STATE.lock:
+        STATE.config["launcher_upstream"] = slug
+        if branch:
+            STATE.config["launcher_branch"] = branch
+        if edition:
+            STATE.config["edition_name"] = edition
+        STATE.save_config()
+        ed = STATE.config.get("edition_name", "ViceDeck")
+        br = STATE.config.get("launcher_branch", "main") or "main"
+    STATE.append_log(f"[fork] Restart-to-Update now follows {slug}@{br} (edition '{ed}').")
+    _COMMUNITY_LIVE["last_attempt"] = 0.0  # new upstream: fetch its live community list right away
+    return {
+        "ok": True,
+        "upstream": slug,
+        "branch": br,
+        "edition_name": ed,
+        "fork_url": f"https://github.com/{slug}/fork",
+        "message": f"Edition: {ed} · following {slug} ({br}). Restart to Update now pulls from your fork.",
+        "state": STATE.snapshot(),
     }
 
 
@@ -6030,7 +7252,29 @@ class ChatHub:
                 "peers": list(by_url.values()),
                 "messages_by_room": self.store.get("messages_by_room", {}),
                 "has_mesh_secret": bool(STATE.get_mesh_secret()),
+                "mesh": self._mesh_status(p2p_port),
             }
+
+    def _mesh_status(self, p2p_port: int) -> dict[str, Any]:
+        """Node addresses to share + mesh health for the Messages tab (no secrets)."""
+        cands = [_get_local_ip()]
+        if os.environ.get("VICEDECK_MASK_IP") != "1":
+            try:
+                cands += socket.gethostbyname_ex(socket.gethostname())[2]
+            except Exception:
+                pass
+        cands.append("127.0.0.1")
+        mp = STATE.config.get("multiplayer") or {}
+        return {
+            "secret_set": bool(STATE.get_mesh_secret()),
+            "p2p_listening": STATE.p2p_server is not None,
+            "p2p_port": p2p_port,
+            "udp_discovery": bool(mp.get("udp_discovery", True)),
+            "udp_port": 18429,
+            "addresses": p2p_mesh.shareable_addresses(cands, p2p_port),
+            "trusted_count": len([p for p in self.store.get("peers", []) if p.get("url")]),
+            "relay": "one-hop",
+        }
 
     def set_handle(self, handle: str) -> dict[str, Any]:
         h = handle.strip()[:32]
@@ -6085,16 +7329,46 @@ class ChatHub:
 
     def _relay_message(self, msg: dict[str, Any]) -> None:
         # Relay only to trusted peers (added manually or approved). UDP-discovered peers are display-only.
+        # One hop: receivers never re-relay, so every pair of friends must add each other.
         with self.lock:
-            urls = [p["url"] for p in self.store.get("peers", []) if p.get("url")]
-        if not urls:
+            targets = [(p["url"], str(p.get("name") or p["url"])) for p in self.store.get("peers", []) if p.get("url")]
+            msg["delivery"] = p2p_mesh.new_delivery(len(targets))
+            payload = p2p_mesh.strip_local_fields(msg)
+        if not targets:
             return
 
         def send_all() -> None:
-            for u in urls:
-                STATE.send_peer_message(u, msg)
+            results = []
+            for u, name in targets:
+                r = STATE.send_peer_message_detail(u, payload)
+                r["name"] = name
+                results.append(r)
+            summary = p2p_mesh.finish_delivery(len(targets), results)
+            with self.lock:
+                msg["delivery"] = summary
+                try:
+                    self._save()
+                except Exception:
+                    pass
+            STATE.broadcast("chat_delivery", {"id": msg.get("id"), "room_id": msg.get("room_id"), "delivery": summary})
 
         threading.Thread(target=send_all, daemon=True).start()
+
+    def test_peer(self, url: str) -> dict[str, Any]:
+        """Connection test for the Messages tab: signed ping, latency, and the stored peer's online flag."""
+        res = STATE.ping_peer_detail(url)
+        with self.lock:
+            for p in self.store.get("peers", []):
+                if res.get("url") and p.get("url") == res["url"]:
+                    p["online"] = bool(res.get("ok"))
+                    p["latency_ms"] = res.get("latency_ms")
+                    p["last_test"] = int(time.time())
+                    p["last_error"] = "" if res.get("ok") else str(res.get("error") or "")[:160]
+                    self._save()
+                    break
+        snap = self.snapshot()
+        snap["test"] = res
+        return snap
 
     @staticmethod
     def _sanitize_message(raw_msg: dict[str, Any]) -> dict[str, Any]:
@@ -6249,6 +7523,7 @@ class P2PHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _reject_404(self) -> None:
+        self.close_connection = True  # any request body is left unread
         self._send_json(404, {"ok": False, "error": "Not available on P2P endpoint"})
 
     def do_GET(self) -> None:
@@ -6262,6 +7537,7 @@ class P2PHandler(BaseHTTPRequestHandler):
                 "peer": CHAT_HUB.store.get("handle") or "Pilot",
                 "peer_id": CHAT_HUB.store.get("peer_id") or "",
                 "p2p_port": STATE.get_p2p_port(),
+                "secret_required": bool(STATE.get_mesh_secret()),
             })
         return self._reject_404()
 
@@ -6283,6 +7559,7 @@ class P2PHandler(BaseHTTPRequestHandler):
             if length < 0:
                 return self._send_json(400, {"ok": False, "error": "Invalid Content-Length"})
             if length > self.MAX_BODY_BYTES:
+                self.close_connection = True  # body left unread
                 return self._send_json(413, {"ok": False, "error": "Payload too large (max 65536 bytes)"})
             raw_bytes = self.rfile.read(length) if length > 0 else b""
         else:
@@ -6615,7 +7892,7 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path
         if path == "/api/health":
-            return self._send_json(200, {"ok": True, "status": STATE.status, "tray_active": STATE.tray_active, "dev_mode": DEV_MODE})
+            return self._send_json(200, {"ok": True, "status": STATE.status, "tray_active": STATE.tray_active, "dev_mode": DEV_MODE, "version": installed_launcher_version(), "boot_id": BOOT_ID, "update_phase": updater.read_update_status(ROOT).get("phase", "")})
         if path == "/api/milestones":
             return self._send_json(200, {"ok": True, "milestones": load_milestones(), "git_info": get_launcher_git_info()})
         if path == "/api/state":
@@ -6634,10 +7911,17 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json(200, {"ok": True, "approvals": load_approvals()})
         if path == "/api/workshop/curated":
             return self._send_json(200, get_curated_catalog())
+        if path == "/api/community/repos":
+            return self._send_json(200, get_community_state())
+        if path == "/api/megafork/recipe":
+            res = get_living_megafork_recipe()
+            return self._send_json(200 if res.get("ok") else 500, res)
         if path == "/api/mods/warehouse":
             return self._send_json(200, list_mods_warehouse())
         if path == "/api/preflight":
             return self._send_json(200, run_preflight())
+        if path == "/api/setup/guide":
+            return self._send_json(200, build_setup_guide())
         if path == "/api/diagnostics/bundle":
             preflight = run_preflight()
             with STATE.lock:
@@ -6669,9 +7953,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json(200, {"ok": True, **status})
         if path == "/api/updates/status":
             return self._send_json(200, UPDATE_SENSOR.status_payload())
+        if path == "/api/launcher/update-status":
+            return self._send_json(200, update_status_payload())
         if path == "/api/launcher/update-check":
             q_chan = (parse_qs(parsed.query).get("channel") or [""])[0]
-            lu = check_launcher_update(q_chan)
+            lu = check_launcher_update_serialized(q_chan)
             with STATE.lock:
                 STATE.launcher_update_info = lu
             return self._send_json(200, lu)
@@ -6806,6 +8092,8 @@ class Handler(BaseHTTPRequestHandler):
             if os.name == "nt":
                 subprocess.Popen(["explorer", item["path"]])
             return self._send_json(200, {"ok": True, "path": item["path"]})
+        if path == "/api/setup/check-exe":
+            return self._send_json(200, setup_guide.assess_game_exe(str(body.get("path") or ""), ROOT))
         if path == "/api/paths":
             with STATE.lock:
                 if body.get("workspace_dir"):
@@ -6879,36 +8167,38 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/workshop/import-repos":
             res = import_watched_repos(str(body.get("text", "")), list(body.get("repos") or []), bool(body.get("pin", False)))
             return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/community/share":
+            res = community_share(body)
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/community/fork-upstream":
+            res = set_fork_upstream(body)
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/community/refresh":
+            res = refresh_community_live(force=bool(body.get("force", True)))
+            return self._send_json(200, {**res, "state": get_community_state()})
+        if path == "/api/community/live":
+            with STATE.lock:
+                ap = STATE.config.setdefault("app_prefs", {})
+                ap["community_live_list"] = bool(body.get("enabled", True))
+                STATE.save_config()
+            return self._send_json(200, {"ok": True, "state": get_community_state()})
         if path == "/api/workshop/pin-repo":
             res = toggle_pin_repo(str(body.get("repo", "")), body.get("pinned"))
             return self._send_json(200 if res.get("ok") else 400, res)
         if path == "/api/launcher/self-update":
-            res = apply_launcher_self_update(
-                str(body.get("upstream", "")),
-                str(body.get("branch", "")),
-                bool(body.get("restart", True)),
-                bool(body.get("dry_run", False)),
-                bool(body.get("restart_only", False)),
-                str(body.get("channel", "")),
-            )
-            return self._send_json(200 if res.get("ok") else 400, res)
+            code, res = run_guarded_update("self-update", body)
+            return self._send_json(code, res)
         if path == "/api/launcher/self-update-zip":
-            res = apply_launcher_zip_upload(
-                str(body.get("filename", "vicedeck-update.zip")),
-                str(body.get("content_b64", "")),
-                bool(body.get("restart", True)),
-            )
-            return self._send_json(200 if res.get("ok") else 400, res)
+            code, res = run_guarded_update("zip", body)
+            return self._send_json(code, res)
         if path == "/api/launcher/rollback":
-            backup_id = str(body.get("backup_id", "") or "")
-            restart = bool(body.get("restart", False))
-            res = updater.rollback_last_update(ROOT, PROTECTED_USER_PATHS, backup_id)
-            if not res.get("ok"):
-                return self._send_json(400, res)
-            STATE.append_log(f"[self-update] Rolled back to backup '{res.get('backup_id')}'.")
-            if restart:
-                _schedule_launcher_restart()
-            return self._send_json(200, {**res, "restarting": restart})
+            code, res = run_guarded_update("rollback", body)
+            return self._send_json(code, res)
+        if path == "/api/launcher/update-status/ack":
+            return self._send_json(200, ack_update_status())
+        if path == "/api/launcher/update-feed":
+            res = set_update_feed(str(body.get("feed", "")))
+            return self._send_json(200 if res.get("ok") else 400, res)
         if path == "/api/crash/dismiss":
             with STATE.lock:
                 STATE.last_crash = None
@@ -6990,6 +8280,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json(200 if res.get("ok") else 400, res)
         if path == "/api/updates/dismiss":
             return self._send_json(200, UPDATE_SENSOR.dismiss(str(body.get("id", ""))))
+        if path == "/api/megafork/living":
+            res = build_living_megafork(
+                str(body.get("family", "victory")),
+                bool(body.get("dry_run", True)),
+                str(body.get("vendor", "") or ""),
+                bool(body.get("auto_build", False)),
+            )
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/megafork/living/settings":
+            return self._send_json(200, set_living_megafork_settings(body if isinstance(body, dict) else {}))
         if path == "/api/megafork/build":
             res = build_megafork(
                 str(body.get("name", "My Custom MegaFork")),
@@ -7139,6 +8439,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json(200 if res.get("ok") else 400, res)
         if path == "/api/chat/peers":
             peer_action = str(body.get("action") or "add").strip().lower()
+            if peer_action == "test":
+                res = CHAT_HUB.test_peer(str(body.get("url", "")))
+                return self._send_json(200, res)
             if peer_action == "approve":
                 res = CHAT_HUB.approve_peer(str(body.get("url", "")), str(body.get("name", "")))
             elif peer_action == "remove" or body.get("remove_id"):
@@ -7580,6 +8883,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/runtime/download-release":
             res = STATE.download_runtime_release(str(body.get("runtime_id") or STATE.config.get("active_runtime", "")))
             return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/runtime/find-downloadable":
+            return self._send_json(200, find_downloadable_runtime(str(body.get("exclude") or STATE.config.get("active_runtime", ""))))
         if path == "/api/runtime/build":
             rt = STATE.get_runtime(body.get("runtime_id"))
             return self._send_json(200, start_background_job(f"build:{rt['id']}", ["cargo", "build", *rt.get("build_args", [])], _resolve_path(rt["repo_path"])))
@@ -7638,6 +8943,7 @@ def _start_boot_health_marker(port: int, min_uptime: float = BOOT_HEALTHY_MIN_UP
             if served and time.monotonic() - started >= min_uptime:
                 if updater.mark_boot_healthy(ROOT):
                     STATE.append_log("[self-update] Boot health confirmed; pending update marked healthy.")
+                on_boot_health_confirmed()
                 return
             if STATE._stop_event.wait(0.5):
                 return
@@ -7663,6 +8969,7 @@ def main() -> None:
         updater.wait_for_pid_exit(args.wait_pid, timeout=6.0)
     STATE.port = args.port
     init_session_token()
+    init_update_status_on_boot()
     TRAY.start()
     UPDATE_SENSOR.start()
     threading.Thread(target=STATE._ui_watch_loop, daemon=True).start()

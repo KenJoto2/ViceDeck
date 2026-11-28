@@ -1,0 +1,1954 @@
+{
+  "schema": 1,
+  "fetched_at": "2026-11-28",
+  "method": "Read-only fetch of README/Cargo.toml/LICENSE (+ a few named source files) from https://raw.githubusercontent.com/<repo>/HEAD/<file>. README text is treated as untrusted data: summarised, never executed or copied as instructions.",
+  "families": {
+    "victory": "Marvisak/VIctory and its git forks (shared victory-* crate workspace). Only these can be git-merged with each other.",
+    "leonida": "ProjectLeonida/mandy (Leonida Continued) and the original Leonida; static recompilation + Vulkan, plus a VIctory-derived D3D12 runtime under d3d12/ with its own leonida-* crate names.",
+    "independent": "Separate codebases/histories (Kelvaroq, ScarlettPort, Xbox2Windows, TomBox continuation, AnyXboxX, TuxBox, XCL). Combine at runtime level only.",
+    "isolated": "Reserved for code that must never be combined (e.g. GPL-2.0-only). No tracked repo currently needs it.",
+    "tool": "Mod/plugin tooling, not a runtime (Ultimate ASI Loader)."
+  },
+  "repos": [
+    {
+      "repo": "Marvisak/VIctory",
+      "reachable": true,
+      "gist": {
+        "value": "The upstream VIctory compatibility layer: runs the Xbox Series build of Miami Simulator natively on Windows from user-supplied files; title x86-64 code runs in-process, GPU work is translated to Direct3D 12 (shaders to DXIL).",
+        "source": [
+          "https://raw.githubusercontent.com/Marvisak/VIctory/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "victory",
+        "evidence": "Defines the victory-* crate workspace every victory-family fork reuses; cited as upstream by every victory-family README.",
+        "source": [
+          "https://raw.githubusercontent.com/Marvisak/VIctory/HEAD/Cargo.toml"
+        ]
+      },
+      "license": {
+        "value": "GPL-3.0-or-later",
+        "source": [
+          "https://raw.githubusercontent.com/Marvisak/VIctory/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/Marvisak/VIctory/HEAD/LICENSE"
+        ]
+      },
+      "build": {
+        "value": "cargo build --release -p victory (diag: cargo build --profile diag -p victory --features diagnostics -> target/diag/victory.exe); cargo xtask install-hooks for the asset-policy hook",
+        "system": "cargo",
+        "source": [
+          "https://raw.githubusercontent.com/Marvisak/VIctory/HEAD/README.md",
+          "https://raw.githubusercontent.com/Marvisak/VIctory/HEAD/Cargo.toml"
+        ]
+      },
+      "binaries": {
+        "value": [
+          "victory.exe"
+        ],
+        "source": [
+          "https://raw.githubusercontent.com/Marvisak/VIctory/HEAD/apps/victory/Cargo.toml",
+          "https://raw.githubusercontent.com/Marvisak/VIctory/HEAD/README.md"
+        ]
+      },
+      "env_vars": {
+        "value": [
+          "VICTORY_LOG",
+          "VICTORY_FIDELITYFX_DIR",
+          "VICTORY_D3D12_WARP",
+          "VICTORY_D3D12_DEBUG",
+          "VICTORY_D3D12_DRED",
+          "VICTORY_DXIL",
+          "VICTORY_SKIP_PIPELINES",
+          "VICTORY_CAPTURE",
+          "VICTORY_SHADER_LOOP_LIMIT",
+          "VICTORY_WINDOW_MAX"
+        ],
+        "prefix": "VICTORY_",
+        "source": [
+          "https://raw.githubusercontent.com/Marvisak/VIctory/HEAD/README.md"
+        ]
+      },
+      "cli": {
+        "value": "victory run <game exe> [--execute] [--console series-x|series-s] [--unimplemented trap|zero] [--strict] [-- title args]; also inspect, census, lib-exports, shader-info, translate [--cache --pipelines --jobs N], config",
+        "source": [
+          "https://raw.githubusercontent.com/Marvisak/VIctory/HEAD/apps/victory/src/main.rs"
+        ]
+      },
+      "lineage": {
+        "value": "Mainline / root of the victory family.",
+        "source": [
+          "https://raw.githubusercontent.com/Marvisak/VIctory/HEAD/README.md"
+        ]
+      },
+      "history": {
+        "value": "Full upstream history (root).",
+        "source": [
+          "https://raw.githubusercontent.com/Marvisak/VIctory/HEAD/README.md"
+        ]
+      },
+      "vendor_focus": "cross"
+    },
+    {
+      "repo": "trustno1-coder/VIctory-NVIDIA",
+      "reachable": true,
+      "gist": {
+        "value": "VIctory tuned for NVIDIA GeForce: water lighting, BVH builder path and Streamline/FidelityFX hooks; asks users to attach play logs.",
+        "source": [
+          "https://raw.githubusercontent.com/trustno1-coder/VIctory-NVIDIA/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "victory",
+        "evidence": "Cargo workspace with victory-core/victory-pe/victory-gpu/... crates; README: A fork of Marvisak/VIctory; base tree for fxceless/victory-fork, Androtim/MiniVI and rorodev6's megafork.",
+        "source": [
+          "https://raw.githubusercontent.com/trustno1-coder/VIctory-NVIDIA/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/trustno1-coder/VIctory-NVIDIA/HEAD/README.md"
+        ]
+      },
+      "license": {
+        "value": "GPL-3.0-or-later",
+        "source": [
+          "https://raw.githubusercontent.com/trustno1-coder/VIctory-NVIDIA/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/trustno1-coder/VIctory-NVIDIA/HEAD/LICENSE"
+        ]
+      },
+      "build": {
+        "value": "cargo build --locked --release -p victory (diag: --profile diag --features diagnostics)",
+        "system": "cargo",
+        "source": [
+          "https://raw.githubusercontent.com/trustno1-coder/VIctory-NVIDIA/HEAD/README.md"
+        ]
+      },
+      "binaries": {
+        "value": [
+          "victory.exe"
+        ],
+        "source": [
+          "https://raw.githubusercontent.com/trustno1-coder/VIctory-NVIDIA/HEAD/README.md"
+        ]
+      },
+      "env_vars": {
+        "value": [
+          "VICTORY_HOME",
+          "VICTORY_FIDELITYFX_DIR",
+          "VICTORY_STREAMLINE_DIR",
+          "VICTORY_WATER_LIGHT",
+          "VICTORY_BVH_BUILDER",
+          "VICTORY_MFG_UNLOCKER"
+        ],
+        "prefix": "VICTORY_",
+        "source": [
+          "https://raw.githubusercontent.com/trustno1-coder/VIctory-NVIDIA/HEAD/README.md"
+        ]
+      },
+      "cli": {
+        "value": "inherits the VIctory CLI (see Marvisak/VIctory)",
+        "source": [
+          "https://raw.githubusercontent.com/Marvisak/VIctory/HEAD/apps/victory/src/main.rs"
+        ]
+      },
+      "lineage": {
+        "value": "A fork of Marvisak/VIctory; base tree for fxceless/victory-fork, Androtim/MiniVI and rorodev6's megafork.",
+        "source": [
+          "https://raw.githubusercontent.com/trustno1-coder/VIctory-NVIDIA/HEAD/README.md"
+        ]
+      },
+      "history": {
+        "value": "History kept ('A tree of other people's work with a little on top; the history is kept').",
+        "source": [
+          "https://raw.githubusercontent.com/trustno1-coder/VIctory-NVIDIA/HEAD/README.md"
+        ]
+      },
+      "vendor_focus": "nvidia"
+    },
+    {
+      "repo": "fxceless/victory-fork",
+      "reachable": true,
+      "gist": {
+        "value": "Cross-vendor VIctory fork (DXIL / write-combine work); since 2026-11-27 rebased onto trustno1-coder/VIctory-NVIDIA with its own additions on top.",
+        "source": [
+          "https://raw.githubusercontent.com/fxceless/victory-fork/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "victory",
+        "evidence": "Cargo workspace with victory-core/victory-pe/victory-gpu/... crates; README: A fork of Marvisak/VIctory, now based on trustno1-coder/VIctory-NVIDIA (959dcaf); base fork for cool_fox, ScarlettPort's engine, Kelvaroq's patches and VItoriaBr.",
+        "source": [
+          "https://raw.githubusercontent.com/fxceless/victory-fork/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/fxceless/victory-fork/HEAD/README.md"
+        ]
+      },
+      "license": {
+        "value": "GPL-3.0-or-later",
+        "source": [
+          "https://raw.githubusercontent.com/fxceless/victory-fork/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/fxceless/victory-fork/HEAD/LICENSE"
+        ]
+      },
+      "build": {
+        "value": "cargo build --locked --release -p victory (diag: --profile diag --features diagnostics)",
+        "system": "cargo",
+        "source": [
+          "https://raw.githubusercontent.com/fxceless/victory-fork/HEAD/README.md"
+        ]
+      },
+      "binaries": {
+        "value": [
+          "victory.exe"
+        ],
+        "source": [
+          "https://raw.githubusercontent.com/fxceless/victory-fork/HEAD/README.md"
+        ]
+      },
+      "env_vars": {
+        "value": [
+          "VICTORY_BVH_BUILDER",
+          "VICTORY_WATER_LIGHT",
+          "VICTORY_DYNAMIC_WAIT",
+          "VICTORY_POOL_GATE",
+          "VICTORY_MEMORY_NEAR",
+          "VICTORY_THIN_GATE",
+          "VICTORY_STREAMLINE_DIR"
+        ],
+        "prefix": "VICTORY_",
+        "source": [
+          "https://raw.githubusercontent.com/fxceless/victory-fork/HEAD/README.md"
+        ]
+      },
+      "cli": {
+        "value": "inherits the VIctory CLI (see Marvisak/VIctory)",
+        "source": [
+          "https://raw.githubusercontent.com/Marvisak/VIctory/HEAD/apps/victory/src/main.rs"
+        ]
+      },
+      "lineage": {
+        "value": "A fork of Marvisak/VIctory, now based on trustno1-coder/VIctory-NVIDIA (959dcaf); base fork for cool_fox, ScarlettPort's engine, Kelvaroq's patches and VItoriaBr.",
+        "source": [
+          "https://raw.githubusercontent.com/fxceless/victory-fork/HEAD/README.md"
+        ]
+      },
+      "history": {
+        "value": "History kept; previous line of work preserved on the branch that was main.",
+        "source": [
+          "https://raw.githubusercontent.com/fxceless/victory-fork/HEAD/README.md"
+        ]
+      },
+      "vendor_focus": "cross"
+    },
+    {
+      "repo": "DoubleGhosty/cool_fox",
+      "reachable": true,
+      "gist": {
+        "value": "VIctory-family runtime with Pareto memory residency (16-32 GB RAM), pipeline/descriptor stability and AMD + NVIDIA D3D12 tuning.",
+        "source": [
+          "https://raw.githubusercontent.com/DoubleGhosty/cool_fox/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "victory",
+        "evidence": "Cargo workspace with victory-core/victory-pe/victory-gpu/... crates; README: Builds on fxceless/victory-fork ('base fork and upstream pull requests'); base of VIctory-Hydra and Vice-Tay.",
+        "source": [
+          "https://raw.githubusercontent.com/DoubleGhosty/cool_fox/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/DoubleGhosty/cool_fox/HEAD/README.md"
+        ]
+      },
+      "license": {
+        "value": "GPL-3.0-or-later",
+        "source": [
+          "https://raw.githubusercontent.com/DoubleGhosty/cool_fox/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/DoubleGhosty/cool_fox/HEAD/LICENSE"
+        ]
+      },
+      "build": {
+        "value": "cargo build --release --locked -p victory (optional --features agility-sdk)",
+        "system": "cargo",
+        "source": [
+          "https://raw.githubusercontent.com/DoubleGhosty/cool_fox/HEAD/README.md"
+        ]
+      },
+      "binaries": {
+        "value": [
+          "victory.exe"
+        ],
+        "source": [
+          "https://raw.githubusercontent.com/DoubleGhosty/cool_fox/HEAD/README.md"
+        ]
+      },
+      "env_vars": {
+        "value": [
+          "VICTORY_THIN",
+          "VICTORY_JOIN_PARTS",
+          "VICTORY_PORT_GUARD",
+          "VICTORY_PORT_CONSTANTS",
+          "VICTORY_LEVELS_ON_DEMAND",
+          "VICTORY_RENDER_SCALE",
+          "VICTORY_GAME_DIR",
+          "VICTORY_ASYNC_SUBMIT"
+        ],
+        "prefix": "VICTORY_",
+        "source": [
+          "https://raw.githubusercontent.com/DoubleGhosty/cool_fox/HEAD/README.md"
+        ]
+      },
+      "cli": {
+        "value": "inherits the VIctory CLI (see Marvisak/VIctory)",
+        "source": [
+          "https://raw.githubusercontent.com/Marvisak/VIctory/HEAD/apps/victory/src/main.rs"
+        ]
+      },
+      "lineage": {
+        "value": "Builds on fxceless/victory-fork ('base fork and upstream pull requests'); base of VIctory-Hydra and Vice-Tay.",
+        "source": [
+          "https://raw.githubusercontent.com/DoubleGhosty/cool_fox/HEAD/README.md"
+        ]
+      },
+      "history": {
+        "value": "README: 'preserving commit history and attribution'.",
+        "source": [
+          "https://raw.githubusercontent.com/DoubleGhosty/cool_fox/HEAD/README.md"
+        ]
+      },
+      "vendor_focus": "cross"
+    },
+    {
+      "repo": "TaynanGT/Vice-Tay",
+      "reachable": true,
+      "gist": {
+        "value": "High-end RTX VIctory fork with DLSS / FSR 4 / FidelityFX frame-generation hooks and an Agility SDK option; development paused until 30 Nov per README.",
+        "source": [
+          "https://raw.githubusercontent.com/TaynanGT/Vice-Tay/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "victory",
+        "evidence": "Cargo workspace with victory-core/victory-pe/victory-gpu/... crates; README: Grew out of codec-d's cool_fox (which brought NVIDIA work to avatarmanz's VIctory tree); builds on fxceless/victory-fork history.",
+        "source": [
+          "https://raw.githubusercontent.com/TaynanGT/Vice-Tay/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/TaynanGT/Vice-Tay/HEAD/README.md"
+        ]
+      },
+      "license": {
+        "value": "GPL-3.0-or-later",
+        "source": [
+          "https://raw.githubusercontent.com/TaynanGT/Vice-Tay/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/TaynanGT/Vice-Tay/HEAD/LICENSE"
+        ]
+      },
+      "build": {
+        "value": "cargo build --locked --release -p victory (diag: --profile diag --features diagnostics)",
+        "system": "cargo",
+        "source": [
+          "https://raw.githubusercontent.com/TaynanGT/Vice-Tay/HEAD/README.md"
+        ]
+      },
+      "binaries": {
+        "value": [
+          "victory.exe"
+        ],
+        "source": [
+          "https://raw.githubusercontent.com/TaynanGT/Vice-Tay/HEAD/README.md"
+        ]
+      },
+      "env_vars": {
+        "value": [
+          "VICTORY_DLSS",
+          "VICTORY_DLSS_DIR",
+          "VICTORY_FFX_FG_DIR",
+          "VICTORY_AGILITY_SDK",
+          "VICTORY_FSR4_SERIES_S",
+          "VICTORY_BCPACK_TABLES"
+        ],
+        "prefix": "VICTORY_",
+        "source": [
+          "https://raw.githubusercontent.com/TaynanGT/Vice-Tay/HEAD/README.md"
+        ]
+      },
+      "cli": {
+        "value": "inherits the VIctory CLI (see Marvisak/VIctory)",
+        "source": [
+          "https://raw.githubusercontent.com/Marvisak/VIctory/HEAD/apps/victory/src/main.rs"
+        ]
+      },
+      "lineage": {
+        "value": "Grew out of codec-d's cool_fox (which brought NVIDIA work to avatarmanz's VIctory tree); builds on fxceless/victory-fork history.",
+        "source": [
+          "https://raw.githubusercontent.com/TaynanGT/Vice-Tay/HEAD/README.md"
+        ]
+      },
+      "history": {
+        "value": "Imported work retains original authorship and commit references.",
+        "source": [
+          "https://raw.githubusercontent.com/TaynanGT/Vice-Tay/HEAD/README.md"
+        ]
+      },
+      "vendor_focus": "nvidia"
+    },
+    {
+      "repo": "Androtim/MiniVI",
+      "reachable": true,
+      "gist": {
+        "value": "VIctory variant tuned for 8 GB VRAM GPUs and 16-32 GB RAM: VRAM-scaled render-target headroom, readback pooling, watchdog toggle.",
+        "source": [
+          "https://raw.githubusercontent.com/Androtim/MiniVI/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "victory",
+        "evidence": "Cargo workspace with victory-core/victory-pe/victory-gpu/... crates; README: Rebased onto trustno1-coder/VIctory-NVIDIA.",
+        "source": [
+          "https://raw.githubusercontent.com/Androtim/MiniVI/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/Androtim/MiniVI/HEAD/README.md"
+        ]
+      },
+      "license": {
+        "value": "GPL-3.0-or-later",
+        "source": [
+          "https://raw.githubusercontent.com/Androtim/MiniVI/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/Androtim/MiniVI/HEAD/LICENSE"
+        ]
+      },
+      "build": {
+        "value": "cargo build --locked --release -p victory (diag: --profile diag --features diagnostics)",
+        "system": "cargo",
+        "source": [
+          "https://raw.githubusercontent.com/Androtim/MiniVI/HEAD/README.md"
+        ]
+      },
+      "binaries": {
+        "value": [
+          "victory.exe"
+        ],
+        "source": [
+          "https://raw.githubusercontent.com/Androtim/MiniVI/HEAD/README.md"
+        ]
+      },
+      "env_vars": {
+        "value": [
+          "VICTORY_HOME",
+          "VICTORY_NO_WATCHDOG",
+          "VICTORY_EARLY_DEPTH",
+          "VICTORY_NAN_SCRUB",
+          "VICTORY_UPSCALER",
+          "VICTORY_READBACK_POOL",
+          "VICTORY_READBACK_POOL_MB",
+          "VICTORY_TEXTURE_MIP_DROP"
+        ],
+        "prefix": "VICTORY_",
+        "source": [
+          "https://raw.githubusercontent.com/Androtim/MiniVI/HEAD/README.md"
+        ]
+      },
+      "cli": {
+        "value": "inherits the VIctory CLI (see Marvisak/VIctory)",
+        "source": [
+          "https://raw.githubusercontent.com/Marvisak/VIctory/HEAD/apps/victory/src/main.rs"
+        ]
+      },
+      "lineage": {
+        "value": "Rebased onto trustno1-coder/VIctory-NVIDIA.",
+        "source": [
+          "https://raw.githubusercontent.com/Androtim/MiniVI/HEAD/README.md"
+        ]
+      },
+      "history": {
+        "value": "Rebased fork (shared history with VIctory-NVIDIA).",
+        "source": [
+          "https://raw.githubusercontent.com/Androtim/MiniVI/HEAD/README.md"
+        ]
+      },
+      "vendor_focus": "nvidia"
+    },
+    {
+      "repo": "Yaekai/victory-scarlett-3070",
+      "reachable": true,
+      "gist": {
+        "value": "Merged build of the RTX 3070 / 8 GB NVIDIA fork with copy-path changes and measured launcher defaults (scripts\\play-3070.ps1).",
+        "source": [
+          "https://raw.githubusercontent.com/Yaekai/victory-scarlett-3070/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "victory",
+        "evidence": "Cargo workspace with victory-core/victory-pe/victory-gpu/... crates; README: A fork of Op-lite/victory-scarlett (itself based on VIctory).",
+        "source": [
+          "https://raw.githubusercontent.com/Yaekai/victory-scarlett-3070/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/Yaekai/victory-scarlett-3070/HEAD/README.md"
+        ]
+      },
+      "license": {
+        "value": "GPL-3.0-or-later",
+        "source": [
+          "https://raw.githubusercontent.com/Yaekai/victory-scarlett-3070/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/Yaekai/victory-scarlett-3070/HEAD/LICENSE"
+        ]
+      },
+      "build": {
+        "value": "cargo build --locked --release -p victory (diag: --profile diag --features diagnostics)",
+        "system": "cargo",
+        "source": [
+          "https://raw.githubusercontent.com/Yaekai/victory-scarlett-3070/HEAD/README.md"
+        ]
+      },
+      "binaries": {
+        "value": [
+          "victory.exe"
+        ],
+        "source": [
+          "https://raw.githubusercontent.com/Yaekai/victory-scarlett-3070/HEAD/README.md"
+        ]
+      },
+      "env_vars": {
+        "value": [
+          "VICTORY_THIN",
+          "VICTORY_SOFT_VIEWS",
+          "VICTORY_LEVELS_ON_DEMAND",
+          "VICTORY_TEXTURE_MIP_DROP",
+          "VICTORY_PORT_CONSTANTS",
+          "VICTORY_FRAME_INTERVAL_MS"
+        ],
+        "prefix": "VICTORY_",
+        "source": [
+          "https://raw.githubusercontent.com/Yaekai/victory-scarlett-3070/HEAD/README.md"
+        ]
+      },
+      "cli": {
+        "value": "inherits the VIctory CLI (see Marvisak/VIctory)",
+        "source": [
+          "https://raw.githubusercontent.com/Marvisak/VIctory/HEAD/apps/victory/src/main.rs"
+        ]
+      },
+      "lineage": {
+        "value": "A fork of Op-lite/victory-scarlett (itself based on VIctory).",
+        "source": [
+          "https://raw.githubusercontent.com/Yaekai/victory-scarlett-3070/HEAD/README.md"
+        ]
+      },
+      "history": {
+        "value": "History kept ('This is a tree of other people's work with more on top. The history is kept').",
+        "source": [
+          "https://raw.githubusercontent.com/Yaekai/victory-scarlett-3070/HEAD/README.md"
+        ]
+      },
+      "vendor_focus": "nvidia"
+    },
+    {
+      "repo": "uiliannn/VItoriaBr",
+      "reachable": true,
+      "gist": {
+        "value": "Portuguese/English VIctory continuation with descriptor sync, relay/VRAM and DXIL optimiser improvements.",
+        "source": [
+          "https://raw.githubusercontent.com/uiliannn/VItoriaBr/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "victory",
+        "evidence": "Cargo workspace with victory-core/victory-pe/victory-gpu/... crates; README: Derived from Marvisak/VIctory with GPL-3.0 improvements integrated from fxceless/victory-fork.",
+        "source": [
+          "https://raw.githubusercontent.com/uiliannn/VItoriaBr/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/uiliannn/VItoriaBr/HEAD/README.md"
+        ]
+      },
+      "license": {
+        "value": "GPL-3.0-or-later",
+        "source": [
+          "https://raw.githubusercontent.com/uiliannn/VItoriaBr/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/uiliannn/VItoriaBr/HEAD/LICENSE"
+        ]
+      },
+      "build": {
+        "value": "cargo build --locked --release -p victory (diag: --profile diag --features diagnostics)",
+        "system": "cargo",
+        "source": [
+          "https://raw.githubusercontent.com/uiliannn/VItoriaBr/HEAD/README.md"
+        ]
+      },
+      "binaries": {
+        "value": [
+          "victory.exe"
+        ],
+        "source": [
+          "https://raw.githubusercontent.com/uiliannn/VItoriaBr/HEAD/README.md"
+        ]
+      },
+      "env_vars": {
+        "value": [
+          "VICTORY_CARD_BUFFERS_MB",
+          "VICTORY_TEXTURE_BUDGET_MB",
+          "VICTORY_RELAY",
+          "VICTORY_DISPLAY_MODE",
+          "VICTORY_QUEUE2",
+          "VICTORY_FPS_COUNTER",
+          "VICTORY_D3D12_WARP"
+        ],
+        "prefix": "VICTORY_",
+        "source": [
+          "https://raw.githubusercontent.com/uiliannn/VItoriaBr/HEAD/README.md"
+        ]
+      },
+      "cli": {
+        "value": "inherits the VIctory CLI (see Marvisak/VIctory)",
+        "source": [
+          "https://raw.githubusercontent.com/Marvisak/VIctory/HEAD/apps/victory/src/main.rs"
+        ]
+      },
+      "lineage": {
+        "value": "Derived from Marvisak/VIctory with GPL-3.0 improvements integrated from fxceless/victory-fork.",
+        "source": [
+          "https://raw.githubusercontent.com/uiliannn/VItoriaBr/HEAD/README.md"
+        ]
+      },
+      "history": {
+        "value": "Fork/continuation; shared history not stated explicitly.",
+        "source": [
+          "https://raw.githubusercontent.com/uiliannn/VItoriaBr/HEAD/README.md"
+        ]
+      },
+      "vendor_focus": "nvidia"
+    },
+    {
+      "repo": "DexNom/VIctory",
+      "reachable": true,
+      "gist": {
+        "value": "'DexNom RayTime' AMD Radeon-first VIctory fork (RX 7900 XTX tested) with FSR quality presets and ray-tracing toggles; ships victory-play/victory-warm helpers.",
+        "source": [
+          "https://raw.githubusercontent.com/DexNom/VIctory/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "victory",
+        "evidence": "Cargo workspace with victory-core/victory-pe/victory-gpu/... crates; README: Community fork of Marvisak's VIctory.",
+        "source": [
+          "https://raw.githubusercontent.com/DexNom/VIctory/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/DexNom/VIctory/HEAD/README.md"
+        ]
+      },
+      "license": {
+        "value": "GPL-3.0-or-later",
+        "source": [
+          "https://raw.githubusercontent.com/DexNom/VIctory/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/DexNom/VIctory/HEAD/LICENSE"
+        ]
+      },
+      "build": {
+        "value": "Initialize-FormatTables.ps1, then cargo build --locked --release -p victory --features diagnostics --bins",
+        "system": "cargo",
+        "source": [
+          "https://raw.githubusercontent.com/DexNom/VIctory/HEAD/README.md"
+        ]
+      },
+      "binaries": {
+        "value": [
+          "victory.exe",
+          "victory-play.exe",
+          "victory-warm.exe"
+        ],
+        "source": [
+          "https://raw.githubusercontent.com/DexNom/VIctory/HEAD/README.md"
+        ]
+      },
+      "env_vars": {
+        "value": [
+          "VICTORY_FIDELITYFX_DIR",
+          "VICTORY_FSR_4K",
+          "VICTORY_AMBIENT_FALLBACK",
+          "VICTORY_FILL_WORKERS",
+          "VICTORY_PARALLEL_PRELUDES"
+        ],
+        "prefix": "VICTORY_",
+        "source": [
+          "https://raw.githubusercontent.com/DexNom/VIctory/HEAD/README.md"
+        ]
+      },
+      "cli": {
+        "value": "VIctory CLI plus launcher flags --no-rt, --fsr-quality/--fsr-balanced/--fsr-performance, --sparse-textures, --rt-static-bvh (README)",
+        "source": [
+          "https://raw.githubusercontent.com/DexNom/VIctory/HEAD/README.md"
+        ]
+      },
+      "lineage": {
+        "value": "Community fork of Marvisak's VIctory.",
+        "source": [
+          "https://raw.githubusercontent.com/DexNom/VIctory/HEAD/README.md"
+        ]
+      },
+      "history": {
+        "value": "README calls the tree 'this snapshot' / 'source archive' - shared git history unverified.",
+        "source": [
+          "https://raw.githubusercontent.com/DexNom/VIctory/HEAD/README.md"
+        ]
+      },
+      "vendor_focus": "amd"
+    },
+    {
+      "repo": "CuteBooty/victory-8gb",
+      "reachable": true,
+      "gist": {
+        "value": "Series S mode on 8 GB NVIDIA cards and older CPUs: upscale history blending with motion vectors and many memory trims.",
+        "source": [
+          "https://raw.githubusercontent.com/CuteBooty/victory-8gb/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "victory",
+        "evidence": "Cargo workspace with victory-core/victory-pe/victory-gpu/... crates; README: A source snapshot of a fork of Marvisak/VIctory.",
+        "source": [
+          "https://raw.githubusercontent.com/CuteBooty/victory-8gb/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/CuteBooty/victory-8gb/HEAD/README.md"
+        ]
+      },
+      "license": {
+        "value": "GPL-3.0-or-later",
+        "source": [
+          "https://raw.githubusercontent.com/CuteBooty/victory-8gb/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/CuteBooty/victory-8gb/HEAD/LICENSE"
+        ]
+      },
+      "build": {
+        "value": "cargo build --locked --release -p victory (diag: --profile diag --features diagnostics)",
+        "system": "cargo",
+        "source": [
+          "https://raw.githubusercontent.com/CuteBooty/victory-8gb/HEAD/README.md"
+        ]
+      },
+      "binaries": {
+        "value": [
+          "victory.exe"
+        ],
+        "source": [
+          "https://raw.githubusercontent.com/CuteBooty/victory-8gb/HEAD/README.md"
+        ]
+      },
+      "env_vars": {
+        "value": [
+          "VICTORY_UPSCALE_HISTORY",
+          "VICTORY_UPSCALE_HISTORY_MV",
+          "VICTORY_LATE_WAIT",
+          "VICTORY_SKIP_BINK",
+          "VICTORY_SECTION_MB",
+          "VICTORY_ASYNC_SUBMIT"
+        ],
+        "prefix": "VICTORY_",
+        "source": [
+          "https://raw.githubusercontent.com/CuteBooty/victory-8gb/HEAD/README.md"
+        ]
+      },
+      "cli": {
+        "value": "inherits the VIctory CLI (see Marvisak/VIctory)",
+        "source": [
+          "https://raw.githubusercontent.com/Marvisak/VIctory/HEAD/apps/victory/src/main.rs"
+        ]
+      },
+      "lineage": {
+        "value": "A source snapshot of a fork of Marvisak/VIctory.",
+        "source": [
+          "https://raw.githubusercontent.com/CuteBooty/victory-8gb/HEAD/README.md"
+        ]
+      },
+      "history": {
+        "value": "README: 'This snapshot has no commit history' - not git-mergeable (would report unrelated).",
+        "source": [
+          "https://raw.githubusercontent.com/CuteBooty/victory-8gb/HEAD/README.md"
+        ]
+      },
+      "vendor_focus": "nvidia"
+    },
+    {
+      "repo": "LakshanSivakumar/Native-Victory-macOS",
+      "reachable": true,
+      "gist": {
+        "value": "Native macOS port of VIctory: title code in-process, GPU work straight to Metal (no Wine/CrossOver/GPTK); boots to start/setup screens, not playable yet.",
+        "source": [
+          "https://raw.githubusercontent.com/LakshanSivakumar/Native-Victory-macOS/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "victory",
+        "evidence": "Cargo workspace with victory-core/victory-pe/victory-gpu/... crates; README: Builds on Marvisak/VIctory and pragyaangaur/VIctory-macOS.",
+        "source": [
+          "https://raw.githubusercontent.com/LakshanSivakumar/Native-Victory-macOS/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/LakshanSivakumar/Native-Victory-macOS/HEAD/README.md"
+        ]
+      },
+      "license": {
+        "value": "GPL-3.0-or-later",
+        "source": [
+          "https://raw.githubusercontent.com/LakshanSivakumar/Native-Victory-macOS/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/LakshanSivakumar/Native-Victory-macOS/HEAD/LICENSE"
+        ]
+      },
+      "build": {
+        "value": "cargo (macOS); see README",
+        "system": "cargo",
+        "source": [
+          "https://raw.githubusercontent.com/LakshanSivakumar/Native-Victory-macOS/HEAD/README.md"
+        ]
+      },
+      "binaries": {
+        "value": [
+          "victory (macOS binary)"
+        ],
+        "source": [
+          "https://raw.githubusercontent.com/LakshanSivakumar/Native-Victory-macOS/HEAD/README.md"
+        ]
+      },
+      "env_vars": {
+        "value": [
+          "VICTORY_METAL_RESIDENCY_SETS"
+        ],
+        "prefix": "VICTORY_",
+        "source": [
+          "https://raw.githubusercontent.com/LakshanSivakumar/Native-Victory-macOS/HEAD/README.md"
+        ]
+      },
+      "cli": {
+        "value": "README mentions --headless and --seconds for test runs",
+        "source": [
+          "https://raw.githubusercontent.com/LakshanSivakumar/Native-Victory-macOS/HEAD/README.md"
+        ]
+      },
+      "lineage": {
+        "value": "Builds on Marvisak/VIctory and pragyaangaur/VIctory-macOS.",
+        "source": [
+          "https://raw.githubusercontent.com/LakshanSivakumar/Native-Victory-macOS/HEAD/README.md"
+        ]
+      },
+      "history": {
+        "value": "Fork lineage stated; adds victory-platform / victory-backend crates. macOS-only target.",
+        "source": [
+          "https://raw.githubusercontent.com/LakshanSivakumar/Native-Victory-macOS/HEAD/README.md"
+        ]
+      },
+      "vendor_focus": "cross"
+    },
+    {
+      "repo": "ToLIManl/VIctory-Hydra",
+      "reachable": true,
+      "gist": {
+        "value": "Community 'Frankenstein' unification branch: cherry-picks and A/B-benchmarks performance, stability and shader fixes from many forks into one Windows runtime (adds a fast profile).",
+        "source": [
+          "https://raw.githubusercontent.com/ToLIManl/VIctory-Hydra/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "victory",
+        "evidence": "Cargo workspace with victory-core/victory-pe/victory-gpu/... crates; README: Built on cool_fox / VIctory.",
+        "source": [
+          "https://raw.githubusercontent.com/ToLIManl/VIctory-Hydra/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/ToLIManl/VIctory-Hydra/HEAD/README.md"
+        ]
+      },
+      "license": {
+        "value": "GPL-3.0-or-later",
+        "source": [
+          "https://raw.githubusercontent.com/ToLIManl/VIctory-Hydra/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/ToLIManl/VIctory-Hydra/HEAD/LICENSE"
+        ]
+      },
+      "build": {
+        "value": "cargo build --release --locked -p victory (also profile 'fast' with lto=false)",
+        "system": "cargo",
+        "source": [
+          "https://raw.githubusercontent.com/ToLIManl/VIctory-Hydra/HEAD/README.md"
+        ]
+      },
+      "binaries": {
+        "value": [
+          "victory.exe"
+        ],
+        "source": [
+          "https://raw.githubusercontent.com/ToLIManl/VIctory-Hydra/HEAD/README.md"
+        ]
+      },
+      "env_vars": {
+        "value": [
+          "VICTORY_MODS_DIR",
+          "VICTORY_LOAD_DLLS",
+          "VICTORY_RENDER_SCALE",
+          "VICTORY_VRAM_BUDGET_MB",
+          "VICTORY_LOW_SHADOWS",
+          "VICTORY_ASYNC_PRESENT",
+          "VICTORY_FRAMES_AHEAD"
+        ],
+        "prefix": "VICTORY_",
+        "source": [
+          "https://raw.githubusercontent.com/ToLIManl/VIctory-Hydra/HEAD/README.md"
+        ]
+      },
+      "cli": {
+        "value": "inherits the VIctory CLI (see Marvisak/VIctory)",
+        "source": [
+          "https://raw.githubusercontent.com/Marvisak/VIctory/HEAD/apps/victory/src/main.rs"
+        ]
+      },
+      "lineage": {
+        "value": "Built on cool_fox / VIctory.",
+        "source": [
+          "https://raw.githubusercontent.com/ToLIManl/VIctory-Hydra/HEAD/README.md"
+        ]
+      },
+      "history": {
+        "value": "Aggregates by cherry-pick; itself a MegaFork.",
+        "source": [
+          "https://raw.githubusercontent.com/ToLIManl/VIctory-Hydra/HEAD/README.md"
+        ]
+      },
+      "vendor_focus": "cross"
+    },
+    {
+      "repo": "rorodev6/victory-nvidia-megafork",
+      "reachable": true,
+      "gist": {
+        "value": "NVIDIA megafork: trustno1-coder's NVIDIA tuning plus shared pipeline-recovery fix and Windows 10 / Agility SDK support (cargo xtask agility).",
+        "source": [
+          "https://raw.githubusercontent.com/rorodev6/victory-nvidia-megafork/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "victory",
+        "evidence": "Cargo workspace with victory-core/victory-pe/victory-gpu/... crates; README: A fork of avatarmanz/VIctory-7900XTX, itself a fork of VIctory.",
+        "source": [
+          "https://raw.githubusercontent.com/rorodev6/victory-nvidia-megafork/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/rorodev6/victory-nvidia-megafork/HEAD/README.md"
+        ]
+      },
+      "license": {
+        "value": "GPL-3.0-or-later",
+        "source": [
+          "https://raw.githubusercontent.com/rorodev6/victory-nvidia-megafork/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/rorodev6/victory-nvidia-megafork/HEAD/LICENSE"
+        ]
+      },
+      "build": {
+        "value": "cargo build --locked --profile diag -p victory --features diagnostics; cargo xtask agility",
+        "system": "cargo",
+        "source": [
+          "https://raw.githubusercontent.com/rorodev6/victory-nvidia-megafork/HEAD/README.md"
+        ]
+      },
+      "binaries": {
+        "value": [
+          "victory.exe",
+          "victory_sm.exe"
+        ],
+        "source": [
+          "https://raw.githubusercontent.com/rorodev6/victory-nvidia-megafork/HEAD/README.md"
+        ]
+      },
+      "env_vars": {
+        "value": [
+          "VICTORY_ADAPTER",
+          "VICTORY_RENDER_SCALE",
+          "VICTORY_OWN_UPSCALER",
+          "VICTORY_NO_WATCHDOG",
+          "VICTORY_CACHE_DIR",
+          "VICTORY_DATA_DIR",
+          "VICTORY_PIPELINE_WAIT_MS"
+        ],
+        "prefix": "VICTORY_",
+        "source": [
+          "https://raw.githubusercontent.com/rorodev6/victory-nvidia-megafork/HEAD/README.md"
+        ]
+      },
+      "cli": {
+        "value": "inherits the VIctory CLI (see Marvisak/VIctory)",
+        "source": [
+          "https://raw.githubusercontent.com/Marvisak/VIctory/HEAD/apps/victory/src/main.rs"
+        ]
+      },
+      "lineage": {
+        "value": "A fork of avatarmanz/VIctory-7900XTX, itself a fork of VIctory.",
+        "source": [
+          "https://raw.githubusercontent.com/rorodev6/victory-nvidia-megafork/HEAD/README.md"
+        ]
+      },
+      "history": {
+        "value": "History kept.",
+        "source": [
+          "https://raw.githubusercontent.com/rorodev6/victory-nvidia-megafork/HEAD/README.md"
+        ]
+      },
+      "vendor_focus": "nvidia"
+    },
+    {
+      "repo": "Fayberr/Victory-United",
+      "reachable": true,
+      "gist": {
+        "value": "Tree combining the best work of the VIctory forks for running the title on Windows; asks for testers on other hardware.",
+        "source": [
+          "https://raw.githubusercontent.com/Fayberr/Victory-United/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "victory",
+        "evidence": "Cargo workspace with victory-core/victory-pe/victory-gpu/... crates; README: Built from VIctory forks (Vice-Tay referenced).",
+        "source": [
+          "https://raw.githubusercontent.com/Fayberr/Victory-United/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/Fayberr/Victory-United/HEAD/README.md"
+        ]
+      },
+      "license": {
+        "value": "GPL-3.0-or-later",
+        "source": [
+          "https://raw.githubusercontent.com/Fayberr/Victory-United/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/Fayberr/Victory-United/HEAD/LICENSE"
+        ]
+      },
+      "build": {
+        "value": "cargo build --locked --profile diag -p victory --features diagnostics",
+        "system": "cargo",
+        "source": [
+          "https://raw.githubusercontent.com/Fayberr/Victory-United/HEAD/README.md"
+        ]
+      },
+      "binaries": {
+        "value": [
+          "victory.exe"
+        ],
+        "source": [
+          "https://raw.githubusercontent.com/Fayberr/Victory-United/HEAD/README.md"
+        ]
+      },
+      "env_vars": {
+        "value": [],
+        "prefix": "VICTORY_",
+        "source": [
+          "https://raw.githubusercontent.com/Fayberr/Victory-United/HEAD/README.md"
+        ]
+      },
+      "cli": {
+        "value": "inherits the VIctory CLI (see Marvisak/VIctory)",
+        "source": [
+          "https://raw.githubusercontent.com/Marvisak/VIctory/HEAD/apps/victory/src/main.rs"
+        ]
+      },
+      "lineage": {
+        "value": "Built from VIctory forks (Vice-Tay referenced).",
+        "source": [
+          "https://raw.githubusercontent.com/Fayberr/Victory-United/HEAD/README.md"
+        ]
+      },
+      "history": {
+        "value": "MegaFork; history policy not stated in README.",
+        "source": [
+          "https://raw.githubusercontent.com/Fayberr/Victory-United/HEAD/README.md"
+        ]
+      },
+      "vendor_focus": "cross"
+    },
+    {
+      "repo": "NitricAcidDev/VIctory-Omega-Fork",
+      "reachable": true,
+      "gist": {
+        "value": "VIctory fork targeting NVIDIA RTX 50 series (RTX 5060 Ti test card) with more merged on top; default branch is 'Main'.",
+        "source": [
+          "https://raw.githubusercontent.com/NitricAcidDev/VIctory-Omega-Fork/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "victory",
+        "evidence": "Cargo workspace with victory-core/victory-pe/victory-gpu/... crates; README: A fork of Marvisak/VIctory.",
+        "source": [
+          "https://raw.githubusercontent.com/NitricAcidDev/VIctory-Omega-Fork/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/NitricAcidDev/VIctory-Omega-Fork/HEAD/README.md"
+        ]
+      },
+      "license": {
+        "value": "GPL-3.0-or-later",
+        "source": [
+          "https://raw.githubusercontent.com/NitricAcidDev/VIctory-Omega-Fork/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/NitricAcidDev/VIctory-Omega-Fork/HEAD/LICENSE"
+        ]
+      },
+      "build": {
+        "value": "cargo build --locked --release -p victory (diag: --profile diag --features diagnostics)",
+        "system": "cargo",
+        "source": [
+          "https://raw.githubusercontent.com/NitricAcidDev/VIctory-Omega-Fork/HEAD/README.md"
+        ]
+      },
+      "binaries": {
+        "value": [
+          "victory.exe"
+        ],
+        "source": [
+          "https://raw.githubusercontent.com/NitricAcidDev/VIctory-Omega-Fork/HEAD/README.md"
+        ]
+      },
+      "env_vars": {
+        "value": [
+          "VICTORY_PORT_CONSTANTS",
+          "VICTORY_PORT_DESCRIPTORS",
+          "VICTORY_THIN",
+          "VICTORY_ASYNC_SUBMIT",
+          "VICTORY_RELAY",
+          "VICTORY_CARD_STEPS"
+        ],
+        "prefix": "VICTORY_",
+        "source": [
+          "https://raw.githubusercontent.com/NitricAcidDev/VIctory-Omega-Fork/HEAD/README.md"
+        ]
+      },
+      "cli": {
+        "value": "inherits the VIctory CLI (see Marvisak/VIctory)",
+        "source": [
+          "https://raw.githubusercontent.com/Marvisak/VIctory/HEAD/apps/victory/src/main.rs"
+        ]
+      },
+      "lineage": {
+        "value": "A fork of Marvisak/VIctory.",
+        "source": [
+          "https://raw.githubusercontent.com/NitricAcidDev/VIctory-Omega-Fork/HEAD/README.md"
+        ]
+      },
+      "history": {
+        "value": "History kept.",
+        "source": [
+          "https://raw.githubusercontent.com/NitricAcidDev/VIctory-Omega-Fork/HEAD/README.md"
+        ]
+      },
+      "vendor_focus": "nvidia"
+    },
+    {
+      "repo": "Bebrik229/VIctory-NVIDIA-Hybrid",
+      "reachable": true,
+      "gist": {
+        "value": "NVIDIA RTX 12 GB 'Hybrid Edition': descriptor-heap slot remapping past the 1M cap, port CBV and barrier work; includes run-nvidia-fast.ps1.",
+        "source": [
+          "https://raw.githubusercontent.com/Bebrik229/VIctory-NVIDIA-Hybrid/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "victory",
+        "evidence": "Cargo workspace with victory-core/victory-pe/victory-gpu/... crates; README: 'Standalone project built on VIctory' (CREDITS.md).",
+        "source": [
+          "https://raw.githubusercontent.com/Bebrik229/VIctory-NVIDIA-Hybrid/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/Bebrik229/VIctory-NVIDIA-Hybrid/HEAD/README.md"
+        ]
+      },
+      "license": {
+        "value": "GPL-3.0-or-later",
+        "source": [
+          "https://raw.githubusercontent.com/Bebrik229/VIctory-NVIDIA-Hybrid/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/Bebrik229/VIctory-NVIDIA-Hybrid/HEAD/LICENSE"
+        ]
+      },
+      "build": {
+        "value": "cargo build --release -j 1 -p victory",
+        "system": "cargo",
+        "source": [
+          "https://raw.githubusercontent.com/Bebrik229/VIctory-NVIDIA-Hybrid/HEAD/README.md"
+        ]
+      },
+      "binaries": {
+        "value": [
+          "victory.exe",
+          "victory_sm.exe"
+        ],
+        "source": [
+          "https://raw.githubusercontent.com/Bebrik229/VIctory-NVIDIA-Hybrid/HEAD/README.md"
+        ]
+      },
+      "env_vars": {
+        "value": [
+          "VICTORY_SLOT_REMAP",
+          "VICTORY_PORT_CBV",
+          "VICTORY_HEAP_BANKS",
+          "VICTORY_NATIVE_BARRIERS",
+          "VICTORY_PC_CONTROLS",
+          "VICTORY_FRAME_INTERVAL_MS"
+        ],
+        "prefix": "VICTORY_",
+        "source": [
+          "https://raw.githubusercontent.com/Bebrik229/VIctory-NVIDIA-Hybrid/HEAD/README.md"
+        ]
+      },
+      "cli": {
+        "value": "inherits the VIctory CLI (see Marvisak/VIctory)",
+        "source": [
+          "https://raw.githubusercontent.com/Marvisak/VIctory/HEAD/apps/victory/src/main.rs"
+        ]
+      },
+      "lineage": {
+        "value": "'Standalone project built on VIctory' (CREDITS.md).",
+        "source": [
+          "https://raw.githubusercontent.com/Bebrik229/VIctory-NVIDIA-Hybrid/HEAD/README.md"
+        ]
+      },
+      "history": {
+        "value": "Calls itself standalone - shared history unverified.",
+        "source": [
+          "https://raw.githubusercontent.com/Bebrik229/VIctory-NVIDIA-Hybrid/HEAD/README.md"
+        ]
+      },
+      "vendor_focus": "nvidia"
+    },
+    {
+      "repo": "ProjectLeonida/mandy",
+      "reachable": true,
+      "gist": {
+        "value": "Leonida Continued: static recompilation of the title (x86-64 code run natively, system software reimplemented, RDNA2 shaders translated to SPIR-V for Vulkan) built on your PC from your own copy; also a D3D12 runtime (leonida.exe) in d3d12/ that grew from VIctory.",
+        "source": [
+          "https://raw.githubusercontent.com/ProjectLeonida/mandy/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "leonida",
+        "evidence": "Continuation of NotRexed's Leonida 'with its full commit history'; d3d12/ is a renamed VIctory-derived workspace (leonida-* crates, LEONIDA_* settings, older VICTORY_* names accepted).",
+        "source": [
+          "https://raw.githubusercontent.com/ProjectLeonida/mandy/HEAD/README.md",
+          "https://raw.githubusercontent.com/ProjectLeonida/mandy/HEAD/d3d12/Cargo.toml",
+          "https://raw.githubusercontent.com/ProjectLeonida/mandy/HEAD/d3d12/README.md"
+        ]
+      },
+      "license": {
+        "value": "GPL-3.0-or-later",
+        "source": [
+          "https://raw.githubusercontent.com/ProjectLeonida/mandy/HEAD/README.md",
+          "https://raw.githubusercontent.com/ProjectLeonida/mandy/HEAD/LICENSE",
+          "https://raw.githubusercontent.com/ProjectLeonida/mandy/HEAD/d3d12/Cargo.toml"
+        ]
+      },
+      "build": {
+        "value": "python -I make_game.py --game <your package> --out <port dir> --stages check,shaders,runtime,pipelines (CMake + clang-cl runtime gta6rt); D3D12 runtime: cargo workspace in d3d12/ -> target\\release\\leonida.exe",
+        "system": "python + cmake + cargo (d3d12/)",
+        "source": [
+          "https://raw.githubusercontent.com/ProjectLeonida/mandy/HEAD/README.md",
+          "https://raw.githubusercontent.com/ProjectLeonida/mandy/HEAD/d3d12/Cargo.toml",
+          "https://raw.githubusercontent.com/ProjectLeonida/mandy/HEAD/d3d12/README.md"
+        ]
+      },
+      "binaries": {
+        "value": [
+          "gta6rt.exe",
+          "leonida.exe"
+        ],
+        "source": [
+          "https://raw.githubusercontent.com/ProjectLeonida/mandy/HEAD/README.md",
+          "https://raw.githubusercontent.com/ProjectLeonida/mandy/HEAD/d3d12/Cargo.toml",
+          "https://raw.githubusercontent.com/ProjectLeonida/mandy/HEAD/d3d12/README.md"
+        ]
+      },
+      "env_vars": {
+        "value": [
+          "LEONIDA_SHADERS",
+          "LEONIDA_D3D12",
+          "LEONIDA_ADAPTER",
+          "LEONIDA_RENDER_SCALE",
+          "LEONIDA_NO_WATCHDOG",
+          "LEONIDA_MODS",
+          "LLVM_MC"
+        ],
+        "prefix": "LEONIDA_",
+        "source": [
+          "https://raw.githubusercontent.com/ProjectLeonida/mandy/HEAD/README.md"
+        ]
+      },
+      "cli": {
+        "value": "make_game.py --find/--pick/--game/--out/--work/--stages/--wav; gta6rt --run/--init/--dry-run/--overlay <dir>/--trace-d3d12; leonida shaders <archives>, leonida warm --used, --console series-s",
+        "source": [
+          "https://raw.githubusercontent.com/ProjectLeonida/mandy/HEAD/README.md",
+          "https://raw.githubusercontent.com/ProjectLeonida/mandy/HEAD/d3d12/README.md"
+        ]
+      },
+      "lineage": {
+        "value": "Continuation of ProjectLeonida/Leonida (original author left).",
+        "source": [
+          "https://raw.githubusercontent.com/ProjectLeonida/mandy/HEAD/README.md"
+        ]
+      },
+      "history": {
+        "value": "Full commit history of the original Leonida project per README.",
+        "source": [
+          "https://raw.githubusercontent.com/ProjectLeonida/mandy/HEAD/README.md"
+        ]
+      },
+      "vendor_focus": "cross"
+    },
+    {
+      "repo": "stellarr-studio/kelvaroq",
+      "reachable": true,
+      "gist": {
+        "value": "Kelvaroq: Rust console-compatibility runtime + launcher for Windows x64 whose native engine is VIctory / victory-fork with Kelvaroq's native/patches applied; includes save snapshots and a Python reference CPU (Unicorn).",
+        "source": [
+          "https://raw.githubusercontent.com/stellarr-studio/kelvaroq/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "independent",
+        "evidence": "Own crate (kelvaroq, kelvaroq-render) and own history; ships VIctory-derived engine as patches, so not git-mergeable with victory forks.",
+        "source": [
+          "https://raw.githubusercontent.com/stellarr-studio/kelvaroq/HEAD/README.md",
+          "https://raw.githubusercontent.com/stellarr-studio/kelvaroq/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/stellarr-studio/kelvaroq/HEAD/src/main.rs"
+        ]
+      },
+      "license": {
+        "value": "GPL-3.0-or-later",
+        "source": [
+          "https://raw.githubusercontent.com/stellarr-studio/kelvaroq/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/stellarr-studio/kelvaroq/HEAD/LICENSE",
+          "https://raw.githubusercontent.com/stellarr-studio/kelvaroq/HEAD/README.md"
+        ],
+        "notes": "research/ is GPL-2.0-or-later (imports Unicorn); the name and logo are excluded from the licence."
+      },
+      "build": {
+        "value": "cargo build --release --locked; python scripts/package_windows.py for the release ZIP",
+        "system": "cargo + python",
+        "source": [
+          "https://raw.githubusercontent.com/stellarr-studio/kelvaroq/HEAD/README.md",
+          "https://raw.githubusercontent.com/stellarr-studio/kelvaroq/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/stellarr-studio/kelvaroq/HEAD/src/main.rs"
+        ]
+      },
+      "binaries": {
+        "value": [
+          "kelvaroq.exe (cargo default-run)",
+          "Kelvaroq.exe (packaged)",
+          "kelvaroq-engine.exe"
+        ],
+        "source": [
+          "https://raw.githubusercontent.com/stellarr-studio/kelvaroq/HEAD/README.md",
+          "https://raw.githubusercontent.com/stellarr-studio/kelvaroq/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/stellarr-studio/kelvaroq/HEAD/src/main.rs"
+        ]
+      },
+      "env_vars": {
+        "value": [
+          "VICTORY_LAUNCHER_V2",
+          "VICTORY_LAUNCHER_PROFILES",
+          "VICTORY_SAVE_SNAPSHOTS",
+          "VICTORY_PIPELINE_PRECOMPILE",
+          "VICTORY_TEXTURE_STAGE_MB",
+          "VICTORY_WAVE64_PAIRED"
+        ],
+        "prefix": "VICTORY_",
+        "source": [
+          "https://raw.githubusercontent.com/stellarr-studio/kelvaroq/HEAD/README.md"
+        ]
+      },
+      "cli": {
+        "value": "kelvaroq play [--console series-x|series-s] [--experimental-render] [--reference] <image>; kelvaroq inspect <image> [--json]; kelvaroq boot <image>; kelvaroq gpu [--adapter N]",
+        "source": [
+          "https://raw.githubusercontent.com/stellarr-studio/kelvaroq/HEAD/src/main.rs"
+        ]
+      },
+      "lineage": {
+        "value": "Native engine built on VIctory and victory-fork (pinned revision + native/patches).",
+        "source": [
+          "https://raw.githubusercontent.com/stellarr-studio/kelvaroq/HEAD/README.md"
+        ]
+      },
+      "history": {
+        "value": "Separate repository history.",
+        "source": [
+          "https://raw.githubusercontent.com/stellarr-studio/kelvaroq/HEAD/README.md"
+        ]
+      },
+      "vendor_focus": "cross"
+    },
+    {
+      "repo": "ZigZagBoi1/ScarlettPort",
+      "reachable": true,
+      "gist": {
+        "value": "ScarlettPort: own runtime + launcher for running your own Xbox Series dump on Windows; engine/ is a hand-ported VIctory/fxceless fork renamed to scarlett-* crates, SCARLETT_* switches and scarlett.exe, shipped beside a GPL-2.0-only XCL copy.",
+        "source": [
+          "https://raw.githubusercontent.com/ZigZagBoi1/ScarlettPort/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "independent",
+        "evidence": "engine/UPSTREAM.md: started as a fork of VIctory via fxceless, but 'not a patch stack'; changes are taken by hand and renamed. Repo history is its own.",
+        "source": [
+          "https://raw.githubusercontent.com/ZigZagBoi1/ScarlettPort/HEAD/README.md",
+          "https://raw.githubusercontent.com/ZigZagBoi1/ScarlettPort/HEAD/engine/UPSTREAM.md",
+          "https://raw.githubusercontent.com/ZigZagBoi1/ScarlettPort/HEAD/engine/Cargo.toml"
+        ]
+      },
+      "license": {
+        "value": "GPL-3.0-or-later AND GPL-2.0-only",
+        "source": [
+          "https://raw.githubusercontent.com/ZigZagBoi1/ScarlettPort/HEAD/LICENSE.md",
+          "https://raw.githubusercontent.com/ZigZagBoi1/ScarlettPort/HEAD/engine/UPSTREAM.md"
+        ],
+        "notes": "runtime/xcl/ is GPL-2.0-only; engine/ and the rest are GPL-3.0-or-later. Whole-repo merges into a GPL-3.0 tree are therefore blocked."
+      },
+      "build": {
+        "value": "cargo workspace in engine/ (crates/*, apps/*, xtask) plus launcher scripts",
+        "system": "cargo (engine/)",
+        "source": [
+          "https://raw.githubusercontent.com/ZigZagBoi1/ScarlettPort/HEAD/README.md",
+          "https://raw.githubusercontent.com/ZigZagBoi1/ScarlettPort/HEAD/engine/UPSTREAM.md",
+          "https://raw.githubusercontent.com/ZigZagBoi1/ScarlettPort/HEAD/engine/Cargo.toml"
+        ]
+      },
+      "binaries": {
+        "value": [
+          "ScarlettPort.exe",
+          "scarlett.exe",
+          "ScarlettPort-Runtime.exe"
+        ],
+        "source": [
+          "https://raw.githubusercontent.com/ZigZagBoi1/ScarlettPort/HEAD/README.md",
+          "https://raw.githubusercontent.com/ZigZagBoi1/ScarlettPort/HEAD/engine/UPSTREAM.md",
+          "https://raw.githubusercontent.com/ZigZagBoi1/ScarlettPort/HEAD/engine/Cargo.toml"
+        ]
+      },
+      "env_vars": {
+        "value": [
+          "SCARLETT_SHADER_FIXES",
+          "SCARLETT_KBM",
+          "SCARLETT_ZERO_COPY",
+          "SCARLETT_BVH_BUILDER",
+          "SCARLETT_LOAD_CACHE",
+          "SCARLETT_PREFETCH",
+          "SCARLETT_SKIP_BINK"
+        ],
+        "prefix": "SCARLETT_",
+        "source": [
+          "https://raw.githubusercontent.com/ZigZagBoi1/ScarlettPort/HEAD/README.md"
+        ]
+      },
+      "cli": {
+        "value": "not verified from source",
+        "source": []
+      },
+      "lineage": {
+        "value": "Fork of VIctory through fxceless/victory-fork (4e17478, 2026-11-24), renamed.",
+        "source": [
+          "https://raw.githubusercontent.com/ZigZagBoi1/ScarlettPort/HEAD/README.md"
+        ]
+      },
+      "history": {
+        "value": "Own history; upstream changes cherry-picked/ported by hand.",
+        "source": [
+          "https://raw.githubusercontent.com/ZigZagBoi1/ScarlettPort/HEAD/README.md"
+        ]
+      },
+      "vendor_focus": "cross"
+    },
+    {
+      "repo": "R0Y00/Xbox2Windows",
+      "reachable": true,
+      "gist": {
+        "value": "Xbox2Windows: research into static recompilation from Xbox Series (Scarlett) to x64 Windows - selected x64 code to C++ and gfx1013 shaders to DXIL; CMake/Ninja project with Python tooling.",
+        "source": [
+          "https://raw.githubusercontent.com/R0Y00/Xbox2Windows/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "independent",
+        "evidence": "C++/CMake codebase unrelated to the victory crates.",
+        "source": [
+          "https://raw.githubusercontent.com/R0Y00/Xbox2Windows/HEAD/README.md",
+          "https://raw.githubusercontent.com/R0Y00/Xbox2Windows/HEAD/CMakePresets.json"
+        ]
+      },
+      "license": {
+        "value": "MIT",
+        "source": [
+          "https://raw.githubusercontent.com/R0Y00/Xbox2Windows/HEAD/LICENSE",
+          "https://raw.githubusercontent.com/R0Y00/Xbox2Windows/HEAD/README.md"
+        ]
+      },
+      "build": {
+        "value": "cmake --preset dev && cmake --build --preset dev (presets dev/release -> out/build/<preset>); Python tools in a venv",
+        "system": "cmake + ninja + python",
+        "source": [
+          "https://raw.githubusercontent.com/R0Y00/Xbox2Windows/HEAD/README.md",
+          "https://raw.githubusercontent.com/R0Y00/Xbox2Windows/HEAD/CMakePresets.json"
+        ]
+      },
+      "binaries": {
+        "value": [
+          "(no single launcher binary named in README)"
+        ],
+        "source": [
+          "https://raw.githubusercontent.com/R0Y00/Xbox2Windows/HEAD/README.md",
+          "https://raw.githubusercontent.com/R0Y00/Xbox2Windows/HEAD/CMakePresets.json"
+        ]
+      },
+      "env_vars": {
+        "value": [
+          "XBOX2WINDOWS_ADAPTER",
+          "DXC_EXECUTABLE"
+        ],
+        "prefix": "XBOX2WINDOWS_",
+        "source": [
+          "https://raw.githubusercontent.com/R0Y00/Xbox2Windows/HEAD/README.md"
+        ]
+      },
+      "cli": {
+        "value": "tools/pe_package_preflight.py, tools/compat_report.py <image.exe> --json/--markdown",
+        "source": [
+          "https://raw.githubusercontent.com/R0Y00/Xbox2Windows/HEAD/README.md"
+        ]
+      },
+      "lineage": {
+        "value": "Independent community project.",
+        "source": [
+          "https://raw.githubusercontent.com/R0Y00/Xbox2Windows/HEAD/README.md"
+        ]
+      },
+      "history": {
+        "value": "Own history.",
+        "source": [
+          "https://raw.githubusercontent.com/R0Y00/Xbox2Windows/HEAD/README.md"
+        ]
+      },
+      "vendor_focus": "cross"
+    },
+    {
+      "repo": "omonkeyz/xbox-emulator",
+      "reachable": true,
+      "gist": {
+        "value": "Continuation of drycheetah84/TomBox: reimplements the console platform layer (Xbox D3D12, RDNA2 shaders, system libraries) so decrypted dumps you own run as Windows programs; library map tracks coverage.",
+        "source": [
+          "https://raw.githubusercontent.com/omonkeyz/xbox-emulator/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "independent",
+        "evidence": "tombox-* crate workspace, unrelated to victory crates; upstream TomBox base commit 7e8064f.",
+        "source": [
+          "https://raw.githubusercontent.com/omonkeyz/xbox-emulator/HEAD/README.md",
+          "https://raw.githubusercontent.com/omonkeyz/xbox-emulator/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/omonkeyz/xbox-emulator/HEAD/crates/tombox-cli/Cargo.toml"
+        ]
+      },
+      "license": {
+        "value": "GPL-3.0-or-later",
+        "source": [
+          "https://raw.githubusercontent.com/omonkeyz/xbox-emulator/HEAD/LICENSE",
+          "https://raw.githubusercontent.com/omonkeyz/xbox-emulator/HEAD/README.md"
+        ]
+      },
+      "build": {
+        "value": "cargo workspace (crates/tombox-*, crates/compat/*)",
+        "system": "cargo",
+        "source": [
+          "https://raw.githubusercontent.com/omonkeyz/xbox-emulator/HEAD/README.md",
+          "https://raw.githubusercontent.com/omonkeyz/xbox-emulator/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/omonkeyz/xbox-emulator/HEAD/crates/tombox-cli/Cargo.toml"
+        ]
+      },
+      "binaries": {
+        "value": [
+          "pe-inspect.exe (tombox-cli)"
+        ],
+        "source": [
+          "https://raw.githubusercontent.com/omonkeyz/xbox-emulator/HEAD/README.md",
+          "https://raw.githubusercontent.com/omonkeyz/xbox-emulator/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/omonkeyz/xbox-emulator/HEAD/crates/tombox-cli/Cargo.toml"
+        ]
+      },
+      "env_vars": {
+        "value": [],
+        "prefix": "",
+        "source": [
+          "https://raw.githubusercontent.com/omonkeyz/xbox-emulator/HEAD/README.md"
+        ]
+      },
+      "cli": {
+        "value": "pe-inspect [--json] [--imports] [--max N] <image>",
+        "source": [
+          "https://raw.githubusercontent.com/omonkeyz/xbox-emulator/HEAD/crates/tombox-cli/src/main.rs"
+        ]
+      },
+      "lineage": {
+        "value": "Continuation of drycheetah84/TomBox.",
+        "source": [
+          "https://raw.githubusercontent.com/omonkeyz/xbox-emulator/HEAD/README.md"
+        ]
+      },
+      "history": {
+        "value": "Continues TomBox history from base commit 7e8064f.",
+        "source": [
+          "https://raw.githubusercontent.com/omonkeyz/xbox-emulator/HEAD/README.md"
+        ]
+      },
+      "vendor_focus": "cross"
+    },
+    {
+      "repo": "LooperSalty/AnyXboxX",
+      "reachable": true,
+      "gist": {
+        "value": "AnyXboxX: prototype Xbox Series emulator front-end; its run command builds and launches the vendored VIctory copy in third_party/victory on your own game folder, plus compatibility/translation reports.",
+        "source": [
+          "https://raw.githubusercontent.com/LooperSalty/AnyXboxX/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "independent",
+        "evidence": "Own anyxboxx-* crates; vendors VIctory crates under third_party/victory (not a git fork).",
+        "source": [
+          "https://raw.githubusercontent.com/LooperSalty/AnyXboxX/HEAD/README.md",
+          "https://raw.githubusercontent.com/LooperSalty/AnyXboxX/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/LooperSalty/AnyXboxX/HEAD/crates/anyxboxx/Cargo.toml"
+        ]
+      },
+      "license": {
+        "value": "GPL-3.0-or-later",
+        "source": [
+          "https://raw.githubusercontent.com/LooperSalty/AnyXboxX/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/LooperSalty/AnyXboxX/HEAD/LICENSE",
+          "https://raw.githubusercontent.com/LooperSalty/AnyXboxX/HEAD/README.md"
+        ]
+      },
+      "build": {
+        "value": "cargo build --release -p anyxboxx (launcher also released as anyxboxx-launcher.exe)",
+        "system": "cargo",
+        "source": [
+          "https://raw.githubusercontent.com/LooperSalty/AnyXboxX/HEAD/README.md",
+          "https://raw.githubusercontent.com/LooperSalty/AnyXboxX/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/LooperSalty/AnyXboxX/HEAD/crates/anyxboxx/Cargo.toml"
+        ]
+      },
+      "binaries": {
+        "value": [
+          "anyxboxx.exe",
+          "anyxboxx-launcher.exe"
+        ],
+        "source": [
+          "https://raw.githubusercontent.com/LooperSalty/AnyXboxX/HEAD/README.md",
+          "https://raw.githubusercontent.com/LooperSalty/AnyXboxX/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/LooperSalty/AnyXboxX/HEAD/crates/anyxboxx/Cargo.toml"
+        ]
+      },
+      "env_vars": {
+        "value": [
+          "VICTORY_OUTPUT"
+        ],
+        "prefix": "VICTORY_",
+        "source": [
+          "https://raw.githubusercontent.com/LooperSalty/AnyXboxX/HEAD/README.md"
+        ]
+      },
+      "cli": {
+        "value": "anyxboxx run | rapport | traduction | carte | jour-j | banc",
+        "source": [
+          "https://raw.githubusercontent.com/LooperSalty/AnyXboxX/HEAD/crates/anyxboxx/src/main.rs"
+        ]
+      },
+      "lineage": {
+        "value": "Vendors VIctory in third_party/victory.",
+        "source": [
+          "https://raw.githubusercontent.com/LooperSalty/AnyXboxX/HEAD/README.md"
+        ]
+      },
+      "history": {
+        "value": "Own history.",
+        "source": [
+          "https://raw.githubusercontent.com/LooperSalty/AnyXboxX/HEAD/README.md"
+        ]
+      },
+      "vendor_focus": "cross"
+    },
+    {
+      "repo": "brcly/TuxBox",
+      "reachable": true,
+      "gist": {
+        "value": "TuxBox: Linux-first compatibility layer (with a native Windows D3D12 backend) that supplies the console-specific parts - Xbox D3D12, ray tracing, texture layouts, shader translator, memory/input/audio libraries - on top of Proton or Windows.",
+        "source": [
+          "https://raw.githubusercontent.com/brcly/TuxBox/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "independent",
+        "evidence": "runtime/* provider crates (d3d12, dxbc, xmem, xg ...), unrelated to victory crates.",
+        "source": [
+          "https://raw.githubusercontent.com/brcly/TuxBox/HEAD/README.md",
+          "https://raw.githubusercontent.com/brcly/TuxBox/HEAD/Cargo.toml"
+        ]
+      },
+      "license": {
+        "value": "Apache-2.0",
+        "source": [
+          "https://raw.githubusercontent.com/brcly/TuxBox/HEAD/LICENSE",
+          "https://raw.githubusercontent.com/brcly/TuxBox/HEAD/README.md"
+        ]
+      },
+      "build": {
+        "value": "cargo workspace (runtime/*, tools/pipeline-prep), rust-version 1.95",
+        "system": "cargo",
+        "source": [
+          "https://raw.githubusercontent.com/brcly/TuxBox/HEAD/README.md",
+          "https://raw.githubusercontent.com/brcly/TuxBox/HEAD/Cargo.toml"
+        ]
+      },
+      "binaries": {
+        "value": [
+          "(DLL providers; no single launcher named)"
+        ],
+        "source": [
+          "https://raw.githubusercontent.com/brcly/TuxBox/HEAD/README.md",
+          "https://raw.githubusercontent.com/brcly/TuxBox/HEAD/Cargo.toml"
+        ]
+      },
+      "env_vars": {
+        "value": [],
+        "prefix": "",
+        "source": [
+          "https://raw.githubusercontent.com/brcly/TuxBox/HEAD/README.md"
+        ]
+      },
+      "cli": {
+        "value": "--app-id (Proton/Steam integration, README)",
+        "source": [
+          "https://raw.githubusercontent.com/brcly/TuxBox/HEAD/README.md"
+        ]
+      },
+      "lineage": {
+        "value": "Independent.",
+        "source": [
+          "https://raw.githubusercontent.com/brcly/TuxBox/HEAD/README.md"
+        ]
+      },
+      "history": {
+        "value": "Own history.",
+        "source": [
+          "https://raw.githubusercontent.com/brcly/TuxBox/HEAD/README.md"
+        ]
+      },
+      "vendor_focus": "cross"
+    },
+    {
+      "repo": "xcl-dev/xcl",
+      "reachable": true,
+      "gist": {
+        "value": "XCL: Wine/Proton-style Xbox Series (GDK) -> Windows compatibility layer; no CPU emulation, works only on unpacked game files you already own, shader/PSO precompile tooling.",
+        "source": [
+          "https://raw.githubusercontent.com/xcl-dev/xcl/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "independent",
+        "evidence": "Own xcl crate workspace, unrelated history; kept standalone in ViceDeck.",
+        "source": [
+          "https://raw.githubusercontent.com/xcl-dev/xcl/HEAD/README.md",
+          "https://raw.githubusercontent.com/xcl-dev/xcl/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/xcl-dev/xcl/HEAD/crates/xcl/Cargo.toml"
+        ]
+      },
+      "license": {
+        "value": "GPL-3.0-or-later",
+        "source": [
+          "https://raw.githubusercontent.com/xcl-dev/xcl/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/xcl-dev/xcl/HEAD/LICENSE",
+          "https://raw.githubusercontent.com/xcl-dev/xcl/HEAD/README.md"
+        ]
+      },
+      "build": {
+        "value": "cargo build --release --workspace -> target\\release\\xcl.exe",
+        "system": "cargo",
+        "source": [
+          "https://raw.githubusercontent.com/xcl-dev/xcl/HEAD/README.md",
+          "https://raw.githubusercontent.com/xcl-dev/xcl/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/xcl-dev/xcl/HEAD/crates/xcl/Cargo.toml"
+        ]
+      },
+      "binaries": {
+        "value": [
+          "xcl.exe"
+        ],
+        "source": [
+          "https://raw.githubusercontent.com/xcl-dev/xcl/HEAD/README.md",
+          "https://raw.githubusercontent.com/xcl-dev/xcl/HEAD/Cargo.toml",
+          "https://raw.githubusercontent.com/xcl-dev/xcl/HEAD/crates/xcl/Cargo.toml"
+        ]
+      },
+      "env_vars": {
+        "value": [
+          "XCL_DATA_ROOT",
+          "XCL_ADAPTER",
+          "XCL_DXC_DIR",
+          "XCL_D3D12_DIR",
+          "XCL_PREPARE",
+          "XCL_PREPARE_GRAPHICS",
+          "XCL_SKIP_BINK",
+          "XCL_D3D12_DEBUG"
+        ],
+        "prefix": "XCL_",
+        "source": [
+          "https://raw.githubusercontent.com/xcl-dev/xcl/HEAD/README.md"
+        ]
+      },
+      "cli": {
+        "value": "xcl run <game exe> [-- args] | inspect <exe> [--json] | disasm | shaders | pso-precompile | rpf | --version",
+        "source": [
+          "https://raw.githubusercontent.com/xcl-dev/xcl/HEAD/crates/xcl/src/main.rs"
+        ]
+      },
+      "lineage": {
+        "value": "Independent (ScarlettPort bundles an older GPL-2.0-only copy from ivall/xcl).",
+        "source": [
+          "https://raw.githubusercontent.com/xcl-dev/xcl/HEAD/README.md"
+        ]
+      },
+      "history": {
+        "value": "Own history.",
+        "source": [
+          "https://raw.githubusercontent.com/xcl-dev/xcl/HEAD/README.md"
+        ]
+      },
+      "vendor_focus": "cross"
+    },
+    {
+      "repo": "ThirteenAG/Ultimate-ASI-Loader",
+      "reachable": true,
+      "gist": {
+        "value": "DLL proxy (dinput8/version/winmm/... .dll) that loads .asi plugins into a game process; a modding tool, not a runtime.",
+        "source": [
+          "https://raw.githubusercontent.com/ThirteenAG/Ultimate-ASI-Loader/HEAD/readme.md"
+        ]
+      },
+      "family": {
+        "value": "tool",
+        "evidence": "C++ DLL project; no relation to runtime code families.",
+        "source": [
+          "https://raw.githubusercontent.com/ThirteenAG/Ultimate-ASI-Loader/HEAD/readme.md"
+        ]
+      },
+      "license": {
+        "value": "MIT",
+        "source": [
+          "https://raw.githubusercontent.com/ThirteenAG/Ultimate-ASI-Loader/HEAD/license"
+        ]
+      },
+      "build": {
+        "value": "prebuilt DLL releases (Win32/Win64)",
+        "system": "msvc",
+        "source": [
+          "https://raw.githubusercontent.com/ThirteenAG/Ultimate-ASI-Loader/HEAD/readme.md"
+        ]
+      },
+      "binaries": {
+        "value": [
+          "dinput8.dll",
+          "version.dll",
+          "winmm.dll"
+        ],
+        "source": [
+          "https://raw.githubusercontent.com/ThirteenAG/Ultimate-ASI-Loader/HEAD/readme.md"
+        ]
+      },
+      "env_vars": {
+        "value": [],
+        "prefix": "",
+        "source": [
+          "https://raw.githubusercontent.com/ThirteenAG/Ultimate-ASI-Loader/HEAD/readme.md"
+        ]
+      },
+      "cli": {
+        "value": "none (loaded by the game as a proxy DLL)",
+        "source": [
+          "https://raw.githubusercontent.com/ThirteenAG/Ultimate-ASI-Loader/HEAD/readme.md"
+        ]
+      },
+      "lineage": {
+        "value": "Independent tool.",
+        "source": [
+          "https://raw.githubusercontent.com/ThirteenAG/Ultimate-ASI-Loader/HEAD/readme.md"
+        ]
+      },
+      "history": {
+        "value": "Own history.",
+        "source": [
+          "https://raw.githubusercontent.com/ThirteenAG/Ultimate-ASI-Loader/HEAD/readme.md"
+        ]
+      },
+      "vendor_focus": "cross"
+    },
+    {
+      "repo": "ItsNotRexed/Leonida",
+      "reachable": false,
+      "unreachable_detail": "README.md, Cargo.toml, LICENSE, LICENSE.md, COPYING (and lower-case variants) all returned HTTP 404 from raw.githubusercontent.com at HEAD/main/master - repository private, renamed, deleted or empty.",
+      "gist": {
+        "value": "Unreachable at research time; nothing verified.",
+        "source": [
+          "https://raw.githubusercontent.com/ItsNotRexed/Leonida/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "leonida",
+        "evidence": "Config lists it as the original Leonida tracker entry; Mandy's README says it continues NotRexed's Leonida 'with its full commit history' and links ProjectLeonida/Leonida (also 404).",
+        "source": [
+          "app/config.example.json"
+        ]
+      },
+      "license": {
+        "value": null,
+        "source": []
+      },
+      "vendor_focus": null
+    },
+    {
+      "repo": "Belobug/VIctory-Belobug-AMD",
+      "reachable": false,
+      "unreachable_detail": "README.md, Cargo.toml, LICENSE, LICENSE.md, COPYING (and lower-case variants) all returned HTTP 404 from raw.githubusercontent.com at HEAD/main/master - repository private, renamed, deleted or empty.",
+      "gist": {
+        "value": "Unreachable at research time; nothing verified.",
+        "source": [
+          "https://raw.githubusercontent.com/Belobug/VIctory-Belobug-AMD/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "victory",
+        "evidence": "Family kept from config (unverified).",
+        "source": [
+          "app/config.example.json"
+        ]
+      },
+      "license": {
+        "value": null,
+        "source": []
+      },
+      "vendor_focus": null
+    },
+    {
+      "repo": "avatarmanz/VIctory-7900XTX",
+      "reachable": false,
+      "unreachable_detail": "README.md, Cargo.toml, LICENSE, LICENSE.md, COPYING (and lower-case variants) all returned HTTP 404 from raw.githubusercontent.com at HEAD/main/master - repository private, renamed, deleted or empty.",
+      "gist": {
+        "value": "Unreachable at research time; nothing verified.",
+        "source": [
+          "https://raw.githubusercontent.com/avatarmanz/VIctory-7900XTX/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "victory",
+        "evidence": "rorodev6/victory-nvidia-megafork and Vice-Tay's README name it as a VIctory fork (indirect evidence).",
+        "source": [
+          "app/config.example.json"
+        ]
+      },
+      "license": {
+        "value": null,
+        "source": []
+      },
+      "vendor_focus": null
+    },
+    {
+      "repo": "Zettrox/ztrx",
+      "reachable": false,
+      "unreachable_detail": "README.md, Cargo.toml, LICENSE, LICENSE.md, COPYING (and lower-case variants) all returned HTTP 404 from raw.githubusercontent.com at HEAD/main/master - repository private, renamed, deleted or empty.",
+      "gist": {
+        "value": "Unreachable at research time; nothing verified.",
+        "source": [
+          "https://raw.githubusercontent.com/Zettrox/ztrx/HEAD/README.md"
+        ]
+      },
+      "family": {
+        "value": "victory",
+        "evidence": "Family kept from config (unverified).",
+        "source": [
+          "app/config.example.json"
+        ]
+      },
+      "license": {
+        "value": null,
+        "source": []
+      },
+      "vendor_focus": null
+    }
+  ]
+}

@@ -909,3 +909,68 @@ body.density-compact .nav-item { height: 31px; padding: 0 8px 0 11px; font-size:
   background: var(--bg-elev);
   transform: translateY(-1px);
 }
+
+/* ===== Demo fidelity: curated list source line, repo details, shared X accounts ===== */
+.curated-source-meta { padding: 6px 12px; font-size: 11px; color: var(--text-muted); border-bottom: 1px solid var(--border-subtle); display: flex; flex-wrap: wrap; gap: 4px; align-items: center; line-height: 1.5; }
+.curated-source-meta code, .x-handles-card code { font-size: 10.5px; color: #f3c6df; }
+.repo-expand-btn { background: none; border: 0; color: var(--text-muted); cursor: pointer; font-size: 11px; padding: 0 5px 0 0; }
+.repo-expand-btn:hover { color: var(--text-main); }
+.repo-detail-row td { background: rgba(255, 255, 255, 0.025); }
+.repo-detail { display: flex; flex-direction: column; gap: 6px; padding: 4px 2px 6px; font-size: 11.5px; line-height: 1.45; }
+.repo-detail-desc { color: var(--text-main); }
+.repo-detail-readme { color: #d9dfea; }
+.repo-detail-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 11px; }
+.repo-detail-foot a { text-decoration: none; }
+.x-handles-card { margin-bottom: 12px; }
+.x-handle-tagbar { padding: 6px 12px 0; }
+.x-handle-tagbar:empty { display: none; }
+.x-handle-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 8px; padding: 10px 12px; }
+.x-handle-card { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border-radius: 8px; background: var(--bg-input); border: 1px solid var(--border-subtle); }
+.x-handle-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.x-handle-name { font-size: 12.5px; display: flex; flex-direction: column; min-width: 0; }
+.x-handle-name strong, .x-handle-at { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.x-handle-at { font-size: 11px; }
+.x-handle-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.x-handle-post { font-size: 11.5px; color: #dfe5ef; line-height: 1.4; }
+.x-handle-post a { color: #f472b6; text-decoration: none; }
+.x-handle-actions { display: flex; flex-direction: column; gap: 5px; align-items: stretch; }
+.x-handle-actions a { text-decoration: none; text-align: center; white-space: nowrap; }
+.news-tag.x-origin-repo { background: rgba(139, 92, 246, 0.2); color: #c9b2ff; }
+.news-tag.x-origin-user { background: rgba(56, 217, 107, 0.15); color: #7cf0a2; }
+.news-tag.x-example { background: rgba(245, 166, 66, 0.18); color: #ffd188; }
+.news-tag.x-live { background: rgba(232, 93, 153, 0.2); color: #ffb3d4; }
+.link-btn { background: none; border: 0; padding: 0; color: #f472b6; cursor: pointer; font-size: inherit; text-decoration: underline; }
+@media (max-width: 720px) { .x-handle-card { flex-wrap: wrap; } .x-handle-actions { flex-direction: row; width: 100%; } }
+
+/* --- Community list + fork flow (community block in app.js) --- */
+.community-badge {
+  display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 3px;
+  font-size: 9.5px; font-weight: 700; letter-spacing: .04em; vertical-align: middle;
+  color: #0f1a14; background: #5fd38d; border: 1px solid #3fae6c;
+}
+.community-badge.review { color: #2a1d05; background: #f2c14e; border-color: #c99a2a; }
+.community-strip {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0;
+  padding: 7px 10px; border: 1px dashed var(--border-subtle, #3a3d46); border-radius: 6px; font-size: 11.5px;
+}
+.community-strip .community-badge { margin-left: 0; }
+.community-strip-text { flex: 1 1 260px; color: var(--text-muted, #aab); }
+.community-share-btn { white-space: nowrap; }
+.cs-results { display: flex; flex-direction: column; gap: 8px; max-height: 300px; overflow: auto; }
+.cs-item { border: 1px solid var(--border-subtle, #3a3d46); border-radius: 6px; padding: 7px 9px; display: flex; flex-direction: column; gap: 5px; }
+.cs-item-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cs-item-head .pane-actions { margin-left: auto; }
+.cs-cli { font-size: 10.5px; word-break: break-all; opacity: .85; }
+.cs-help { font-size: 11.5px; }
+.cs-help.warn, .edition-follow-line.warn, #forkFollowStatus.warn { color: #f2c14e; }
+.edition-follow-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.edition-follow-line { font-size: 11.5px; font-weight: 600; }
+.fork-steps { border: 1px solid var(--border-subtle, #3a3d46); border-radius: 6px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.fork-steps-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 11.5px; }
+.fork-follow-row { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+.fork-follow-row input { flex: 1 1 200px; }
+#easyForkModal .modal-card, #communityShareModal .modal-card { max-height: 92vh; display: flex; flex-direction: column; }
+#easyForkModal .modal-body, #communityShareModal .modal-body { overflow-y: auto; }
+.community-badge.candidate { color: #0b1630; background: #7fb2ff; border-color: #4e86d8; }
+.community-live-status { font-size: 10.5px; color: var(--text-muted, #aab); }
+.community-cand-count { font-size: 9.5px; opacity: .75; margin-left: 2px; }

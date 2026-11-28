@@ -14,6 +14,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+import re
+import subprocess
 import sys
 import time
 import zipfile
@@ -32,10 +35,20 @@ INCLUDE_FILES = [
     "index.html",
     "app/launch.sh",
     "app/config.example.json",
+    "app/news_sources.json",
     "app/milestones.json",
     "app/requirements.txt",
     "app/DESIGN.md",
+    "app/repo_intel.json",
+    "megafork/vicedeck-living.json",
+    "docs/REPO_FAMILIES.md",
     "docs/vicedeck-logo.png",
+    "community/repos.json",
+    "community/candidates.json",
+    "CONTRIBUTING.md",
+    "FORKING.md",
+    "SECURITY.md",
+    "CHANGELOG.md",
 ]
 INCLUDE_GLOBS = [
     "app/*.py",
@@ -52,6 +65,9 @@ EXCLUDED_NAMES = {
     "approvals.json",
     "update_state.json",
     ".update_pending.json",
+    ".update_status.json",
+    ".update_manifest.json",
+    ".update_git_rollback.json",
     "pages-meta.json",
     ".DS_Store",
     "Thumbs.db",
@@ -132,6 +148,18 @@ def _zip_info(arcname: str, executable: bool = False) -> zipfile.ZipInfo:
     return info
 
 
+def read_commit(root: Path = REPO_ROOT) -> str:
+    """Commit the release is built from (CI's GITHUB_SHA, else git HEAD), or ""."""
+    sha = os.environ.get("GITHUB_SHA", "").strip()
+    if not sha and (root / ".git").exists():
+        try:
+            sha = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True,
+                                 text=True, timeout=10).stdout.strip()
+        except Exception:
+            sha = ""
+    return sha.lower() if re.fullmatch(r"[0-9a-fA-F]{40}", sha) else ""
+
+
 def build(out_dir: Path, include_screenshots: bool = False, root: Path = REPO_ROOT) -> Path:
     version = read_version(root)
     files = collect_files(root, include_screenshots)
@@ -147,6 +175,7 @@ def build(out_dir: Path, include_screenshots: bool = False, root: Path = REPO_RO
     manifest = {
         "name": "ViceDeck",
         "version": version,
+        "commit": read_commit(root),
         "built_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "top_folder": TOP_FOLDER,
         "file_count": len(manifest_files),

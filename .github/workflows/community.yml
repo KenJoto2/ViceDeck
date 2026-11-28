@@ -1,0 +1,137 @@
+name: Community repo list
+
+# 1. PRs that touch the community list are validated (both copies identical, sorted,
+#    GitHub-only slugs, no duplicates, nothing already curated in app/config.example.json).
+# 2. When an issue made from the "Suggest a repo" form carries the `repo-submission` label,
+#    the form is parsed and a PR is opened that adds the repo as `pending`.
+#    Repo setting needed once: Settings -> Actions -> General -> "Allow GitHub Actions to
+#    create and approve pull requests".
+
+on:
+  pull_request:
+    paths:
+      - "community/**"
+      - "ui/community/**"
+      - "app/community_repos.py"
+      - "tools/community.py"
+  issues:
+    types: [opened, labeled]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: github.event_name != 'issues'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate community/repos.json
+        run: python tools/community.py validate
+
+  intake:
+    # Issue forms apply their label on creation (`opened`); maintainers can also add it later (`labeled`).
+    if: >-
+      github.event_name == 'issues' &&
+      github.event.issue.state == 'open' &&
+      contains(github.event.issue.labels.*.name, 'repo-submission') &&
+      (github.event.action == 'opened' || github.event.label.name == 'repo-submission')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write        # push the community/issue-N branch
+      pull-requests: write   # open the review PR
+      issues: write          # comment the check result / close failed submissions
+    concurrency:
+      group: community-intake-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      ISSUE: ${{ github.event.issue.number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Parse the issue form (adds a pending entry in the working tree)
+        id: parse
+        env:
+          # Untrusted text goes through env/files only, never into the shell script itself.
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
+        run: |
+          printf '%s' "$ISSUE_BODY" > "$RUNNER_TEMP/issue.md"
+          if python tools/community.py from-issue --body-file "$RUNNER_TEMP/issue.md" --author "$ISSUE_AUTHOR" \
+               --slug-out "$RUNNER_TEMP/slug.txt" --result-out "$RUNNER_TEMP/result.json"; then
+            echo "slug=$(cat "$RUNNER_TEMP/slug.txt")" >> "$GITHUB_OUTPUT"
+            echo "ok=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=0" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check the repo on GitHub (exists, not archived, pushed within 365 days, not a duplicate)
+        id: remote
+        if: steps.parse.outputs.ok == '1'
+        env:
+          SLUG: ${{ steps.parse.outputs.slug }}
+        run: |
+          gh api "repos/${SLUG}" > "$RUNNER_TEMP/api.json" 2> "$RUNNER_TEMP/api.err" || echo '{}' > "$RUNNER_TEMP/api.json"
+          if python tools/community.py check-remote --slug "$SLUG" --json-file "$RUNNER_TEMP/api.json" --apply \
+               --result-out "$RUNNER_TEMP/result.json"; then
+            python tools/community.py validate
+            echo "ok=1" >> "$GITHUB_OUTPUT"
+            python -c "import json,sys; print('repo=' + json.load(open(sys.argv[1]))['repo'])" "$RUNNER_TEMP/result.json" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=0" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Comment the result on the issue
+        if: always() && steps.parse.outputs.ok != ''
+        run: |
+          [ -f "$RUNNER_TEMP/result.json" ] || exit 0
+          python -c "import json,sys; print(json.load(open(sys.argv[1])).get('comment') or 'Checked.')" "$RUNNER_TEMP/result.json" > "$RUNNER_TEMP/comment.md"
+          gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/comment.md"
+
+      - name: Close failed submissions
+        if: steps.parse.outputs.ok == '0' || steps.remote.outputs.ok == '0'
+        run: gh issue close "$ISSUE" --repo "$GITHUB_REPOSITORY" --reason "not planned"
+
+      - name: Open pull request
+        if: steps.remote.outputs.ok == '1'
+        env:
+          SLUG: ${{ steps.remote.outputs.repo }}
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          branch="community/issue-${ISSUE}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add community/repos.json ui/community/repos.json
+          git commit -m "community: add ${SLUG} (pending, from #${ISSUE})"
+          git push --force origin "$branch"
+          python -c "import json,sys; print(json.load(open(sys.argv[1]))['comment'])" "$RUNNER_TEMP/result.json" > "$RUNNER_TEMP/check.md"
+          {
+            echo "Adds \`${SLUG}\` to the community list as **pending** (from #${ISSUE})."
+            echo
+            echo "<details><summary>Automated check</summary>"
+            echo
+            cat "$RUNNER_TEMP/check.md"
+            echo
+            echo "</details>"
+            echo
+            echo "Review checklist:"
+            echo "- [ ] Repo matches the description and contains no game assets"
+            echo "- [ ] License confirmed; set or fix it with \`python tools/community.py accept ${SLUG} --license <SPDX>\` (no license keeps it blocked from merges)"
+            echo "- [ ] Flip to accepted when ready. After merge, every deck with the live list picks it up within ~6 hours"
+            echo
+            echo "Closes #${ISSUE}"
+          } > "$RUNNER_TEMP/pr.md"
+          if gh pr view "$branch" --json number >/dev/null 2>&1; then
+            gh pr edit "$branch" --body-file "$RUNNER_TEMP/pr.md"
+          else
+            gh pr create --base "$BASE" --head "$branch" --title "community: add ${SLUG}" --body-file "$RUNNER_TEMP/pr.md"
+          fi

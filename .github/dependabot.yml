@@ -1,0 +1,12 @@
+# Keep GitHub Actions pinned versions current. ViceDeck's Python code is stdlib-only, so there is
+# nothing else for Dependabot to track.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "ci"

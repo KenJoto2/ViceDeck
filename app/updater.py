@@ -6,6 +6,8 @@ Pure Python 3.10+ standard-library module with zero imports from ``server.py``.
 from __future__ import annotations
 
 import ctypes
+import hashlib
+import hmac
 import io
 import json
 import os
@@ -27,6 +29,7 @@ _BACKUP_ROOT_DIRNAME = ".update_backup"
 _PENDING_FILENAME = ".update_pending.json"
 _RELEASE_MANIFEST_FILENAME = ".update_manifest.json"
 _GIT_ROLLBACK_FILENAME = ".update_git_rollback.json"
+_STATUS_FILENAME = ".update_status.json"
 # Only files under these top-level folders are ever deleted by a ZIP update
 # (when they were part of the previous release but are gone from the new one).
 _PRUNABLE_TOP_DIRS = ("app", "ui")
@@ -208,7 +211,7 @@ def _is_protected_rel(rel_posix: str, protected: set[str]) -> bool:
     parts = PurePosixPath(rel_posix).parts
     if not parts:
         return True
-    if parts[0] in {".git", _STAGING_DIRNAME, _BACKUP_ROOT_DIRNAME, _PENDING_FILENAME, _RELEASE_MANIFEST_FILENAME, _GIT_ROLLBACK_FILENAME}:
+    if parts[0] in {".git", _STAGING_DIRNAME, _BACKUP_ROOT_DIRNAME, _PENDING_FILENAME, _RELEASE_MANIFEST_FILENAME, _GIT_ROLLBACK_FILENAME, _STATUS_FILENAME}:
         return True
     if parts[0] in protected or rel_posix in protected:
         return True
@@ -340,8 +343,21 @@ def stage_and_apply_zip_update(
     zip_bytes: bytes,
     root: Path,
     protected_paths: set[str],
+    progress: Any = None,
 ) -> dict[str, Any]:
-    """Apply a ZIP archive to *root* using 5-stage staging, py_compile validation, backup, atomic swap, and watchdog marker."""
+    """Apply a ZIP archive to *root* using 5-stage staging, py_compile validation, backup, atomic swap, and watchdog marker.
+
+    *progress*, when given, is called with ``"verifying"``, ``"backup"`` and ``"applying"``
+    as each stage starts (errors raised by it are ignored).
+    """
+
+    def _report(phase: str) -> None:
+        if callable(progress):
+            try:
+                progress(phase)
+            except Exception:
+                pass
+
     root_path = Path(root).resolve()
     staging_dir = (root_path / _STAGING_DIRNAME).resolve()
     protected = _normalize_protected(protected_paths)
@@ -351,6 +367,7 @@ def stage_and_apply_zip_update(
 
     try:
         # Stage 1: Extract & Validate Zip
+        _report("verifying")
         try:
             zf_ctx = zipfile.ZipFile(io.BytesIO(zip_bytes), "r")
         except zipfile.BadZipFile as exc:
@@ -416,6 +433,7 @@ def stage_and_apply_zip_update(
                     raise ValueError(f"Python syntax check failed in {rel_posix}: {exc}") from exc
 
         # Stage 3: Backup Snapshot
+        _report("backup")
         backup_root = root_path / _BACKUP_ROOT_DIRNAME
         backup_root.mkdir(parents=True, exist_ok=True)
         base_id = time.strftime("%Y%m%d_%H%M%S")
@@ -463,6 +481,7 @@ def stage_and_apply_zip_update(
         _prune_old_backups(root_path, _MAX_BACKUPS)
 
         # Stage 4: Atomic Swap
+        _report("applying")
         updated_files: list[str] = []
         for rel_posix in staged_files:
             if _is_protected_rel(rel_posix, protected):
@@ -750,11 +769,15 @@ def check_release_channel(
             f"https://github.com/{slug}/archive/refs/tags/{tag_name}.zip" if tag_name else ""
         )
         raw_date = str(data.get("published_at") or data.get("created_at") or "")
+        asset_zip, asset_sha = pick_release_assets(data.get("assets"))
         return {
             "channel": "release",
             "ref": tag_name,
             "tag_name": tag_name,
-            "zip_url": zip_url,
+            "zip_url": asset_zip or zip_url,
+            "sha256_url": asset_sha,
+            "release_asset": bool(asset_zip),
+            "release_notes": str(data.get("body") or "")[:4000],
             "remote_sha": str(data.get("target_commitish") or ""),
             "subject": str(data.get("name") or tag_name).splitlines()[0][:120],
             "date": raw_date[:19].replace("T", " "),
@@ -807,3 +830,254 @@ def wait_for_pid_exit(pid: int, timeout: float = 6.0) -> bool:
         if time.monotonic() >= deadline:
             return False
         time.sleep(0.1)
+
+
+# ---------------------------------------------------------------------------
+# Update status file (.update_status.json), integrity checks and update feeds.
+# Shared by server.py (writes stages while applying) and vicedeck_window.py
+# (records an automatic rollback), so the UI can recover after a page reload.
+# ---------------------------------------------------------------------------
+
+UPDATE_PHASES = (
+    "idle",
+    "downloading",
+    "verifying",
+    "backup",
+    "applying",
+    "restarting",
+    "health_check",
+    "done",
+    "failed",
+    "rolled_back",
+)
+# Phases during which an update is still in flight (the UI keeps its progress modal open).
+IN_PROGRESS_PHASES = frozenset({"downloading", "verifying", "backup", "applying", "restarting", "health_check"})
+# Phases that happen inside the server process before it restarts.
+PRE_RESTART_PHASES = frozenset({"downloading", "verifying", "backup", "applying"})
+ROLLBACK_WINDOW_S = 600.0
+_STATUS_LOCK = threading.Lock()
+_SHA256_RE = re.compile(r"\b([0-9a-fA-F]{64})\b")
+_VERSION_IN_NAME_RE = re.compile(r"ViceDeck[-_ ]v?(\d+(?:\.\d+){0,3}(?:[-.+][0-9A-Za-z.]+)?)\.zip$", re.IGNORECASE)
+
+
+def read_update_status(root: Path) -> dict[str, Any]:
+    """Return the persisted update status (``{}`` when missing or unreadable)."""
+    path = Path(root) / _STATUS_FILENAME
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def write_update_status(root: Path, replace: bool = False, **fields: Any) -> dict[str, Any]:
+    """Merge *fields* into the status file (or replace it) atomically; return the new status.
+
+    An unknown ``phase`` value is rejected with ``ValueError`` so typos cannot strand the UI.
+    """
+    phase = fields.get("phase")
+    if phase is not None and phase not in UPDATE_PHASES:
+        raise ValueError(f"Unknown update phase: {phase!r}")
+    with _STATUS_LOCK:
+        current = {} if replace else read_update_status(root)
+        current.update(fields)
+        current["updated_at"] = time.time()
+        if phase is not None:
+            history = current.get("history") if isinstance(current.get("history"), list) else []
+            if not history or history[-1].get("phase") != phase:
+                history.append({"phase": phase, "ts": current["updated_at"]})
+            current["history"] = history[-20:]
+        _atomic_write_json(Path(root) / _STATUS_FILENAME, current)
+        return current
+
+
+def update_in_progress(status: dict[str, Any], stale_after_s: float = 900.0) -> bool:
+    """True when *status* describes an update still in flight (and not abandoned long ago)."""
+    if not isinstance(status, dict) or status.get("phase") not in IN_PROGRESS_PHASES:
+        return False
+    try:
+        age = time.time() - float(status.get("updated_at") or 0.0)
+    except (TypeError, ValueError):
+        return False
+    return age < stale_after_s
+
+
+def rollback_available(status: dict[str, Any], now: float | None = None) -> bool:
+    """True while a successful update is still inside its quick-rollback window."""
+    if not isinstance(status, dict) or status.get("phase") != "done" or status.get("result") != "success":
+        return False
+    try:
+        until = float(status.get("rollback_until") or 0.0)
+    except (TypeError, ValueError):
+        return False
+    return (time.time() if now is None else now) < until
+
+
+def sha256_hex(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def parse_sha256_text(text: str, filename: str = "") -> str:
+    """Extract a SHA-256 hex digest from ``sha256sum``-style text.
+
+    Lines look like ``<hex>  <name>`` (``*name`` for binary mode). When *filename* is
+    given, the line naming that file wins; otherwise (or if no line names it) the
+    first digest found is returned. Returns ``''`` when there is none.
+    """
+    first = ""
+    want = Path(str(filename or "")).name.lower()
+    for raw_line in str(text or "").splitlines():
+        line = raw_line.strip()
+        m = _SHA256_RE.search(line)
+        if not m:
+            continue
+        digest = m.group(1).lower()
+        if not first:
+            first = digest
+        rest = line[m.end():].strip().lstrip("*").strip()
+        if want and rest and Path(rest.replace("\\", "/")).name.lower() == want:
+            return digest
+    return first
+
+
+def verify_sha256(data: bytes, expected: str) -> bool:
+    """Constant-time compare of ``sha256(data)`` with an expected hex digest."""
+    exp = str(expected or "").strip().lower()
+    if not _SHA256_RE.fullmatch(exp):
+        return False
+    return hmac.compare_digest(sha256_hex(data), exp)
+
+
+def _zip_top_prefix(names: list[str]) -> str:
+    if names and all("/" in n for n in names):
+        first_seg = names[0].split("/", 1)[0]
+        if first_seg and all(n.startswith(first_seg + "/") for n in names):
+            return first_seg + "/"
+    return ""
+
+
+def inspect_update_zip(zip_bytes: bytes) -> dict[str, Any]:
+    """Read version info from an update ZIP and verify its ``release-manifest.json``.
+
+    Returns ``{"ok", "version", "file_count", "manifest", "checked", "error"}``. ``manifest``
+    is False when the archive carries no release manifest (GitHub source zipballs);
+    then ``ok`` stays True and nothing is checked. With a manifest every listed file
+    must be present with the recorded sha256, otherwise ``ok`` is False.
+    """
+    out: dict[str, Any] = {"ok": True, "version": "", "file_count": 0, "manifest": False, "checked": 0, "error": ""}
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(zip_bytes), "r")
+    except zipfile.BadZipFile as exc:
+        return {**out, "ok": False, "error": f"Invalid update ZIP archive: {exc}"}
+    with zf:
+        names = [i.filename.replace("\\", "/") for i in zf.infolist() if not i.is_dir()]
+        prefix = _zip_top_prefix(names)
+        rel_map = {n[len(prefix):]: n for n in names}
+        out["file_count"] = len([r for r in rel_map if r != "release-manifest.json"])
+        cfg_name = rel_map.get("app/config.example.json")
+        if cfg_name:
+            try:
+                cfg = json.loads(zf.read(cfg_name).decode("utf-8-sig"))
+                out["version"] = str((cfg or {}).get("launcher_version") or "").strip()
+            except Exception:
+                pass
+        man_name = rel_map.get("release-manifest.json")
+        if not man_name:
+            return out
+        out["manifest"] = True
+        try:
+            manifest = json.loads(zf.read(man_name).decode("utf-8-sig"))
+        except Exception as exc:
+            return {**out, "ok": False, "error": f"release-manifest.json is unreadable: {exc}"}
+        if not isinstance(manifest, dict) or not isinstance(manifest.get("files"), list):
+            return {**out, "ok": False, "error": "release-manifest.json has no file list."}
+        out["version"] = str(manifest.get("version") or out["version"]).strip()
+        for entry in manifest["files"]:
+            if not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
+                continue
+            rel = entry["path"]
+            expected = str(entry.get("sha256") or "").strip().lower()
+            member = rel_map.get(rel)
+            if member is None:
+                return {**out, "ok": False, "error": f"Release manifest lists {rel} but the archive does not contain it."}
+            if expected and not verify_sha256(zf.read(member), expected):
+                return {**out, "ok": False, "error": f"Checksum mismatch for {rel} (archive is corrupt or was modified)."}
+            out["checked"] += 1
+    return out
+
+
+def version_tuple(raw: str) -> tuple[int, ...]:
+    """Loose numeric version key: ``'v2.10.1-beta'`` -> ``(2, 10, 1)``; ``()`` when unparseable."""
+    m = re.match(r"^\s*v?(\d+(?:\.\d+)*)", str(raw or ""))
+    if not m:
+        return ()
+    return tuple(int(p) for p in m.group(1).split("."))
+
+
+def is_newer_version(candidate: str, current: str) -> bool:
+    """True when *candidate* is a strictly newer version than *current* (unknown current -> True)."""
+    cand = version_tuple(candidate)
+    if not cand:
+        return False
+    cur = version_tuple(current)
+    if not cur:
+        return True
+    width = max(len(cand), len(cur))
+    return cand + (0,) * (width - len(cand)) > cur + (0,) * (width - len(cur))
+
+
+def version_from_zip_name(name: str) -> str:
+    """``'ViceDeck-2.4.0.zip'`` -> ``'2.4.0'`` ('' when the name has no version)."""
+    m = _VERSION_IN_NAME_RE.search(Path(str(name or "")).name)
+    return m.group(1) if m else ""
+
+
+def pick_release_assets(assets: Any) -> tuple[str, str]:
+    """From a GitHub release ``assets`` list return ``(zip_url, sha256_url)`` for the ViceDeck ZIP.
+
+    Prefers ``ViceDeck-<ver>.zip`` built by tools/build_release.py and its ``.sha256`` sibling.
+    Returns empty strings when the release has no such asset.
+    """
+    if not isinstance(assets, list):
+        return "", ""
+    by_name: dict[str, str] = {}
+    for a in assets:
+        if isinstance(a, dict) and a.get("name") and a.get("browser_download_url"):
+            by_name[str(a["name"])] = str(a["browser_download_url"])
+    zips = sorted((n for n in by_name if _VERSION_IN_NAME_RE.search(n)), key=lambda n: version_tuple(version_from_zip_name(n)), reverse=True)
+    if not zips:
+        return "", ""
+    name = zips[0]
+    return by_name[name], by_name.get(f"{name}.sha256", "")
+
+
+def resolve_local_feed(feed: str) -> dict[str, Any]:
+    """Resolve a local update feed (a folder of release ZIPs, or one ZIP path / ``file://`` URL).
+
+    Returns ``{"ok", "zip_path", "sha256_path", "version", "error"}`` describing the newest
+    ``ViceDeck-<ver>.zip`` found. Remote (``http(s)://``) feeds are handled by the caller.
+    """
+    raw = str(feed or "").strip()
+    if raw.lower().startswith("file://"):
+        from urllib.parse import unquote, urlparse
+
+        parsed = urlparse(raw)
+        raw = unquote(parsed.path)
+        if os.name == "nt" and re.match(r"^/[A-Za-z]:", raw):
+            raw = raw[1:]
+    path = Path(raw).expanduser()
+    if path.is_dir():
+        candidates = [p for p in path.iterdir() if p.is_file() and version_from_zip_name(p.name)]
+        if not candidates:
+            return {"ok": False, "error": f"No ViceDeck-<version>.zip found in {path}."}
+        path = max(candidates, key=lambda p: (version_tuple(version_from_zip_name(p.name)), p.stat().st_mtime))
+    elif not path.is_file():
+        return {"ok": False, "error": f"Update feed not found: {path}"}
+    sha_path = path.with_name(path.name + ".sha256")
+    return {
+        "ok": True,
+        "zip_path": str(path),
+        "sha256_path": str(sha_path) if sha_path.is_file() else "",
+        "version": version_from_zip_name(path.name),
+        "error": "",
+    }

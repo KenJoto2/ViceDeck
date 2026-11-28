@@ -23,6 +23,7 @@ _WATCHDOG_PRESERVE = {
     "approvals.json",
     "update_state.json",
     "milestones.json",
+    ".update_status.json",
 }
 
 
@@ -122,7 +123,7 @@ def _inline_rollback_backup(root: Path, preserve: set[str]) -> bool:
         rel = src.relative_to(source_dir)
         if not rel.parts or rel.parts[0] in preserve:
             continue
-        if rel.parts[0] in {".git", ".update_backup", ".update_staging", ".update_pending.json", "manifest.json"}:
+        if rel.parts[0] in {".git", ".update_backup", ".update_staging", ".update_pending.json", ".update_status.json", "manifest.json"}:
             continue
         dest = root / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -159,6 +160,46 @@ def _rollback_pending_update(root: Path, preserve: set[str]) -> bool:
     return _inline_rollback_backup(root, preserve)
 
 
+def _record_rollback_status(root: Path, detail: str, ok: bool) -> None:
+    """Tell the UI (via .update_status.json) that the watchdog rolled a broken update back."""
+    fields = {
+        "phase": "rolled_back",
+        "result": "rolled_back",
+        "error": detail,
+        "rollback_ok": bool(ok),
+        "finished_at": time.time(),
+        "acknowledged": False,
+        "message": (
+            "The new version failed its startup health check, so ViceDeck restored the previous version automatically."
+            if ok
+            else "The new version failed to start and no backup could be restored. Re-extract the release ZIP over this folder (your config/workspace stay)."
+        ),
+    }
+    try:
+        if str(APP_DIR) not in sys.path:
+            sys.path.insert(0, str(APP_DIR))
+        import updater  # type: ignore
+
+        updater.write_update_status(root, **fields)
+        return
+    except Exception:
+        pass
+    path = root / ".update_status.json"
+    try:
+        try:
+            current = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(current, dict):
+                current = {}
+        except (OSError, ValueError):
+            current = {}
+        current.update(fields, updated_at=time.time())
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(json.dumps(current, indent=2), encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
 def ensure_server(port: int, dev: bool) -> subprocess.Popen[bytes] | None:
     if server_up(port):
         return None
@@ -171,8 +212,15 @@ def ensure_server(port: int, dev: bool) -> subprocess.Popen[bytes] | None:
             f"[ViceDeck Watchdog] Pending update failed boot health check (healthy={healthy}, exit_code={owned_proc.poll()}). Rolling back last update...",
             file=sys.stderr,
         )
+        exit_code = owned_proc.poll()
         _terminate_proc(owned_proc)
         ok = _rollback_pending_update(ROOT, _WATCHDOG_PRESERVE)
+        _record_rollback_status(
+            ROOT,
+            f"Updated server {'exited with code ' + str(exit_code) if exit_code not in (None, 0) else 'did not answer /api/health within ' + str(int(SERVER_BOOT_TIMEOUT_S)) + ' s'} during startup."
+            " Run `python app/server.py` in a terminal to see the error.",
+            ok,
+        )
         print(
             f"[ViceDeck Watchdog] Rollback {'succeeded' if ok else 'completed with no backup files'}; respawning server.py once.",
             file=sys.stderr,
@@ -239,7 +287,8 @@ def run_server_only(port: int, dev: bool, wait_pid: int = 0) -> int:
                     file=sys.stderr,
                     flush=True,
                 )
-                _rollback_pending_update(ROOT, _WATCHDOG_PRESERVE)
+                ok = _rollback_pending_update(ROOT, _WATCHDOG_PRESERVE)
+                _record_rollback_status(ROOT, f"Updated server crashed with exit code {rc} before it was marked healthy.", ok)
                 rolled_back = True
                 state["proc"] = _spawn_server_process(port, dev)
                 wait_for_server(port, timeout=SERVER_BOOT_TIMEOUT_S, proc=state["proc"])
@@ -375,8 +424,18 @@ def launch_pywebview(port: int, owned_proc: subprocess.Popen[bytes] | None) -> b
             api.set_hwnd(hwnd)
             _apply_win_icon(hwnd)
 
+    # Keep the web view's storage between launches (pywebview defaults to private mode,
+    # which wipes it). World chat keeps the user's local chat key there.
+    storage_dir = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "ViceDeck", "webview")
     try:
-        webview.start(func=_on_loaded)
+        os.makedirs(storage_dir, exist_ok=True)
+    except OSError:
+        storage_dir = None
+    try:
+        try:
+            webview.start(func=_on_loaded, private_mode=False, storage_path=storage_dir)
+        except TypeError:  # very old pywebview without these options
+            webview.start(func=_on_loaded)
     finally:
         _shutdown_backend(port, owned_proc)
     return True

@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "generated_at": null,
+  "source": "api.github.com",
+  "note": "No snapshot captured yet. Run python tools/refresh_repo_stats.py (with GITHUB_TOKEN) or let the Pages workflow fill it at deploy time.",
+  "repos": {}
+}

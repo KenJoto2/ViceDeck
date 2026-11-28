@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "about": "Review-only repos found by .github/workflows/discover.yml (tools/discover_candidates.py). Never auto-accepted; suggest one to add it.",
+  "generated_at": "",
+  "candidates": []
+}

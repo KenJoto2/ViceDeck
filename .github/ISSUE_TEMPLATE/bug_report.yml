@@ -1,0 +1,60 @@
+name: Bug report
+description: Something in ViceDeck is broken or behaves unexpectedly.
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! **Security problems go to a private advisory instead** (see SECURITY.md), not here.
+        Please don't paste tokens, your mesh secret or the contents of `.vicedeck.local.json`.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Repositories → Watchlist & Drop
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: ViceDeck version
+      description: "launcher_version from Settings → App, Updates & Edition (or the release ZIP name)"
+      placeholder: "2.3.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install it?
+      options:
+        - Release ZIP
+        - GitHub "Download ZIP" of the repo
+        - git clone
+        - GitHub Pages preview (web only)
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS and Python
+      placeholder: "Windows 11, Python 3.12"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or diagnostics
+      description: Relevant lines from `logs/`, the browser console, or the diagnostics bundle (Settings). Secrets are redacted in the bundle, but check before pasting.
+      render: text
+    validations:
+      required: false

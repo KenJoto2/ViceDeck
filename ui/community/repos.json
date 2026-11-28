@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "about": "Community-submitted repos for the ViceDeck catalog. Edit with tools/community.py; see CONTRIBUTING.md.",
+  "repos": [
+    {
+      "repo": "breadbbbb/rpf9-explorer",
+      "url": "https://github.com/breadbbbb/rpf9-explorer",
+      "submitted_by": "ViceDeck maintainers (seed)",
+      "note": "RPF9 archive extractor and browser (tooling, not a runtime).",
+      "family": "tool",
+      "vendor": "standalone",
+      "category": "standalone",
+      "added": "2026-11-28",
+      "status": "pending"
+    },
+    {
+      "repo": "JMAN730/project-flamingo",
+      "url": "https://github.com/JMAN730/project-flamingo",
+      "submitted_by": "ViceDeck maintainers (seed)",
+      "note": "Project Flamingo cross-vendor VIctory fork.",
+      "family": "victory",
+      "vendor": "cross",
+      "category": "fork",
+      "license": "GPL-3.0-or-later",
+      "added": "2026-11-28",
+      "status": "accepted"
+    },
+    {
+      "repo": "Linox-IDK/LNX-victory",
+      "url": "https://github.com/Linox-IDK/LNX-victory",
+      "submitted_by": "ViceDeck maintainers (seed)",
+      "note": "NVIDIA 8GB VRAM guard and upscaler fork spotted by PortWatch Scout. License not yet reviewed.",
+      "family": "victory",
+      "vendor": "nvidia",
+      "category": "fork",
+      "added": "2026-11-28",
+      "status": "accepted"
+    }
+  ]
+}

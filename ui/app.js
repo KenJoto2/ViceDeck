@@ -472,6 +472,7 @@ function buildPagesSnapshot() {
 async function mockPagesApi(path, method, body) {
   await initPagesDB();
   const db = PAGES_DB;
+  if (path.startsWith("/api/community/")) { const cRes = await communityPagesApi(path, method, body); if (cRes) return cRes; }
   if (path === "/api/state") return buildPagesSnapshot();
   if (path === "/api/chat/state") return db.chat;
   if (path === "/api/approvals") return { ok: true, approvals: db.approvals };
@@ -489,50 +490,7 @@ async function mockPagesApi(path, method, body) {
     };
   }
   if (path === "/api/news/twitter" || path === "/api/news/twitter/refresh" || path === "/api/news/twitter/follow") {
-    const tf = (db.config.twitter_feed = db.config.twitter_feed || {
-      handles: ["@PortWatchVI", "@ItsNotRexed", "@MarvisakDev", "@BelobugAMD", "@ViceDeckHub"],
-      topics: ["#PortWatch", "#MiamiSimulator", "#VIctory", "#Leonida", "#RDNA3", "#VRAM8GB"],
-      rss_urls: [],
-    });
-    if (path === "/api/news/twitter/follow" && body?.value) {
-      const v = String(body.value).trim();
-      if (body.action === "remove") {
-        tf.handles = (tf.handles || []).filter((x) => x.toLowerCase() !== v.toLowerCase());
-        tf.topics = (tf.topics || []).filter((x) => x.toLowerCase() !== v.toLowerCase());
-        tf.rss_urls = (tf.rss_urls || []).filter((x) => x !== v);
-      } else if (v.startsWith("http")) {
-        if (!tf.rss_urls.includes(v)) tf.rss_urls.push(v);
-      } else if (v.startsWith("#")) {
-        if (!tf.topics.some((x) => x.toLowerCase() === v.toLowerCase())) tf.topics.push(v);
-      } else {
-        const h = v.startsWith("@") ? v : `@${v}`;
-        if (!tf.handles.some((x) => x.toLowerCase() === h.toLowerCase())) tf.handles.push(h);
-      }
-      savePagesDB();
-    }
-    const baseTweets = [
-      { id: "ptw1", handle: "@PortWatchVI", display_name: "PortWatch Tracker", source: "X / Community Pulse", sentiment: "bullish", sentiment_score: 0.75, age: "Today", tags: ["#PortWatch", "#VRAM8GB"], url: "https://x.com/search?q=%23PortWatch", text: "Async DXIL shader pipeline warmup + 1024px mip reclamation deliver smooth, stable frame pacing across 8GB NVIDIA & AMD RDNA2 setups. #PortWatch #VRAM8GB" },
-      { id: "ptw2", handle: "@BelobugAMD", display_name: "RDNA Wave64 Lab", source: "X / Dev Notes", sentiment: "bullish", sentiment_score: 0.65, age: "Today", tags: ["#RDNA3", "#VIctory"], url: "https://x.com/search?q=%23RDNA3", text: "RDNA3 Wave64 compute tuning boosts descriptor sync throughput cleanly on Radeon GPUs — ready for community playtests! #RDNA3 #VIctory" },
-      { id: "ptw3", handle: "@ItsNotRexed", display_name: "Leonida Upstream", source: "X / Dev Notes", sentiment: "cautious", sentiment_score: -0.35, age: "Today", tags: ["#Leonida", "#VRAM8GB"], url: "https://x.com/search?q=%23Leonida", text: "Heads up: minor texture stutter can occur on 8GB cards during fast traversal unless card-buffer residency clamp is enabled. #Leonida" },
-      { id: "ptw4", handle: "@ViceDeckHub", display_name: "ViceDeck Release", source: "X / Community", sentiment: "bullish", sentiment_score: 0.8, age: "Today", tags: ["#MiamiSimulator"], url: "https://x.com/search?q=%23MiamiSimulator", text: "Download the standalone Windows ZIP directly from GitHub Pages — zero bundled .exe/.ps1 warnings, Co-Op Mods Warehouse & 4-Step Setup Wizard ready! #MiamiSimulator" },
-    ];
-    (tf.handles || []).slice(5).forEach((h, i) => {
-      baseTweets.unshift({ id: `cust_${i}`, handle: h, display_name: h.replace(/^@/, ""), source: "Followed Handle", sentiment: "neutral", sentiment_score: 0.1, age: "Pinned", tags: tf.topics.slice(0, 2), url: `https://x.com/${h.replace(/^@/, "")}`, text: `Tracking public posts and community sentiment updates from ${h} in ViceDeck News.` });
-    });
-    const bull = baseTweets.filter((t) => t.sentiment === "bullish").length;
-    const caut = baseTweets.filter((t) => t.sentiment === "cautious").length;
-    const tot = Math.max(1, baseTweets.length);
-    const bullPct = Math.round((bull / tot) * 100);
-    const cautPct = Math.round((caut / tot) * 100);
-    return {
-      ok: true,
-      tweets: baseTweets,
-      sentiment: { overall: bull >= caut ? "Bullish" : "Cautious", score: 0.48, bullish_pct: bullPct, neutral_pct: Math.max(0, 100 - bullPct - cautPct), cautious_pct: cautPct, total: baseTweets.length, trending_tags: tf.topics.slice(0, 5) },
-      handles: tf.handles,
-      topics: tf.topics,
-      rss_urls: tf.rss_urls,
-      updated: "Preview Live",
-    };
+    return pagesNewsFeed(path, body);
   }
   if (path === "/api/agent/tools") {
     return {
@@ -693,11 +651,12 @@ async function mockPagesApi(path, method, body) {
       ...r,
       category: r.category || "fork",
       firewall: r.combinable ? "PASS" : "ISOLATED",
-      stars: Math.max(12, 340 - i * 16),
-      commits7d: r.combinable ? Math.max(4, 48 - i * 3) : 0,
-      source: r.category === "main" ? "PortWatch Effort" : "Curated Catalog",
-      score: Math.max(42, 96 - i * 2),
-      score_reasons: [r.category === "megafork" ? "MegaFork" : r.category === "main" ? "Curated Mainline" : "GPU Fork", "PortWatch verified"],
+      stars: repoStat(r.repo)?.stars || 0,
+      commits7d: 0,
+      pushed_at: repoStat(r.repo)?.pushed_at || "",
+      source: r.community ? "Community link" : r.category === "main" ? "PortWatch Effort" : "Curated Catalog",
+      score: Math.min(99, 50 + (r.featured ? 15 : 0) + (r.category === "main" ? 10 : r.category === "megafork" ? 8 : 0) + (r.pinned ? 5 : 0) + Math.round(Math.log10((repoStat(r.repo)?.stars || 0) + 1) * 6) - Math.min(10, i)),
+      score_reasons: [r.category === "megafork" ? "MegaFork" : r.category === "main" ? "Curated Mainline" : r.community ? "Community" : "GPU Fork", repoStat(r.repo) ? `★ ${statsAsOfLabel()}` : "curated (no stats snapshot)"],
       already_tracked: true,
     })).filter((r) => (vf === "all" || r.vendor === vf) && (cf === "all" || r.category === cf) && (!q || `${r.repo} ${r.tag}`.toLowerCase().includes(q)));
     return { ok: true, count: rows.length, portwatch_updated: "Pages Preview", sort: body?.sort === "rising" ? "rising" : "score", history_days: 0, results: rows };
@@ -733,7 +692,7 @@ async function mockPagesApi(path, method, body) {
     return { ok: true, dry_run: !!body?.dry_run, runtime_id: id, branch: "megafork/" + id, repo_path: `./workspace/runtimes/${id}`, report, message: `${body?.dry_run ? "Dry-run" : "Built & activated"} '${nm}'`, state: buildPagesSnapshot() };
   }
   if (path === "/api/dev/fork-self") {
-    return { ok: true, remote_name: "my-fork", remote_url: `https://github.com/${body?.github_user || "you"}/${body?.fork_repo_name || "vicedeck"}.git`, branch: body?.branch || "custom/my-vicedeck", browser_fork_url: "https://github.com/Marvisak/VIctory/fork", message: `Preview configured fork remote -> https://github.com/${body?.github_user || "you"}/${body?.fork_repo_name || "vicedeck"}.git` };
+    return { ok: true, remote_name: "my-fork", remote_url: `https://github.com/${body?.github_user || "you"}/${body?.fork_repo_name || "vicedeck"}.git`, branch: body?.branch || "custom/my-vicedeck", browser_fork_url: body?.target === "runtime" ? "https://github.com/Marvisak/VIctory/fork" : (COMMUNITY_PAGES_UPSTREAM ? `https://github.com/${COMMUNITY_PAGES_UPSTREAM}/fork` : "https://github.com/new?name=vicedeck"), message: `Preview configured fork remote -> https://github.com/${body?.github_user || "you"}/${body?.fork_repo_name || "vicedeck"}.git` };
   }
   if (path.startsWith("/api/dev/git-details")) {
     const qm = path.match(/[?&]repo=([^&]+)/);
@@ -865,23 +824,35 @@ async function mockPagesApi(path, method, body) {
       { sha: "94d0e77c21", message: "Add P-core affinity, low-overhead mode & high-perf power plan", author: "ViceDeck Team", date: "2026-11-26 16:12:00" },
       { sha: "83b5219d04", message: "Add atomic ZIP staging, rollback snapshots & ETag rate-limit tracking", author: "ViceDeck Team", date: "2026-11-25 22:08:00" },
     ];
+    // The preview always offers a simulated newer version so the Restart-to-Update button and staged
+    // flow (ui/update-flow.js) are visible in the demo; nothing is downloaded in Pages mode.
+    const curVer = String(db.config.launcher_version || "2.3.0");
+    const vp = curVer.split(".").map((n) => parseInt(n, 10) || 0);
+    while (vp.length < 3) vp.push(0);
+    const nextVer = `${vp[0]}.${vp[1]}.${vp[2] + 1}`;
+    db.launcher_update = { ...(db.launcher_update || {}), ok: true, update_available: true, remote_sha: "c9f1a82e1b", remote_version: nextVer, tag: `v${nextVer}`, remote_subject: changelog[0].message, channel: ch };
     return {
       ok: true,
-      upstream: db.config.launcher_upstream || "",
+      preview: true,
+      upstream: db.config.launcher_upstream || "KenJoto2/ViceDeck",
       branch: db.config.launcher_branch || "main",
       channel: ch,
       mode: "zip",
-      needs_upstream_config: !(db.config.launcher_upstream),
+      needs_upstream_config: false,
       local_sha: "pages-preview",
-      remote_sha: "",
-      remote_subject: "",
-      update_available: false,
+      local_version: curVer,
+      remote_sha: "c9f1a82e1b",
+      remote_version: nextVer,
+      tag_name: `v${nextVer}`,
+      remote_subject: changelog[0].message,
+      update_available: true,
+      files_changed: 12,
+      release_notes: "Preview of the update flow — nothing is downloaded in the browser demo.",
       protected_paths: ["config.json", "workspace", ".vicedeck.local.json"],
       changelog,
       backups: db.update_backups || [],
       backup_count: (db.update_backups || []).length,
       rate_limit: db.rate_limit || { limit: 60, remaining: 58, reset: 0 },
-      check_error: "Standalone local mode (no upstream repo linked yet). Paste your ViceDeck GitHub owner/repo (or URL) above when published, or install a Local Update ZIP.",
     };
   }
   if (path === "/api/launcher/self-update") {
@@ -902,7 +873,7 @@ async function mockPagesApi(path, method, body) {
   }
   if (path === "/api/workspace/init") { db.ws_init = true; savePagesDB(); return { ok: true, state: buildPagesSnapshot() }; }
   if (path === "/api/workspace/open") {
-    return { ok: true, key: body?.key || "workspace", message: "Preview mode: Local workspace folder opens in Windows Explorer when running Launch-ViceDeck.bat." };
+    return pagesNeedsLauncher("Opening workspace folders");
   }
   if (path === "/api/open-external") {
     const safe = safeUrl(body?.url);
@@ -936,7 +907,7 @@ async function mockPagesApi(path, method, body) {
     return { ok: true, mod, state: buildPagesSnapshot() };
   }
   if (path === "/api/mods/open-folder") {
-    return { ok: true, message: "Preview mode: Mods overlay folder opens in Explorer when running Launch-ViceDeck.bat locally." };
+    return pagesNeedsLauncher("Opening the mods overlay folder", true);
   }
   if (path === "/api/mods/create" || path === "/api/mods/install-archive") {
     const nm = body?.name || (body?.filename || "Installed Mod").replace(/\.[^.]+$/, "");
@@ -1387,7 +1358,9 @@ async function mockPagesApi(path, method, body) {
   if (path === "/api/dialog/pick-file" || path === "/api/dialog/pick-folder") {
     return { ok: false, error: "Native OS file dialogs require running `Launch-ViceDeck.bat` locally; type a path directly or upload a file in browser preview." };
   }
-  return { ok: true, message: "Preview mode action simulated." };
+  if (path === "/api/health") return { ok: true, preview: true };
+  if (path === "/api/jobs/cancel") return { ok: false, error: "No background job is running in the preview." };
+  return pagesNeedsLauncher("");
 }
 
 // The backend issues a per-boot HttpOnly session cookie when it serves index.html. After a backend
@@ -1551,6 +1524,7 @@ function renderUpdatesPill() {
 
 function renderAutoUpdateBanner(updOverride = null) {
   const upd = updOverride || STATE?.launcher_update || LAUNCHER_UPD_INFO;
+  if (window.VDUpdate) return window.VDUpdate.renderCheck(upd); // ui/update-flow.js owns the update UI
   const avail = !!upd?.update_available;
   const btn = $("restartUpdateBtn");
   if (btn) {
@@ -1798,40 +1772,7 @@ async function loadFeed24h() {
 }
 
 async function resolvePagesDownloadTarget() {
-  if (RESOLVED_DL_TARGET) return RESOLVED_DL_TARGET;
-  const host = (location.hostname || "").toLowerCase();
-  if (host.endsWith(".github.io")) {
-    try {
-      const r = await fetch("./pages-meta.json", { cache: "no-store" });
-      if (r.ok) {
-        const meta = await r.json();
-        if (meta.zip_url) {
-          const zchk = await fetch(meta.zip_url, { method: "HEAD" });
-          if (zchk.ok) {
-            RESOLVED_DL_TARGET = { url: meta.zip_url, filename: "ViceDeck-Standalone.zip", kind: "pages-artifact", label: meta.repo || "ViceDeck" };
-            return RESOLVED_DL_TARGET;
-          }
-        }
-        if (meta.github_zip_url) {
-          RESOLVED_DL_TARGET = { url: meta.github_zip_url, filename: "ViceDeck-main.zip", kind: "github-archive", label: meta.repo || "ViceDeck" };
-          return RESOLVED_DL_TARGET;
-        }
-      }
-    } catch (_) {}
-    const owner = host.split(".")[0];
-    const seg = location.pathname.split("/").filter(Boolean)[0];
-    if (owner && seg) {
-      RESOLVED_DL_TARGET = { url: `https://github.com/${owner}/${seg}/archive/refs/heads/main.zip`, filename: `${seg}-main.zip`, kind: "github-derived", label: `${owner}/${seg}` };
-      return RESOLVED_DL_TARGET;
-    }
-  }
-  const cfgUp = String(STATE?.config?.launcher_upstream || "").trim();
-  if (cfgUp && cfgUp.includes("/") && cfgUp.toLowerCase() !== "vicedeck-community/vicedeck") {
-    RESOLVED_DL_TARGET = { url: `https://github.com/${cfgUp}/archive/refs/heads/main.zip`, filename: "ViceDeck-main.zip", kind: "config-upstream", label: cfgUp };
-    return RESOLVED_DL_TARGET;
-  }
-  RESOLVED_DL_TARGET = { url: "", filename: "ViceDeck-Standalone.zip", kind: "local-preview", label: "GitHub Pages CI ZIP" };
-  return RESOLVED_DL_TARGET;
+  return resolvePagesDownloadTargetV2();
 }
 
 async function openDownloadFlowModal(triggerNow = true) {
@@ -1840,7 +1781,7 @@ async function openDownloadFlowModal(triggerNow = true) {
   modal?.classList.remove("hidden");
   const tgt = await resolvePagesDownloadTarget();
   if (tgt.url) {
-    if (statusEl) statusEl.textContent = triggerNow ? `Starting download from ${tgt.label} (${tgt.filename}) — follow steps 1–3 below to launch.` : `Ready to download ${tgt.filename} from ${tgt.label}.`;
+    if (statusEl) statusEl.textContent = `${triggerNow ? `Starting download from ${tgt.label} (${tgt.filename}) — follow steps 1–3 below to launch.` : `Ready to download ${tgt.filename} from ${tgt.label}.`}${tgt.note ? ` ${tgt.note}` : ""}${tgt.sha256 ? ` SHA-256: ${tgt.sha256.slice(0, 16)}…` : ""}`;
     if (triggerNow) {
       const a = document.createElement("a");
       a.href = tgt.url;
@@ -1852,7 +1793,8 @@ async function openDownloadFlowModal(triggerNow = true) {
       showToast(`Downloading ${tgt.filename}...`);
     }
   } else if (statusEl) {
-    statusEl.textContent = "GitHub Pages Actions automatically bundles ./downloads/ViceDeck-Standalone.zip when deployed to *.github.io (or link a GitHub upstream repo in Settings).";
+    statusEl.textContent = tgt.note || "GitHub Pages Actions automatically bundles ./downloads/ViceDeck-Standalone.zip when deployed to *.github.io (or link a GitHub upstream repo in Settings).";
+    if (triggerNow) showToast("No packaged ZIP on this host — see the download window for options.");
   }
 }
 
@@ -1906,7 +1848,7 @@ function renderTwitterSentiment() {
   filtered.forEach((t) => {
     const card = document.createElement("div");
     card.className = "tweet-card";
-    const initCh = (t.handle || "@V").replace(/^@/, "").slice(0, 2).toUpperCase();
+    const initCh = (t.handle || t.display_name || "V").replace(/^@/, "").slice(0, 2).toUpperCase();
     const sentCls = t.sentiment === "bullish" ? "bullish" : t.sentiment === "cautious" ? "cautious" : "neutral";
     const safeTweetUrl = safeUrl(t.url);
     const linkHtml = safeTweetUrl ? `<a href="${esc(safeTweetUrl)}" target="_blank" rel="noopener noreferrer" style="color:#f472b6;text-decoration:none;font-weight:700;">View on X ↗</a>` : "";
@@ -1914,7 +1856,7 @@ function renderTwitterSentiment() {
       <div class="tweet-avatar">${esc(initCh)}</div>
       <div class="tweet-body-col">
         <div class="tweet-head">
-          <div><strong style="color:#f4f6fa;">${esc(t.display_name || t.handle)}</strong> <span class="muted">${esc(t.handle)} · ${esc(t.source || "Pulse")} · ${esc(t.age || "Today")}</span></div>
+          <div><strong style="color:#f4f6fa;">${esc(t.display_name || t.handle)}</strong> <span class="muted">${t.handle ? `${esc(t.handle)} · ` : ""}${esc(t.source || "Pulse")} · ${esc(t.age || "Today")}</span>${t.sample ? ` <span class="news-tag x-example" title="Built-in offline sample, not a post from X">SAMPLE</span>` : ""}</div>
           <span class="sent-pill ${sentCls}">${esc((t.sentiment || "neutral").toUpperCase())}</span>
         </div>
         <div class="tweet-text">${esc(t.text || "")}</div>
@@ -1922,6 +1864,7 @@ function renderTwitterSentiment() {
       </div>`;
     listEl.appendChild(card);
   });
+  renderXHandleCards();
 }
 
 function renderHomeLower() {
@@ -2447,46 +2390,9 @@ function renderSettings() {
   renderCustomizeSettings();
 }
 
-async function openSetupWizard() {
-  if (!STATE) return;
-  const cfg = STATE.config;
-  $("wizGameExe").value = cfg.game?.exe || "./workspace/miami-simulator/MiamiSimulator.exe";
-  $("wizWorkspaceDir").value = cfg.workspace_dir || "./workspace";
-  const pSel = $("wizPresetSel"); pSel.innerHTML = "";
-  Object.entries(cfg.presets || {}).forEach(([pid, p]) => { const o = document.createElement("option"); o.value = pid; o.textContent = p.label; if (pid === cfg.active_preset) o.selected = true; pSel.appendChild(o); });
-  const rSel = $("wizRuntimeSel"); rSel.innerHTML = "";
-  (cfg.runtimes || []).forEach((rt) => { const o = document.createElement("option"); o.value = rt.id; o.textContent = rt.name; if (rt.id === cfg.active_runtime) o.selected = true; rSel.appendChild(o); });
-  $("wizWindowModeSel").value = cfg.app_prefs?.window_mode || "auto";
-  $("wizDisplayModeSel").value = cfg.display_mode || "windowed";
-  const pf = await api("/api/preflight");
-  if (pf.ok) {
-    PREFLIGHT_DATA = pf;
-    const gpu = pf.gpu || {};
-    $("wizGpuDetectedBox").textContent = `Detected GPU: ${gpu.gpu_name || "AMD / NVIDIA GPU"} (${gpu.vram_total_mb || 8192} MB VRAM) · Recommended: ${pf.recommended_preset}`;
-    if (pf.recommended_preset && cfg.presets?.[pf.recommended_preset]) $("wizPresetSel").value = pf.recommended_preset;
-  }
-  WIZ_STEP = 1;
-  renderWizardStep();
-  $("setupWizardModal").classList.remove("hidden");
-}
-
-function renderWizardStep() {
-  [1, 2, 3, 4].forEach((n) => {
-    $(`wizPane${n}`)?.classList.toggle("hidden", n !== WIZ_STEP);
-    const pill = document.querySelector(`#wizardStepsBar .wizard-step-pill[data-wstep="${n}"]`);
-    if (pill) {
-      pill.classList.toggle("active", n === WIZ_STEP);
-      pill.classList.toggle("done", n < WIZ_STEP);
-    }
-  });
-  $("wizBackBtn")?.classList.toggle("hidden", WIZ_STEP === 1);
-  $("wizNextBtn")?.classList.toggle("hidden", WIZ_STEP === 4);
-  $("wizFinishBtn")?.classList.toggle("hidden", WIZ_STEP !== 4);
-  if (WIZ_STEP === 4) {
-    api("/api/preflight").then((r) => {
-      if (r.ok) { PREFLIGHT_DATA = r; renderPreflightChecklist("wizPreflightBox"); }
-    });
-  }
+function openSetupWizard() {
+  // The setup wizard lives in ui/guide.js (guided 4-step flow + tour).
+  return window.VDGuide?.openWizard?.(1);
 }
 
 function renderMandySpotlight() {
@@ -2514,11 +2420,15 @@ function renderRepositories() {
   });
 
   const tbody = $("workshopRepoTbody"); tbody.innerHTML = "";
-  const rawList = STATE.workshop_repos && STATE.workshop_repos.length ? STATE.workshop_repos : cfg.tracked_repos;
+  const rawList = communityTableRows(STATE.workshop_repos && STATE.workshop_repos.length ? STATE.workshop_repos : cfg.tracked_repos);
   const pinnedMap = new Set(cfg.tracked_repos.filter((x) => x.pinned).map((x) => x.repo.toLowerCase()));
   const featuredMap = new Set(cfg.tracked_repos.filter((x) => x.featured).map((x) => x.repo.toLowerCase()));
   const filtered = REPO_VENDOR_FILTER === "all"
     ? rawList
+    : REPO_VENDOR_FILTER === "community"
+      ? rawList.filter((r) => !!r.community)
+    : REPO_VENDOR_FILTER === "candidates"
+      ? communityCandidateRows(rawList)
     : REPO_VENDOR_FILTER === "pinned"
       ? rawList.filter((r) => !!r.pinned || pinnedMap.has((r.repo || "").toLowerCase()))
       : REPO_VENDOR_FILTER.startsWith("cat:")
@@ -2540,7 +2450,8 @@ function renderRepositories() {
     const v = r.vendor || (isGpl2 ? "standalone" : "cross");
     const cat = r.category || (isGpl2 ? "standalone" : "fork");
     const hasUpd = newUpdRepos.has(r.repo);
-    const starsTxt = r.stars ? `${r.stars}${r.commits7d ? ` / ${r.commits7d}c` : ""}` : (r.commits7d ? `${r.commits7d}c/7d` : "-");
+    const snap = repoStat(r.repo);
+    const starsTxt = r.stars ? `${r.stars}${r.commits7d ? ` / ${r.commits7d}c` : ""}` : (r.commits7d ? `${r.commits7d}c/7d` : (snap ? `★${snap.stars ?? 0}${snap.pushed_at ? ` · ${shortDate(snap.pushed_at)}` : ""}` : "-"));
     const catSlug = esc(String(cat).replace(/[^a-z0-9_-]/gi, ""));
     const vSlug = esc(String(v).replace(/[^a-z0-9_-]/gi, ""));
     const tr = document.createElement("tr");
@@ -2548,15 +2459,17 @@ function renderRepositories() {
     tr.innerHTML = `
       <td><input type="checkbox" class="repo-chk" data-repo-chk="${esc(r.repo)}" ${SELECTED_REPOS.has(r.repo) ? "checked" : ""} /></td>
       <td><button class="pin-star-btn ${isPinned ? "pinned" : ""}" data-pin-repo="${esc(r.repo)}" title="${isPinned ? "Unpin" : "Pin to Top"}">${isPinned ? "★" : "☆"}</button></td>
-      <td><strong>${esc(r.repo)}</strong>${r.family ? ` <span class="news-tag" title="Runtime family" style="margin-left:4px;">${esc(String(r.family).toUpperCase())}</span>` : ""}${isFeatured ? ` <span class="featured-badge">${esc(r.badge || "FEATURED")}</span>` : ""}${hasUpd ? ` <span class="news-tag" style="margin-left:4px;">NEW</span>` : ""}</td>
+      <td><button class="repo-expand-btn" data-repo-expand="${esc(r.repo)}" title="Details & README">${EXPANDED_REPOS.has(r.repo) ? "▾" : "▸"}</button><strong>${esc(r.repo)}</strong>${r.family ? ` <span class="news-tag" title="Runtime family" style="margin-left:4px;">${esc(String(r.family).toUpperCase())}</span>` : ""}${isFeatured ? ` <span class="featured-badge">${esc(r.badge || "FEATURED")}</span>` : ""}${r.community || r.candidate ? communityBadgeHtml(r) : ""}${hasUpd ? ` <span class="news-tag" style="margin-left:4px;">NEW</span>` : ""}</td>
       <td><span class="cat-pill ${catSlug}">${esc(catLabels[cat] || cat.toUpperCase())}</span></td>
       <td><span class="vendor-pill ${vSlug}">${esc(vendorLabels[v] || v.toUpperCase())}</span></td>
       <td>${esc(r.tag || "")}</td>
-      <td><span class="lic-pill ${isGpl2 ? "lic-gpl2" : "lic-gpl3"}">${esc(r.license || "GPL-3.0")}</span></td>
+      <td><span class="lic-pill ${isGpl2 ? "lic-gpl2" : "lic-gpl3"}"${r.community && r.firewall_reason ? ` title="${esc(r.firewall_reason)}"` : ""}>${esc(r.license || (r.community || r.candidate ? "UNKNOWN" : "GPL-3.0"))}</span></td>
       <td>${esc(starsTxt)}</td>
-      <td><div class="pane-actions"><button class="raised-btn raised-xs" data-save-local-repo="${esc(r.repo)}">💾 Save Local</button><button class="raised-btn raised-xs" data-install-repo="${esc(r.repo)}">Install</button><button class="raised-btn raised-xs" data-fork-repo="${esc(r.repo)}">Fork</button><button class="raised-btn raised-xs" data-remove-repo="${esc(r.repo)}" title="Remove">×</button></div></td>`;
+      <td>${r.community || r.candidate ? communityRowActionsHtml(r) : `<div class="pane-actions"><button class="raised-btn raised-xs" data-save-local-repo="${esc(r.repo)}">💾 Save Local</button><button class="raised-btn raised-xs" data-install-repo="${esc(r.repo)}">Install</button><button class="raised-btn raised-xs" data-fork-repo="${esc(r.repo)}">Fork</button><button class="raised-btn raised-xs" data-remove-repo="${esc(r.repo)}" title="Remove">×</button></div>`}</td>`;
     tbody.appendChild(tr);
+    if (EXPANDED_REPOS.has(r.repo)) tbody.appendChild(buildRepoDetailRow(r));
   });
+  renderCuratedSourceMeta();
   renderApprovals();
   renderMegaForkStudio();
 }
@@ -2951,6 +2864,7 @@ function renderAll() {
   renderSettings();
   renderRepositories();
   renderLogs();
+  renderCommunityBits();
 }
 
 function openConfigModal(modId) {
@@ -3008,6 +2922,7 @@ function handleSearch(query) {
 async function submitWatchedRepos(rawText, pin = true) {
   const clean = String(rawText || "").trim();
   if (!clean) return showToast("Paste a GitHub URL or owner/repo first.");
+  COMMUNITY_LAST_DROP = clean;
   const r = await api("/api/workshop/import-repos", "POST", { text: clean, pin });
   if (r.ok) {
     STATE = r.state;
@@ -3021,8 +2936,9 @@ async function submitWatchedRepos(rawText, pin = true) {
 
 async function checkLauncherUpdate(silent = false) {
   const ch = $("updateChannelSel")?.value || STATE?.config?.app_prefs?.update_channel || "branch";
+  window.VDUpdate?.setChecking();
   const res = await api(`/api/launcher/update-check?channel=${encodeURIComponent(ch)}`);
-  if (!res.ok) return res;
+  if (!res.ok) { window.VDUpdate?.checkFailed(res); return res; }
   LAUNCHER_UPD_INFO = res;
   if (STATE) STATE.launcher_update = res;
   if (res.remote_sha && res.remote_sha !== LAST_SEEN_UPDATE_SHA) {
@@ -3070,6 +2986,7 @@ function openEasyForkModal(target = "launcher", presetSlug = "") {
   if (presetSlug && $("easyForkRepoInput")) $("easyForkRepoInput").value = presetSlug.split("/").pop() || "vicedeck";
   else if ($("easyForkRepoInput") && !$("easyForkRepoInput").value) $("easyForkRepoInput").value = target === "launcher" ? "vicedeck" : "my-megafork";
   if (presetSlug && $("easyForkStatusMsg")) LAST_FORK_BROWSER_URL = `https://github.com/${presetSlug}/fork`;
+  if (target === "launcher") communityForkModalRefresh();
   $("easyForkModal")?.classList.remove("hidden");
 }
 
@@ -3079,7 +2996,8 @@ function openRestartUpdateModal() {
   checkLauncherUpdate(true);
 }
 
-function pollReconnectAfterRestart() {
+function pollReconnectAfterRestart(kind = "restart") {
+  if (window.VDUpdate) return window.VDUpdate.followRestart(kind); // staged progress modal + health check
   let tries = 0;
   const t = setInterval(async () => {
     tries++;
@@ -3160,18 +3078,53 @@ function bindEvents() {
     });
   });
   const initWs = async () => { const r = await api("/api/workspace/init", "POST", {}); if (r.ok) { STATE = r.state; renderAll(); showToast("Living workspace folders initialized!"); } };
-  $("guideInitWsBtn").addEventListener("click", initWs); $("initWorkspaceBtn").addEventListener("click", initWs);
-  $("guideOpenSettingsBtn").addEventListener("click", () => switchTab("settings"));
-  $("guideOpenMessagesBtn").addEventListener("click", () => switchTab("messages"));
-  $("guideOpenModsBtn").addEventListener("click", () => switchTab("mods"));
-  $("guideOpenReposBtn").addEventListener("click", () => switchTab("repositories"));
-  $("guideOpenApprovalsBtn").addEventListener("click", () => switchTab("repositories"));
-  $("guideOpenAiBtn").addEventListener("click", () => { switchTab("dev"); switchDevSubTab("ai"); });
-  $("guideCopyPromptBtn").addEventListener("click", copyPromptBundleModal);
-  $("guideCopyP2pBtn").addEventListener("click", async () => { try { await navigator.clipboard.writeText(CHAT?.local_addr || "http://127.0.0.1:18420"); showToast("Copied P2P URL!"); } catch (_) {} });
+  $("guideInitWsBtn")?.addEventListener("click", initWs); $("initWorkspaceBtn").addEventListener("click", initWs);
+  $("guideOpenSettingsBtn")?.addEventListener("click", () => switchTab("settings"));
+  $("guideOpenMessagesBtn")?.addEventListener("click", () => switchTab("messages"));
+  $("guideOpenModsBtn")?.addEventListener("click", () => switchTab("mods"));
+  $("guideOpenReposBtn")?.addEventListener("click", () => switchTab("repositories"));
+  $("guideOpenApprovalsBtn")?.addEventListener("click", () => switchTab("repositories"));
+  $("guideOpenAiBtn")?.addEventListener("click", () => { switchTab("dev"); switchDevSubTab("ai"); });
+  $("guideCopyPromptBtn")?.addEventListener("click", copyPromptBundleModal);
+  $("guideCopyP2pBtn")?.addEventListener("click", async () => { try { await navigator.clipboard.writeText(CHAT?.local_addr || "http://127.0.0.1:18420"); showToast("Copied P2P URL!"); } catch (_) {} });
 
   const doPlay = async (insideDev = false) => {
     const res = await api("/api/play", "POST", insideDev ? { display_mode: "dev_docked", dev_dock: getViewportRectPayload() } : {});
+    if (!res.ok && res.needs_runtime && res.runtime_id && !PAGES_MODE && !doPlay._fetching) {
+      // No runtime binary yet: fetch the prebuilt release automatically, then retry Play once.
+      doPlay._fetching = true;
+      try {
+        showToast(`No runtime yet. Downloading the latest ${res.runtime_id} release...`);
+        const dl = await api("/api/runtime/download-release", "POST", { runtime_id: res.runtime_id });
+        if (dl.ok) {
+          if (dl.state) { STATE = dl.state; renderAll(); }
+          showToast(dl.message || "Runtime downloaded. Launching...");
+          return await doPlay(insideDev);
+        }
+        if (["no_release", "no_windows_asset", "no_exe"].includes(dl.kind)) {
+          // Build-only runtime (e.g. a Diag fork): offer one that publishes a download, in one click.
+          showToast(`${dl.error} Looking for a runtime with a ready-made download...`);
+          const alt = await api("/api/runtime/find-downloadable", "POST", { exclude: res.runtime_id });
+          if (alt.ok && confirm(`${dl.error}\n\nSwitch to "${alt.name}" (${alt.tag}, ready-made download) and play?\nYou can switch back in Settings or build ${res.runtime_id} from source in the setup wizard.`)) {
+            const set = await api("/api/settings", "POST", { active_runtime: alt.runtime_id });
+            if (set.ok) {
+              const dl2 = await api("/api/runtime/download-release", "POST", { runtime_id: alt.runtime_id });
+              if (dl2.ok) {
+                if (dl2.state) { STATE = dl2.state; renderAll(); }
+                showToast(dl2.message || `Downloaded ${alt.name}. Launching...`);
+                return await doPlay(insideDev);
+              }
+              showToast(`${dl2.error || "Runtime download failed."}${dl2.hint ? " " + dl2.hint : ""}`);
+              if (window.VDGuide?.openWizard) window.VDGuide.openWizard(3);
+              return;
+            }
+          }
+        }
+        showToast(`${dl.error || "Runtime download failed."}${dl.hint ? " " + dl.hint : ""}`);
+        if (window.VDGuide?.openWizard) window.VDGuide.openWizard(3); else switchTab("repositories");
+        return;
+      } finally { doPlay._fetching = false; }
+    }
     if (!res.ok) { showToast(res.error); if (res.needs_runtime) { switchTab("repositories"); } }
     else { showToast(insideDev ? "Opening inside Developer Dashboard..." : "Launching Miami Simulator..."); if (insideDev) { switchTab("dev"); switchDevSubTab("viewport"); } await refreshState(); }
   };
@@ -3189,7 +3142,7 @@ function bindEvents() {
   $("openWizardFromSettingsBtn")?.addEventListener("click", openSetupWizard);
   $("heroEasyForkBtn")?.addEventListener("click", () => openEasyForkModal("launcher"));
   $("openEasyForkBtn")?.addEventListener("click", () => openEasyForkModal("launcher"));
-  $("restartUpdateBtn")?.addEventListener("click", openRestartUpdateModal);
+  $("restartUpdateBtn")?.addEventListener("click", () => (window.VDUpdate ? window.VDUpdate.topbarClick() : openRestartUpdateModal()));
   $("footerStopBtn").addEventListener("click", doStop);
   $("vhudStopBtn").addEventListener("click", doStop);
   $("footerPlayingBtn").addEventListener("click", () => switchTab("dev"));
@@ -3231,46 +3184,6 @@ function bindEvents() {
   $("browseCacheDirBtn")?.addEventListener("click", async () => {
     const r = await api("/api/dialog/pick-folder", "POST", { title: "Select Shader / PSO Cache Directory" });
     if (r.ok && r.path) $("settingCacheDir").value = r.path; else if (r.error && !r.cancelled) showToast(r.error);
-  });
-  $("wizBrowseExeBtn")?.addEventListener("click", async () => {
-    const r = await api("/api/dialog/pick-file", "POST", { title: "Select Miami Simulator Executable", filetypes: "exe" });
-    if (r.ok && r.path) $("wizGameExe").value = r.path; else if (r.error && !r.cancelled) showToast(r.error);
-  });
-  $("wizBrowseWsBtn")?.addEventListener("click", async () => {
-    const r = await api("/api/dialog/pick-folder", "POST", { title: "Select Portable Workspace Folder" });
-    if (r.ok && r.path) $("wizWorkspaceDir").value = r.path; else if (r.error && !r.cancelled) showToast(r.error);
-  });
-  $("wizInitWsBtn")?.addEventListener("click", initWs);
-  $("closeSetupWizardBtn")?.addEventListener("click", () => $("setupWizardModal").classList.add("hidden"));
-  $("wizSkipBtn")?.addEventListener("click", async () => {
-    $("setupWizardModal").classList.add("hidden");
-    const r = await api("/api/settings", "POST", { setup_completed: true });
-    if (r.ok) { STATE = r.state; }
-  });
-  $("wizBackBtn")?.addEventListener("click", () => { if (WIZ_STEP > 1) { WIZ_STEP--; renderWizardStep(); } });
-  $("wizNextBtn")?.addEventListener("click", async () => {
-    if (WIZ_STEP === 1) {
-      await api("/api/paths", "POST", { game_exe: $("wizGameExe").value, workspace_dir: $("wizWorkspaceDir").value });
-    } else if (WIZ_STEP === 2) {
-      const dm = $("wizDisplayModeSel").value;
-      await api("/api/settings", "POST", {
-        active_preset: $("wizPresetSel").value,
-        display_mode: dm,
-        fullscreen: dm === "fullscreen",
-        app_prefs: { ...(STATE?.config?.app_prefs || {}), window_mode: $("wizWindowModeSel").value },
-      });
-    } else if (WIZ_STEP === 3) {
-      await api("/api/settings", "POST", { active_runtime: $("wizRuntimeSel").value });
-      if ($("wizInstallCoopChk")?.checked) await api("/api/mods/warehouse/install", "POST", { id: "mp_p2p_coop_bridge" });
-      if ($("wizInstallAsiChk")?.checked) await api("/api/mods/warehouse/install", "POST", { id: "loader_ultimate_asi" });
-      if ($("wizCloneRuntimeChk")?.checked) await api("/api/runtime/install", "POST", { runtime_id: $("wizRuntimeSel").value });
-    }
-    if (WIZ_STEP < 4) { WIZ_STEP++; renderWizardStep(); }
-  });
-  $("wizFinishBtn")?.addEventListener("click", async () => {
-    const r = await api("/api/settings", "POST", { setup_completed: true });
-    $("setupWizardModal").classList.add("hidden");
-    if (r.ok) { STATE = r.state; renderAll(); showToast("ViceDeck Setup Complete — ready to launch!"); }
   });
   $("installModZipBtn").addEventListener("click", () => $("installModFileInput").click());
   $("installModFileInput").addEventListener("change", async (e) => {
@@ -3393,6 +3306,7 @@ function bindEvents() {
   $("mandyOpenGithubBtn")?.addEventListener("click", () => api("/api/open-external", "POST", { url: "https://github.com/ProjectLeonida/mandy" }));
 
   $("autoBannerPullBtn")?.addEventListener("click", async () => {
+    if (window.VDUpdate) return window.VDUpdate.confirm();
     const upd = STATE?.launcher_update || LAUNCHER_UPD_INFO || {};
     const ch = upd.channel || STATE?.config?.app_prefs?.update_channel || "branch";
     const r = await api("/api/launcher/self-update", "POST", { upstream: upd.upstream || STATE?.config?.launcher_upstream || "", channel: ch, dry_run: false, restart: true });
@@ -3787,7 +3701,7 @@ function bindEvents() {
     e.target.value = "";
     if ($("ruStatusBox")) $("ruStatusBox").textContent = r.message || r.error;
     showToast(r.ok ? r.message : (r.error || "ZIP update failed."));
-    if (r.ok && r.restarting && !PAGES_MODE) pollReconnectAfterRestart();
+    if (r.ok && r.restarting && !PAGES_MODE) { $("restartUpdateModal")?.classList.add("hidden"); pollReconnectAfterRestart("zip"); }
   });
   $("ruRestartOnlyBtn")?.addEventListener("click", async () => {
     if ($("ruStatusBox")) $("ruStatusBox").textContent = "Restarting ViceDeck cleanly...";
@@ -3803,8 +3717,8 @@ function bindEvents() {
       if (r.state) { STATE = r.state; renderAll(); }
       if ($("ruStatusBox")) $("ruStatusBox").textContent = r.message || "Rolled back update.";
       showToast(r.message || "Rolled back previous update!");
+      if (r.restarting && !PAGES_MODE) { $("restartUpdateModal")?.classList.add("hidden"); return pollReconnectAfterRestart("rollback"); }
       await checkLauncherUpdate(true);
-      if (r.restarting && !PAGES_MODE) pollReconnectAfterRestart();
     } else {
       if ($("ruStatusBox")) $("ruStatusBox").textContent = r.error || "Rollback failed.";
       showToast(r.error || "Rollback failed.");
@@ -3812,6 +3726,10 @@ function bindEvents() {
   });
   $("applyRestartUpdateBtn")?.addEventListener("click", async () => {
     const ch = $("updateChannelSel")?.value || STATE?.config?.app_prefs?.update_channel || "branch";
+    if (window.VDUpdate) {
+      $("restartUpdateModal")?.classList.add("hidden");
+      return window.VDUpdate.confirm({ upstream: $("ruUpstreamInput")?.value || "", channel: ch });
+    }
     if ($("ruStatusBox")) $("ruStatusBox").textContent = "Pulling update from main ViceDeck repo & preparing clean restart...";
     const r = await api("/api/launcher/self-update", "POST", { upstream: $("ruUpstreamInput")?.value || "", channel: ch, dry_run: false, restart: true });
     if (r.ok) {
@@ -4024,7 +3942,7 @@ function bindEvents() {
           if (r.state) { STATE = r.state; renderAll(); }
           else await refreshState();
         } else {
-          showToast(r.error || `Release download failed for ${d.downloadRt}.`);
+          showToast(`${r.error || `Release download failed for ${d.downloadRt}.`}${r.hint ? " " + r.hint : ""}`);
         }
       } finally {
         if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = origText; }
@@ -4072,6 +3990,7 @@ function bindEvents() {
   const submitTwFollow = async () => {
     const v = ($("twFollowInput")?.value || "").trim();
     if (!v) return showToast("Enter a @handle, #topic, or public RSS URL.");
+    if (!/^https?:\/\//i.test(v) && !v.startsWith("#") && !/^@?[A-Za-z0-9_]{1,15}$/.test(v)) return showToast("X handles are 1-15 letters, digits or underscores (e.g. @ProjectLeonida).");
     const r = await api("/api/news/twitter/follow", "POST", { action: "add", value: v });
     if (r.ok) {
       if ($("twFollowInput")) $("twFollowInput").value = "";
@@ -4299,6 +4218,7 @@ function connectSSE() {
     // A 401 (backend restarted with a new session token) closes the stream for good; let api() reload.
     if (es.readyState === EventSource.CLOSED) setTimeout(() => { api("/api/health").then(() => api("/api/state")).then((st) => { if (st && st.config) { STATE = st; renderAll(); connectSSE(); } }); }, 2000);
   };
+  window.VDGuide?.attachSSE?.(es);
   es.addEventListener("telemetry", (ev) => { const d = JSON.parse(ev.data); renderStatusControls(d.status, d.hw, d.telemetry); });
   es.addEventListener("status", (ev) => { const d = JSON.parse(ev.data); if (STATE) { STATE.status = d.status; renderStatusControls(d.status, STATE.hw, STATE.telemetry); } });
   es.addEventListener("log", (ev) => { const d = JSON.parse(ev.data); if (STATE) STATE.log_tail = (STATE.log_tail || []).concat([d.line]).slice(-200); scheduleRenderLogs(); });
@@ -4337,6 +4257,403 @@ function connectSSE() {
   });
 }
 
+// ===== Demo fidelity: curated list from versioned repo data, stats snapshot, README peek, News sources =====
+// Single source of truth for the curated list is ui/config.example.json (byte-identical to app/), plus the
+// community list (rendered by the community block). Stars/last-push only come from the committed snapshot
+// ui/data/repo-stats.json (tools/refresh_repo_stats.py) and are always labelled "snapshot as of <date>".
+let REPO_STATS = null;
+let CURATED_SOURCE = null;
+let NEWS_SOURCES_FILE = null;
+let X_TAG_FILTER = "all";
+const README_CACHE = new Map();
+const EXPANDED_REPOS = new Set();
+const PAGES_LAUNCHER_MSG = "Download the launcher to use this — it needs the local ViceDeck backend (⬇ Download This Launcher, then run Launch-ViceDeck.bat).";
+
+function pagesNeedsLauncher(what, toastNow = false) {
+  const msg = what ? `${what}: ${PAGES_LAUNCHER_MSG}` : PAGES_LAUNCHER_MSG;
+  if (toastNow) showToast(msg);
+  return { ok: false, needs_launcher: true, preview: true, error: msg };
+}
+
+async function fetchJsonOptional(url, opts = {}) {
+  try {
+    const r = await fetch(url, { cache: "no-cache", ...opts });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch (_) {
+    return null;
+  }
+}
+
+async function loadRepoStatsSnapshot() {
+  if (REPO_STATS) return REPO_STATS;
+  const data = await fetchJsonOptional("data/repo-stats.json");
+  const repos = {};
+  Object.entries((data && data.repos) || {}).forEach(([k, v]) => { repos[k.toLowerCase()] = v; });
+  REPO_STATS = { generated_at: data?.generated_at || null, repos, count: Object.keys(repos).length };
+  return REPO_STATS;
+}
+
+function repoStat(slug) {
+  return REPO_STATS?.repos?.[String(slug || "").toLowerCase()] || null;
+}
+
+function statsAsOfLabel() {
+  if (!REPO_STATS?.generated_at || !REPO_STATS.count) return "no stats snapshot yet";
+  return `snapshot as of ${String(REPO_STATS.generated_at).slice(0, 10)}`;
+}
+
+function shortDate(iso) {
+  const s = String(iso || "");
+  return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : s;
+}
+
+// Re-sync the Pages preview's localStorage copy with the versioned curated list on every load, keeping the
+// visitor's own preview edits (added / removed / pinned repos, preview-built runtimes).
+async function syncPagesCurated() {
+  if (!PAGES_MODE || !PAGES_DB) return;
+  const db = PAGES_DB;
+  // Community drops (community/repos.json) are merged at render time by the community block
+  // (communityTableRows), so only the curated config is synced into the preview DB here.
+  const cfg = await fetchJsonOptional("config.example.json");
+  if (!cfg || !Array.isArray(cfg.tracked_repos)) {
+    CURATED_SOURCE = { file: "built-in fallback", repos: (db.config.tracked_repos || []).length, runtimes: (db.config.runtimes || []).length, community: 0 };
+    return;
+  }
+  const key = (r) => String(r?.repo || "").toLowerCase();
+  const hadBase = Array.isArray(db.curated_base);
+  const base = new Set(db.curated_base || []);
+  const cur = Array.isArray(db.config.tracked_repos) ? db.config.tracked_repos : [];
+  const curMap = new Map(cur.map((r) => [key(r), r]));
+  const freshSlugs = new Set(cfg.tracked_repos.map(key));
+  const removed = hadBase ? new Set([...base].filter((k) => !curMap.has(k))) : new Set();
+  const next = [];
+  const seen = new Set();
+  cfg.tracked_repos.forEach((f) => {
+    const k = key(f);
+    if (!k || removed.has(k) || seen.has(k)) return;
+    seen.add(k);
+    const prev = curMap.get(k);
+    next.push({ ...f, pinned: prev ? !!prev.pinned : !!f.pinned });
+  });
+  cur.forEach((r) => {
+    const k = key(r);
+    if (!k || seen.has(k) || base.has(k) || freshSlugs.has(k)) return;
+    seen.add(k);
+    next.push(r);
+  });
+  db.config.tracked_repos = next;
+  db.curated_base = [...freshSlugs];
+
+  if (Array.isArray(cfg.runtimes)) {
+    const rbase = new Set(db.curated_runtime_base || []);
+    const hadR = Array.isArray(db.curated_runtime_base);
+    const curR = Array.isArray(db.config.runtimes) ? db.config.runtimes : [];
+    const curRIds = new Set(curR.map((r) => r.id));
+    const freshIds = new Set(cfg.runtimes.map((r) => r.id));
+    const rRemoved = hadR ? new Set([...rbase].filter((id) => !curRIds.has(id))) : new Set();
+    const prevR = new Map(curR.map((r) => [r.id, r]));
+    const nextR = cfg.runtimes.filter((r) => !rRemoved.has(r.id)).map((r) => ({ ...r, branch: prevR.get(r.id)?.branch || r.branch }));
+    curR.forEach((r) => { if (!freshIds.has(r.id) && !rbase.has(r.id)) nextR.push(r); });
+    db.config.runtimes = nextR;
+    db.curated_runtime_base = [...freshIds];
+    if (!nextR.some((r) => r.id === db.config.active_runtime) && nextR[0]) db.config.active_runtime = cfg.active_runtime || nextR[0].id;
+  }
+  ["news", "featured_slides", "mods_warehouse", "launcher_version"].forEach((k) => { if (cfg[k] !== undefined) db.config[k] = cfg[k]; });
+  CURATED_SOURCE = { file: "ui/config.example.json", repos: cfg.tracked_repos.length, runtimes: (cfg.runtimes || []).length, community: 0 };
+  savePagesDB();
+}
+
+function renderCuratedSourceMeta() {
+  const el = $("curatedSourceMeta");
+  if (!el || !STATE?.config) return;
+  const tracked = (STATE.config.tracked_repos || []).length;
+  const stats = statsAsOfLabel();
+  const communityShown = (typeof communityTableRows === "function" ? communityTableRows(STATE.config.tracked_repos || []) : []).filter((r) => r.community).length;
+  if (PAGES_MODE) {
+    const src = CURATED_SOURCE || { file: "ui/config.example.json", repos: tracked, runtimes: (STATE.config.runtimes || []).length, community: 0 };
+    el.innerHTML = `<span class="news-tag">LIVE FROM REPO</span> ${esc(String(src.repos))} curated repo(s) &amp; ${esc(String(src.runtimes))} runtime(s) from <code>${esc(src.file)}</code>${communityShown ? ` + ${esc(String(communityShown))} accepted community link(s) from <code>community/repos.json</code>` : ""} · showing ${esc(String(tracked + communityShown))} · stars/last push: ${esc(stats)} · click ▸ for README`;
+  } else {
+    el.innerHTML = `${esc(String(tracked))} watched repo(s) in your config.json (seeded from the versioned <code>app/config.example.json</code>${communityShown ? `, + ${esc(String(communityShown))} accepted community` : ""}) · stars/last push: ${esc(stats)} · click ▸ for README`;
+  }
+}
+
+function readmeFirstParagraph(md) {
+  const lines = String(md || "").replace(/\r/g, "").split("\n");
+  const paras = [];
+  let buf = [];
+  let inCode = false;
+  const flush = () => { if (buf.length) { paras.push(buf.join(" ")); buf = []; } };
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (line.startsWith("```")) { inCode = !inCode; flush(); continue; }
+    if (inCode) continue;
+    if (!line) { flush(); continue; }
+    if (/^(#|!\[|\[!\[|<|>|\||-{3,}|={3,}|\*{3,})/.test(line)) { flush(); continue; }
+    buf.push(line);
+  }
+  flush();
+  const clean = (s) => s
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/<[^>]+>/g, "")
+    .replace(/[*_`]{1,3}([^*_`]+)[*_`]{1,3}/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+  const p = paras.map(clean).find((s) => s.length >= 25) || paras.map(clean).find(Boolean) || "";
+  return p.length > 420 ? `${p.slice(0, 417)}…` : p;
+}
+
+async function loadRepoReadme(slug) {
+  const k = slug.toLowerCase();
+  if (README_CACHE.has(k)) return README_CACHE.get(k);
+  README_CACHE.set(k, { loading: true });
+  let res = { text: "", error: "" };
+  try {
+    const r = await fetch(`https://raw.githubusercontent.com/${slug.split("/").map(encodeURIComponent).join("/")}/HEAD/README.md`, { cache: "force-cache" });
+    if (r.ok) res.text = readmeFirstParagraph(await r.text()) || "(README has no plain-text intro paragraph)";
+    else res.error = r.status === 404 ? "No README.md found on the default branch." : `README unavailable (HTTP ${r.status}).`;
+  } catch (_) {
+    res.error = "README could not be fetched (offline or blocked).";
+  }
+  README_CACHE.set(k, res);
+  return res;
+}
+
+function buildRepoDetailRow(r) {
+  const tr = document.createElement("tr");
+  tr.className = "repo-detail-row";
+  const st = repoStat(r.repo);
+  const rm = README_CACHE.get(String(r.repo).toLowerCase());
+  const gh = `https://github.com/${r.repo}`;
+  const statBits = st
+    ? [`★ ${st.stars ?? 0}`, `⑂ ${st.forks ?? 0}`, st.pushed_at ? `last push ${shortDate(st.pushed_at)}` : "", st.license ? `SPDX ${st.license}` : "", st.archived ? "ARCHIVED" : "", st.missing ? "repo not found" : ""].filter(Boolean).join(" · ")
+    : "";
+  const readmeHtml = !rm || rm.loading ? `<span class="muted">Loading README intro from raw.githubusercontent.com…</span>` : rm.text ? esc(rm.text) : `<span class="muted">${esc(rm.error)}</span>`;
+  tr.innerHTML = `<td></td><td colspan="8">
+    <div class="repo-detail">
+      <div class="repo-detail-desc">${esc(st?.description || r.notes || r.tag || "")}${r.submitted_by ? ` <span class="muted">· dropped by ${esc(r.submitted_by)}</span>` : ""}</div>
+      <div class="repo-detail-readme"><span class="news-tag">README</span> ${readmeHtml}</div>
+      <div class="repo-detail-foot">
+        <span class="muted">${st ? `${esc(statBits)} <em>(${esc(statsAsOfLabel())})</em>` : `Stars / last push: ${esc(statsAsOfLabel())} — run <code>tools/refresh_repo_stats.py</code>`}</span>
+        <span class="pane-actions"><a class="raised-btn raised-xs" href="${esc(gh)}" target="_blank" rel="noopener noreferrer">GitHub ↗</a><a class="raised-btn raised-xs" href="${esc(gh)}#readme" target="_blank" rel="noopener noreferrer">Full README ↗</a></span>
+      </div>
+    </div></td>`;
+  if (!rm) loadRepoReadme(r.repo).then(() => { if (EXPANDED_REPOS.has(r.repo) && STATE) renderRepositories(); });
+  return tr;
+}
+
+document.addEventListener("click", (e) => {
+  const b = e.target?.closest?.("[data-repo-expand]");
+  if (b) {
+    const slug = b.dataset.repoExpand;
+    if (EXPANDED_REPOS.has(slug)) EXPANDED_REPOS.delete(slug); else EXPANDED_REPOS.add(slug);
+    if (STATE) renderRepositories();
+    return;
+  }
+  const xt = e.target?.closest?.("[data-xtag]");
+  if (xt) { X_TAG_FILTER = xt.dataset.xtag || "all"; renderXHandleCards(); return; }
+  const um = e.target?.closest?.("[data-unmute-all]");
+  if (um) {
+    (async () => {
+      let last = null;
+      for (const m of (TWITTER_STATE?.muted || [])) last = await api("/api/news/twitter/follow", "POST", { action: "unmute", value: m });
+      if (last?.ok) { TWITTER_STATE = last; renderTwitterSentiment(); showToast("Restored hidden shared accounts."); }
+    })();
+  }
+});
+
+// --- News: shared X handle list (app/news_sources.json, ui/news_sources.json in Pages) ---
+async function loadNewsSourcesFile() {
+  if (NEWS_SOURCES_FILE) return NEWS_SOURCES_FILE;
+  const raw = await fetchJsonOptional("news_sources.json");
+  const handles = [];
+  const seen = new Set();
+  (raw?.x_handles || []).forEach((h) => {
+    const v = String((typeof h === "string" ? h : h?.handle) || "").replace(/^@/, "").trim();
+    if (!/^[A-Za-z0-9_]{1,15}$/.test(v) || seen.has(v.toLowerCase())) return;
+    seen.add(v.toLowerCase());
+    handles.push({ handle: v, label: String(h?.label || v), tags: Array.isArray(h?.tags) ? h.tags.map(String) : [], ...(h?.example ? { example: true } : {}) });
+  });
+  NEWS_SOURCES_FILE = {
+    x_handles: handles,
+    topics: (raw?.topics || []).map(String),
+    rss_feeds: (raw?.rss_feeds || []).filter((f) => String(f?.url || "").startsWith("https://")),
+    loaded: !!raw,
+  };
+  return NEWS_SOURCES_FILE;
+}
+
+async function pagesNewsFeed(path, body) {
+  const db = PAGES_DB;
+  const src = await loadNewsSourcesFile();
+  if (!db.tw_user) {
+    const legacy = new Set(["@projectleonida", "@portwatchvi", "@itsnotrexed", "@marvisakdev", "@belobugamd", "@vicedeckhub"]);
+    const old = db.config.twitter_feed || {};
+    db.tw_user = {
+      handles: (old.handles || []).filter((h) => !legacy.has(String(h).toLowerCase())),
+      topics: [],
+      rss_urls: (old.rss_urls || []).filter((u) => /^https?:\/\//i.test(String(u))),
+      muted: [],
+    };
+    delete db.config.twitter_feed;
+  }
+  const tu = db.tw_user;
+  const sharedSet = new Set(src.x_handles.map((h) => h.handle.toLowerCase()));
+  if (path === "/api/news/twitter/follow") {
+    const v = String(body?.value || "").trim();
+    if (!v) return { ok: false, error: "Enter a @handle, #topic, or public RSS URL." };
+    const h = v.replace(/^https?:\/\/(www\.)?(x|twitter)\.com\//i, "").replace(/^@/, "").replace(/\/+$/, "");
+    if (body?.action === "unmute") {
+      tu.muted = tu.muted.filter((m) => m.toLowerCase() !== h.toLowerCase() && m.toLowerCase() !== v.toLowerCase());
+    } else if (body?.action === "remove") {
+      tu.handles = tu.handles.filter((x) => x.replace(/^@/, "").toLowerCase() !== h.toLowerCase());
+      tu.topics = tu.topics.filter((x) => x.toLowerCase() !== v.toLowerCase());
+      tu.rss_urls = tu.rss_urls.filter((x) => x !== v);
+      const isSharedTopic = src.topics.some((t) => t.toLowerCase() === v.toLowerCase());
+      const muteKey = sharedSet.has(h.toLowerCase()) && !v.startsWith("#") ? h : (isSharedTopic ? v : "");
+      if (muteKey && !tu.muted.some((m) => m.toLowerCase() === muteKey.toLowerCase())) tu.muted.push(muteKey);
+    } else if (/^https?:\/\//i.test(v) && !/^https?:\/\/(www\.)?(x|twitter)\.com\//i.test(v)) {
+      if (!tu.rss_urls.includes(v)) tu.rss_urls.push(v);
+    } else if (v.startsWith("#")) {
+      if (!/^#[A-Za-z0-9_]{1,50}$/.test(v)) return { ok: false, error: "Topics look like #Name (letters, digits, underscore)." };
+      if (!tu.topics.some((x) => x.toLowerCase() === v.toLowerCase())) tu.topics.push(v);
+      tu.muted = tu.muted.filter((m) => m.toLowerCase() !== v.toLowerCase());
+    } else {
+      if (!/^[A-Za-z0-9_]{1,15}$/.test(h)) return { ok: false, error: "X handles are 1-15 letters, digits or underscores (e.g. @ProjectLeonida)." };
+      tu.muted = tu.muted.filter((m) => m.toLowerCase() !== h.toLowerCase());
+      if (!sharedSet.has(h.toLowerCase()) && !tu.handles.some((x) => x.replace(/^@/, "").toLowerCase() === h.toLowerCase())) tu.handles.push(`@${h}`);
+    }
+    savePagesDB();
+  }
+  const muted = new Set(tu.muted.map((m) => m.toLowerCase()));
+  const rows = src.x_handles.filter((h) => !muted.has(h.handle.toLowerCase())).map((h) => ({ ...h, origin: "repo" }));
+  tu.handles.forEach((x) => {
+    const h = x.replace(/^@/, "");
+    if (!rows.some((r) => r.handle.toLowerCase() === h.toLowerCase())) rows.push({ handle: h, label: h, tags: ["followed"], origin: "user" });
+  });
+  const topics = [];
+  [...src.topics, ...tu.topics].forEach((t) => { if (!muted.has(t.toLowerCase()) && !topics.some((x) => x.toLowerCase() === t.toLowerCase())) topics.push(t); });
+  const feeds = [...src.rss_feeds.map((f) => ({ ...f, origin: "repo" })), ...tu.rss_urls.map((u) => ({ url: u, label: u, origin: "user" }))];
+  const samples = [
+    { id: "s1", text: "Async DXIL shader pipeline warmup + 1024px mip reclamation are the usual first fixes for frame pacing on 8GB NVIDIA & AMD RDNA2 laptops. #PortWatch #VRAM8GB", tags: ["#PortWatch", "#VRAM8GB"], sentiment: "bullish", sentiment_score: 0.5 },
+    { id: "s2", text: "RDNA3 Wave64 compute barrier tuning is worth testing on Radeon 6000/7000 when dense areas stutter. #RDNA3 #VIctory", tags: ["#RDNA3", "#VIctory"], sentiment: "neutral", sentiment_score: 0.1 },
+    { id: "s3", text: "Watch memory residency during high-speed traversal on 8GB cards; enable the card-buffer clamp mod if textures swap late. #Leonida", tags: ["#Leonida", "#VRAM8GB"], sentiment: "cautious", sentiment_score: -0.3 },
+  ].map((s) => ({ ...s, handle: "", display_name: "ViceDeck tip", source: "Offline sample · not a live post", sample: true, age: "Built-in", url: `https://x.com/search?q=${encodeURIComponent(s.tags[0])}` }));
+  const releaseNotes = (db.config.news || []).slice(0, 3).map((n, i) => ({ id: `rel${i}`, handle: "", display_name: "ViceDeck release notes", source: "Repo news (config.example.json)", text: `${n.title} — ${n.body}`, tags: [], sentiment: "bullish", sentiment_score: 0.4, age: n.date || "Today", url: "" }));
+  const tweets = [...releaseNotes, ...samples];
+  const bull = tweets.filter((t) => t.sentiment === "bullish").length;
+  const caut = tweets.filter((t) => t.sentiment === "cautious").length;
+  const tot = Math.max(1, tweets.length);
+  const bullPct = Math.round((bull / tot) * 100), cautPct = Math.round((caut / tot) * 100);
+  return {
+    ok: true,
+    tweets,
+    sentiment: { overall: bull >= caut ? "Bullish" : "Cautious", score: 0.3, bullish_pct: bullPct, neutral_pct: Math.max(0, 100 - bullPct - cautPct), cautious_pct: cautPct, total: tweets.length, trending_tags: topics.slice(0, 5) },
+    handles: rows.map((r) => `@${r.handle}`),
+    topics,
+    rss_urls: feeds.map((f) => f.url),
+    rss_feeds: feeds,
+    sources: rows.map((r) => ({ ...r, url: `https://x.com/${r.handle}`, feed_status: "none", latest: [] })),
+    muted: [...tu.muted],
+    live_posts: 0,
+    feed_mode: "preview",
+    sources_file: src.loaded ? "ui/news_sources.json" : "ui/news_sources.json (missing)",
+    updated: "Pages preview",
+  };
+}
+
+function renderXHandleCards() {
+  const grid = $("xHandleGrid");
+  if (!grid || !TWITTER_STATE) return;
+  const sources = Array.isArray(TWITTER_STATE.sources) ? TWITTER_STATE.sources
+    : (TWITTER_STATE.handles || []).map((h) => ({ handle: String(h).replace(/^@/, ""), label: String(h).replace(/^@/, ""), tags: [], origin: "user", url: `https://x.com/${String(h).replace(/^@/, "")}`, feed_status: "none", latest: [] }));
+  const tags = [...new Set(sources.flatMap((s) => s.tags || []))].sort();
+  const tagBar = $("xHandleTagBar");
+  if (tagBar) {
+    if (X_TAG_FILTER !== "all" && !tags.includes(X_TAG_FILTER)) X_TAG_FILTER = "all";
+    tagBar.innerHTML = tags.length > 1 ? ["all", ...tags].map((t) => `<button class="seg-btn ${t === X_TAG_FILTER ? "active" : ""}" data-xtag="${esc(t)}">${esc(t === "all" ? "All" : t)}</button>`).join("") : "";
+  }
+  const shown = sources.filter((s) => X_TAG_FILTER === "all" || (s.tags || []).includes(X_TAG_FILTER));
+  const repoCount = sources.filter((s) => s.origin === "repo").length;
+  const userCount = sources.length - repoCount;
+  const live = sources.filter((s) => s.feed_status === "live").length;
+  const meta = $("xHandlesMeta");
+  if (meta) {
+    const mutedN = (TWITTER_STATE.muted || []).length;
+    meta.innerHTML = `${esc(String(repoCount))} from <code>${esc(TWITTER_STATE.sources_file || "news_sources.json")}</code>${userCount ? ` + ${esc(String(userCount))} you follow` : ""} · ${live ? `${esc(String(live))} live feed(s)` : "no live X feed — use Open on X"}${mutedN ? ` · <button class="link-btn" data-unmute-all="1">restore ${esc(String(mutedN))} hidden</button>` : ""}`;
+  }
+  if (!shown.length) {
+    grid.innerHTML = `<div class="muted">No X accounts yet. Add handles to <code>app/news_sources.json</code> (<code>python tools/news_sources.py add &lt;handle&gt;</code>) or follow one above.</div>`;
+    return;
+  }
+  grid.innerHTML = "";
+  shown.forEach((s) => {
+    const card = document.createElement("div");
+    card.className = "x-handle-card";
+    const url = safeUrl(s.url) || `https://x.com/${encodeURIComponent(s.handle)}`;
+    const latest = (s.latest || []).slice(0, 2);
+    const latestHtml = latest.length
+      ? latest.map((t) => `<div class="x-handle-post">${esc(String(t.text || "").slice(0, 180))}${t.url ? ` <a href="${esc(safeUrl(t.url))}" target="_blank" rel="noopener noreferrer">↗</a>` : ""}<div class="muted" style="font-size:10px;">${esc(t.source || "feed")} · ${esc(t.age || "")}</div></div>`).join("")
+      : `<div class="x-handle-post muted">No live feed — open on X to see the latest posts.</div>`;
+    card.innerHTML = `
+      <div class="tweet-avatar">${esc((s.label || s.handle || "?").replace(/^@/, "").slice(0, 1).toUpperCase())}</div>
+      <div class="x-handle-main">
+        <div class="x-handle-name"><strong>${esc(s.label || s.handle)}</strong><span class="muted x-handle-at">@${esc(s.handle)}</span></div>
+        <div class="x-handle-tags">
+          <span class="news-tag ${s.origin === "repo" ? "x-origin-repo" : "x-origin-user"}">${s.origin === "repo" ? "SHARED LIST" : "YOU FOLLOW"}</span>
+          ${s.example ? `<span class="news-tag x-example" title="Placeholder entry in news_sources.json">EXAMPLE</span>` : ""}
+          ${s.feed_status === "live" ? `<span class="news-tag x-live">LIVE FEED</span>` : ""}
+          ${(s.tags || []).map((t) => `<span class="news-tag">#${esc(t)}</span>`).join("")}
+        </div>
+        ${latestHtml}
+      </div>
+      <div class="x-handle-actions">
+        <a class="raised-btn raised-play-sm" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open on X ↗</a>
+        <button class="raised-btn raised-xs" data-unfollow-tw="@${esc(s.handle)}" title="${s.origin === "repo" ? "Hide this shared account on this device" : "Unfollow"}">${s.origin === "repo" ? "Hide" : "Unfollow"}</button>
+      </div>`;
+    grid.appendChild(card);
+  });
+}
+
+// --- Pages download target: packaged ZIP from the Pages workflow, else the GitHub repo ZIP, else say so ---
+async function resolvePagesDownloadTargetV2() {
+  if (RESOLVED_DL_TARGET) return RESOLVED_DL_TARGET;
+  const host0 = (location.hostname || "").toLowerCase();
+  const localHost = !host0 || host0 === "localhost" || host0 === "127.0.0.1" || host0 === "[::1]" || location.protocol === "file:";
+  // pages-meta.json only exists on a Pages deploy; skip the request on a local static preview (no 404 noise).
+  const meta = localHost ? null : await fetchJsonOptional("pages-meta.json", { cache: "no-store" });
+  const zipUrl = meta?.zip_url || "downloads/ViceDeck-Standalone.zip";
+  if (meta) {
+    try {
+      const z = await fetch(zipUrl, { method: "HEAD", cache: "no-store" });
+      if (z.ok) {
+        RESOLVED_DL_TARGET = { url: zipUrl, filename: "ViceDeck-Standalone.zip", kind: "pages-artifact", label: `${meta.repo || "ViceDeck"}${meta.version ? ` v${meta.version}` : ""}`, sha256: meta.zip_sha256 || "" };
+        return RESOLVED_DL_TARGET;
+      }
+    } catch (_) {}
+    if (meta.github_zip_url) {
+      RESOLVED_DL_TARGET = { url: meta.github_zip_url, filename: `${(meta.repo || "ViceDeck").split("/").pop()}-${meta.ref || "main"}.zip`, kind: "github-archive", label: meta.repo || "ViceDeck", note: "Packaged ZIP not found on this site — downloading the GitHub repo ZIP instead (same launcher, includes dev files)." };
+      return RESOLVED_DL_TARGET;
+    }
+  }
+  if (host0.endsWith(".github.io")) {
+    const owner = host0.split(".")[0];
+    const seg = location.pathname.split("/").filter(Boolean)[0];
+    if (owner && seg) {
+      RESOLVED_DL_TARGET = { url: `https://github.com/${owner}/${seg}/archive/refs/heads/main.zip`, filename: `${seg}-main.zip`, kind: "github-derived", label: `${owner}/${seg}`, note: "No pages-meta.json on this site — downloading the GitHub repo ZIP for the main branch." };
+      return RESOLVED_DL_TARGET;
+    }
+  }
+  const cfgUp = String(STATE?.config?.launcher_upstream || "").trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "");
+  if (/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(cfgUp) && cfgUp.toLowerCase() !== "vicedeck-community/vicedeck") {
+    RESOLVED_DL_TARGET = { url: `https://github.com/${cfgUp}/archive/refs/heads/${STATE?.config?.launcher_branch || "main"}.zip`, filename: "ViceDeck-main.zip", kind: "config-upstream", label: cfgUp, note: `Downloading the repo ZIP of the configured upstream (${cfgUp}).` };
+    return RESOLVED_DL_TARGET;
+  }
+  RESOLVED_DL_TARGET = { url: "", filename: "ViceDeck-Standalone.zip", kind: "local-preview", label: "local preview", note: "This preview has no packaged ZIP (the GitHub Pages workflow builds downloads/ViceDeck-Standalone.zip on deploy). Use GitHub → Code → Download ZIP on the repo page, or run python tools/build_release.py locally." };
+  return RESOLVED_DL_TARGET;
+}
+
 window.addEventListener("DOMContentLoaded", async () => {
   const metaMode = document.querySelector('meta[name="vicedeck-backend"]')?.content;
   PAGES_MODE = metaMode !== "live";
@@ -4344,10 +4661,497 @@ window.addEventListener("DOMContentLoaded", async () => {
   if (PAGES_MODE) {
     await initPagesDB();
   }
+  await Promise.all([loadRepoStatsSnapshot(), PAGES_MODE ? syncPagesCurated() : null]);
   await refreshState();
   await Promise.all([loadFeed24h(), loadTwitterSentiment(false), loadChatState(), loadApprovals(), loadUpdatesStatus(), checkLauncherUpdate(true)]);
   renderHomeLower();
   connectSSE();
   if (PAGES_MODE) showToast("GitHub Pages Interactive Preview active");
   else if (STATE?.config && STATE.config.setup_completed === false) openSetupWizard();
+});
+
+// ============================================================================
+// Community repo list + forking ViceDeck itself (server: app/community_repos.py)
+// - community/repos.json (ui/community/repos.json in Pages) is merged into the
+//   Repositories table, tagged COMMUNITY; curated entries always win.
+// - "Share to Community" builds a prefilled GitHub issue (repo-submission form)
+//   plus a JSON snippet / `python tools/community.py add ...` line for PRs.
+// - The Fork modal walks through fork -> follow fork -> rename -> Pages -> release.
+// ============================================================================
+let COMMUNITY_STATE = { entries: [], rows: [], upstream: "", loaded: false, error: "" };
+let COMMUNITY_LAST_DROP = "";
+let COMMUNITY_PAGES_UPSTREAM = null;
+// Public home of ViceDeck (mirrors community_repos.DEFAULT_UPSTREAM); only used when nothing else names a repo.
+const COMMUNITY_DEFAULT_UPSTREAM = "KenJoto2/ViceDeck";
+
+const COMMUNITY_VENDORS = ["nvidia", "amd", "cross", "standalone"];
+const COMMUNITY_CATEGORIES = ["main", "megafork", "fork", "standalone"];
+const COMMUNITY_RESERVED = new Set(["about", "apps", "collections", "enterprise", "explore", "features", "issues", "login", "marketplace", "new", "notifications", "orgs", "pricing", "pulls", "search", "settings", "sponsors", "topics", "trending", "users"]);
+const COMMUNITY_COMPAT = new Set(["GPL-3.0", "GPL-3.0-ONLY", "GPL-3.0-OR-LATER", "GPL-3.0+", "GPL-2.0-OR-LATER", "GPL-2.0+", "LGPL-2.1-OR-LATER", "LGPL-3.0", "LGPL-3.0-ONLY", "LGPL-3.0-OR-LATER", "MIT", "BSD-2-CLAUSE", "BSD-3-CLAUSE", "APACHE-2.0", "ISC", "ZLIB", "MPL-2.0", "UNLICENSE", "0BSD"]);
+
+// JS port of community_repos.normalize_repo (GitHub only; "" when invalid).
+function communityNormalizeRepo(raw) {
+  let txt = String(raw || "").trim().replace(/^[<"']+|[>"']+$/g, "").trim();
+  if (!txt || /\s/.test(txt)) return "";
+  let path = "";
+  const ssh = txt.match(/^git@([^:/]+):(.+)$/);
+  if (ssh) {
+    if (!/^(www\.)?github\.com$/i.test(ssh[1])) return "";
+    path = ssh[2];
+  } else {
+    if (/^(www\.)?github\.com\//i.test(txt)) txt = "https://" + txt;
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(txt)) {
+      let u;
+      try { u = new URL(txt); } catch (_) { return ""; }
+      if (!/^(https?|ssh|git):$/i.test(u.protocol) || !/^(www\.)?github\.com$/i.test(u.hostname)) return "";
+      path = u.pathname;
+    } else {
+      if (/[:\\]/.test(txt) || /^[./~]/.test(txt) || (txt.match(/\//g) || []).length !== 1) return "";
+      path = txt;
+    }
+  }
+  const segs = path.replace(/^\/+|\/+$/g, "").split("/").filter(Boolean);
+  if (segs.length < 2) return "";
+  const owner = segs[0];
+  let name = segs[1].replace(/\.git$/i, "");
+  if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(owner) || COMMUNITY_RESERVED.has(owner.toLowerCase())) return "";
+  if (!/^[A-Za-z0-9._-]{1,100}$/.test(name) || name === "." || name === "..") return "";
+  return `${owner}/${name}`;
+}
+
+function communityMergeRows(entries, curated) {
+  const cur = new Set((curated || []).map((c) => String(c.repo || "").toLowerCase()));
+  const seen = new Set();
+  const rows = [];
+  (entries || []).forEach((e) => {
+    if (!e || e.status !== "accepted" || !communityNormalizeRepo(e.repo)) return;
+    const k = e.repo.toLowerCase();
+    if (cur.has(k) || seen.has(k)) return;
+    seen.add(k);
+    const lic = String(e.license || "");
+    let ok = !!lic && COMMUNITY_COMPAT.has(lic.toUpperCase());
+    let reason = lic ? (ok ? `${lic} is compatible with GPL-3.0-or-later.` : `License '${lic}' needs manual review before merges.`) : "No license recorded; blocked from merges until a maintainer reviews it.";
+    if (e.vendor === "standalone" || e.category === "standalone") { ok = false; reason = "Marked standalone; isolated from combines."; }
+    rows.push({
+      repo: e.repo, tag: String(e.note || "Community submission").slice(0, 64), category: e.category || "fork", vendor: e.vendor || "cross",
+      license: lic, combinable: ok, firewall: ok ? "PASS" : "REVIEW", firewall_reason: reason, community: true, community_status: e.status,
+      source: "Community List", submitted_by: e.submitted_by || "", note: e.note || "", added: e.added || "", url: `https://github.com/${e.repo}`,
+      ...(e.family ? { family: e.family } : {}),
+      ...(Number.isInteger(e.stars) ? { stars: e.stars } : {}),
+      ...(e.pushed_at ? { pushed_at: e.pushed_at } : {}),
+    });
+  });
+  return rows;
+}
+
+// The repo this Pages site was built from: pages-meta.json (pages.yml writes repo/ref), else <owner>.github.io/<repo>.
+let COMMUNITY_PAGES_OWN = null;
+async function communityPagesOwnRepo() {
+  if (COMMUNITY_PAGES_OWN !== null) return COMMUNITY_PAGES_OWN;
+  let own = { repo: "", ref: "main", from: "" };
+  const host = (location.hostname || "").toLowerCase();
+  // pages-meta.json is absent on local static serves; skip the 404 there.
+  if (!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(host)) {
+    try {
+      const r = await fetch("./pages-meta.json", { cache: "no-store" });
+      if (r.ok) {
+        const m = await r.json();
+        const repo = communityNormalizeRepo(m.repo || "");
+        const ref = /^[A-Za-z0-9._/-]{1,80}$/.test(String(m.ref || "")) && !String(m.ref).includes("..") ? String(m.ref) : "main";
+        if (repo) own = { repo, ref, from: "pages-meta.json" };
+      }
+    } catch (_) {}
+  }
+  if (!own.repo && host.endsWith(".github.io")) {
+    const seg = location.pathname.split("/").filter(Boolean)[0];
+    const repo = seg ? communityNormalizeRepo(`${host.split(".")[0]}/${seg}`) : "";
+    if (repo) own = { repo, ref: "main", from: "github.io address" };
+  }
+  COMMUNITY_PAGES_OWN = own;
+  return own;
+}
+
+async function communityPagesUpstream() {
+  if (COMMUNITY_PAGES_UPSTREAM !== null) return COMMUNITY_PAGES_UPSTREAM;
+  const own = await communityPagesOwnRepo();
+  const up = own.repo || communityNormalizeRepo(PAGES_DB?.config?.launcher_upstream || "") || COMMUNITY_DEFAULT_UPSTREAM;
+  COMMUNITY_PAGES_UPSTREAM = up;
+  return up;
+}
+
+function communityIssueUrl(upstream, entry) {
+  const up = communityNormalizeRepo(upstream);
+  const slug = communityNormalizeRepo(entry.repo);
+  if (!up || !slug) return "";
+  const params = { template: "repo-submission.yml", labels: "repo-submission", title: `[repo] ${slug}`, repo_url: `https://github.com/${slug}`, family: entry.family || "", vendor: entry.vendor || "", category: entry.category || "", description: entry.note || "", license: entry.license || "", submitter: entry.submitted_by || "" };
+  const q = Object.entries(params).filter(([, v]) => v).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join("&");
+  return `https://github.com/${up}/issues/new?${q}`;
+}
+
+function communityCliLine(entry) {
+  const qq = (v) => `"${String(v || "").replace(/["`$!\\]/g, "")}"`;
+  let line = `python tools/community.py add ${entry.repo} --by ${qq(entry.submitted_by || "you")} --note ${qq(entry.note || "")}`;
+  ["family", "vendor", "category", "license"].forEach((k) => { if (entry[k]) line += ` --${k} ${qq(entry[k])}`; });
+  return line;
+}
+
+function communityEntryFromForm(slug, form, local) {
+  const lc = local || {};
+  const clean = (v, n) => String(v || "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s{2,}/g, " ").trim().slice(0, n);
+  const vendor = String(form.vendor || lc.vendor || "").toLowerCase();
+  const category = String(form.category || lc.category || "").toLowerCase();
+  const lic = String(form.license || "").trim(); // never inherit an inferred local license
+  const e = { repo: slug, url: `https://github.com/${slug}`, submitted_by: clean(form.submitted_by, 64) || "anonymous", note: clean(form.note || lc.notes || lc.tag, 280) || "Community submission" };
+  const fam = clean(form.family || lc.family, 32).toLowerCase();
+  if (fam && /^[a-z0-9][a-z0-9_-]{0,31}$/.test(fam)) e.family = fam;
+  if (COMMUNITY_VENDORS.includes(vendor)) e.vendor = vendor;
+  if (COMMUNITY_CATEGORIES.includes(category)) e.category = category;
+  if (/^[A-Za-z0-9.+-]{1,64}$/.test(lic)) e.license = lic;
+  e.added = new Date().toISOString().slice(0, 10);
+  e.status = "pending";
+  return e;
+}
+
+// Pages-mode mock endpoints (called from mockPagesApi before its own routes).
+async function communityPagesApi(path, method, body) {
+  if (path === "/api/community/repos") {
+    await loadCommunityListPages();
+    const up = await communityPagesUpstream();
+    const skip = new Set([...((PAGES_DB?.config?.tracked_repos) || []).map((r) => String(r.repo || "").toLowerCase()), ...COMMUNITY_STATE.entries.map((e) => e.repo.toLowerCase())]);
+    return { ok: true, candidates: (COMMUNITY_STATE.candidates || []).filter((c) => !skip.has(c.repo.toLowerCase())), candidates_generated_at: COMMUNITY_STATE.candidates_generated_at || "", live: COMMUNITY_STATE.live, entries: COMMUNITY_STATE.entries, rows: COMMUNITY_STATE.rows, upstream: up, error: COMMUNITY_STATE.error, accepted: COMMUNITY_STATE.entries.filter((e) => e.status === "accepted").length, pending: COMMUNITY_STATE.entries.filter((e) => e.status === "pending").length, new_issue_url: up ? `https://github.com/${up}/issues/new?template=repo-submission.yml` : "", edition_name: PAGES_DB?.config?.edition_name || "ViceDeck" };
+  }
+  if (path === "/api/community/share") {
+    const up = await communityPagesUpstream();
+    const raw = [...(body?.repos || [])];
+    String(body?.text || "").split(/[\r\n,;\s]+/).forEach((t) => { if (t) raw.push(t); });
+    const tracked = new Map(((PAGES_DB?.config?.tracked_repos) || []).map((r) => [String(r.repo || "").toLowerCase(), r]));
+    const seen = new Set(); const items = []; const errors = [];
+    raw.slice(0, 25).forEach((t) => {
+      const slug = communityNormalizeRepo(t);
+      if (!slug) { errors.push(`Skipped '${String(t).slice(0, 80)}': not a GitHub owner/repo.`); return; }
+      if (seen.has(slug.toLowerCase())) return;
+      seen.add(slug.toLowerCase());
+      const e = communityEntryFromForm(slug, body || {}, tracked.get(slug.toLowerCase()));
+      items.push({ repo: slug, issue_url: communityIssueUrl(up, e), snippet: JSON.stringify(e, null, 2), cli: communityCliLine(e), upstream: up, already_listed: COMMUNITY_STATE.entries.some((x) => String(x.repo).toLowerCase() === slug.toLowerCase()) });
+    });
+    if (!items.length) return { ok: false, error: errors.join("; ") || "Select or drop at least one GitHub repo to share." };
+    return { ok: true, upstream: up, items, errors, needs_upstream: !up, help: up ? "" : "This preview is not served from a GitHub Pages site and no upstream is set, so there is no repo to open an issue on. Copy the JSON snippet or CLI line into a PR instead." };
+  }
+  if (path === "/api/community/refresh" || path === "/api/community/live") {
+    COMMUNITY_STATE.loaded = false;
+    const st = await communityPagesApi("/api/community/repos", "GET", {});
+    return { ok: true, state: st };
+  }
+  if (path === "/api/community/fork-upstream") {
+    const slug = communityNormalizeRepo(body?.upstream || "");
+    if (!slug) return { ok: false, error: `'${String(body?.upstream || "").slice(0, 120)}' is not a GitHub repository. Paste https://github.com/<you>/<repo> or <you>/<repo>.` };
+    PAGES_DB.config.launcher_upstream = slug;
+    if (body?.branch) PAGES_DB.config.launcher_branch = String(body.branch);
+    if (String(body?.edition_name || "").trim()) PAGES_DB.config.edition_name = String(body.edition_name).trim().slice(0, 64);
+    savePagesDB();
+    const ed = PAGES_DB.config.edition_name || "ViceDeck"; const br = PAGES_DB.config.launcher_branch || "main";
+    return { ok: true, upstream: slug, branch: br, edition_name: ed, fork_url: `https://github.com/${slug}/fork`, message: `Edition: ${ed} · following ${slug} (${br}). Restart to Update would pull from your fork in the desktop app.`, state: buildPagesSnapshot() };
+  }
+  return null;
+}
+
+// Validate entries fetched from anywhere (bundled or raw.githubusercontent.com) before rendering them.
+function communitySanitizeEntries(doc) {
+  const list = Array.isArray(doc) ? doc : (Array.isArray(doc?.repos) ? doc.repos : null);
+  if (!list) return null;
+  const out = []; const seen = new Set();
+  const str = (v, n) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, n) : "");
+  list.forEach((e) => {
+    if (!e || typeof e !== "object") return;
+    const slug = communityNormalizeRepo(e.repo);
+    if (!slug || slug !== e.repo || seen.has(slug.toLowerCase())) return;
+    if (!["pending", "accepted"].includes(e.status)) return;
+    seen.add(slug.toLowerCase());
+    const row = { repo: slug, url: `https://github.com/${slug}`, submitted_by: str(e.submitted_by, 64), note: str(e.note, 280), added: /^\d{4}-\d{2}-\d{2}$/.test(e.added || "") ? e.added : "", status: e.status };
+    if (/^[a-z0-9][a-z0-9_-]{0,31}$/.test(e.family || "")) row.family = e.family;
+    if (COMMUNITY_VENDORS.includes(e.vendor)) row.vendor = e.vendor;
+    if (COMMUNITY_CATEGORIES.includes(e.category)) row.category = e.category;
+    if (/^[A-Za-z0-9.+-]{1,64}$/.test(e.license || "")) row.license = e.license;
+    if (Number.isInteger(e.stars) && e.stars >= 0) row.stars = e.stars;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(e.pushed_at || "")) row.pushed_at = e.pushed_at;
+    out.push(row);
+  });
+  return out;
+}
+
+function communitySanitizeCandidates(doc) {
+  const list = Array.isArray(doc?.candidates) ? doc.candidates : null;
+  if (!list) return null;
+  const out = []; const seen = new Set();
+  list.forEach((c) => {
+    const slug = communityNormalizeRepo(c?.repo);
+    if (!slug || seen.has(slug.toLowerCase())) return;
+    seen.add(slug.toLowerCase());
+    const int = (v) => (Number.isInteger(v) ? v : 0);
+    out.push({ repo: slug, url: `https://github.com/${slug}`, description: String(c.description || "").replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 200), stars: Math.max(0, int(c.stars)), growth_7d: int(c.growth_7d), pushed_at: /^\d{4}-\d{2}-\d{2}$/.test(c.pushed_at || "") ? c.pushed_at : "", license: /^[A-Za-z0-9.+-]{1,64}$/.test(c.license || "") ? c.license : "", matched: Array.isArray(c.matched) ? c.matched.filter((m) => typeof m === "string").map((m) => m.slice(0, 60)).slice(0, 6) : [], first_seen: /^\d{4}-\d{2}-\d{2}$/.test(c.first_seen || "") ? c.first_seen : "" });
+  });
+  return out;
+}
+
+async function communityFetchJson(url) {
+  try {
+    const r = await fetch(url, { cache: "no-cache" });
+    if (!r.ok) return { ok: false, error: `HTTP ${r.status}` };
+    const txt = await r.text();
+    if (txt.length > 1024 * 1024) return { ok: false, error: "too large" };
+    return { ok: true, doc: JSON.parse(txt) };
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}
+
+async function loadCommunityListPages() {
+  if (COMMUNITY_STATE.loaded) return;
+  const own = await communityPagesOwnRepo();
+  let entries = null; let cands = null; let source = "bundled"; let candGen = "";
+  const live = { enabled: true, source: "bundled", upstream: own.repo, branch: own.ref, urls: {}, fetched_at: "", error: "" };
+  if (own.repo) {
+    const base = `https://raw.githubusercontent.com/${own.repo}/${own.ref.split("/").map(encodeURIComponent).join("/")}/community`;
+    live.urls = { repos: `${base}/repos.json`, candidates: `${base}/candidates.json` };
+    const [rr, cr] = await Promise.all([communityFetchJson(live.urls.repos), communityFetchJson(live.urls.candidates)]);
+    entries = rr.ok ? communitySanitizeEntries(rr.doc) : null;
+    if (entries) { source = "live"; live.fetched_at = new Date().toISOString().slice(0, 16).replace("T", " "); } else live.error = rr.error || "remote list invalid";
+    if (cr.ok) { cands = communitySanitizeCandidates(cr.doc); candGen = String(cr.doc?.generated_at || ""); }
+  }
+  if (!entries) {
+    const br = await communityFetchJson("./community/repos.json");
+    entries = br.ok ? (communitySanitizeEntries(br.doc) || []) : [];
+    if (!br.ok) COMMUNITY_STATE.error = `community/repos.json: ${br.error}`;
+  }
+  if (!cands) {
+    const bc = await communityFetchJson("./community/candidates.json");
+    cands = bc.ok ? (communitySanitizeCandidates(bc.doc) || []) : [];
+    candGen = bc.ok ? String(bc.doc?.generated_at || "") : "";
+  }
+  live.source = source;
+  COMMUNITY_STATE.entries = entries;
+  COMMUNITY_STATE.rows = communityMergeRows(entries, PAGES_DB?.config?.tracked_repos || []);
+  COMMUNITY_STATE.candidates = cands;
+  COMMUNITY_STATE.candidates_generated_at = candGen;
+  COMMUNITY_STATE.live = live;
+  COMMUNITY_STATE.loaded = true;
+}
+
+async function loadCommunityList() {
+  const r = await api("/api/community/repos");
+  if (r && r.ok) {
+    COMMUNITY_STATE = { ...COMMUNITY_STATE, entries: r.entries || [], rows: r.rows || [], upstream: r.upstream || "", error: r.error || "", loaded: true, pending: r.pending || 0, accepted: r.accepted || 0, candidates: r.candidates || [], candidates_generated_at: r.candidates_generated_at || "", live: r.live || null };
+    // A background live-list fetch may still be running server-side: look again shortly.
+    if (r.live?.fetching && !PAGES_MODE) setTimeout(() => { loadCommunityList().catch(() => {}); }, 4000);
+  }
+  renderCommunityBits();
+  if (STATE) renderRepositories();
+  return r;
+}
+
+// Rows for the Repositories table: community rows not already in the base list.
+function communityTableRows(baseList) {
+  const rows = (!PAGES_MODE && Array.isArray(STATE?.community_repos)) ? STATE.community_repos : (PAGES_MODE ? communityMergeRows(COMMUNITY_STATE.entries, STATE?.config?.tracked_repos || []) : COMMUNITY_STATE.rows);
+  const have = new Set((baseList || []).map((r) => String(r.repo || "").toLowerCase()));
+  return [...(baseList || []), ...(rows || []).filter((r) => !have.has(String(r.repo || "").toLowerCase()))];
+}
+
+// Review-only discovery candidates (community/candidates.json) not already curated / listed / in the table.
+function communityCandidateRows(baseList) {
+  const have = new Set((baseList || []).map((r) => String(r.repo || "").toLowerCase()));
+  return (COMMUNITY_STATE.candidates || []).filter((c) => !have.has(c.repo.toLowerCase())).map((c) => ({
+    repo: c.repo, tag: c.description || (c.matched || []).join(", ") || "Discovery candidate", category: "fork", vendor: "cross",
+    license: c.license || "", combinable: false, stars: c.stars, growth_7d: c.growth_7d, pushed_at: c.pushed_at, matched: c.matched || [],
+    first_seen: c.first_seen || "", candidate: true,
+  }));
+}
+
+function communityBadgeHtml(r) {
+  if (r.candidate) {
+    const t = `Found by daily discovery${r.matched?.length ? ` (${r.matched.join(", ")})` : ""}${r.first_seen ? ` · first seen ${r.first_seen}` : ""}${r.pushed_at ? ` · last push ${r.pushed_at}` : ""}. Review-only: not on the community list.`;
+    return ` <span class="community-badge candidate" title="${esc(t)}">CANDIDATE</span>${r.growth_7d ? ` <span class="news-tag" title="Stars gained in the last 7 days">${r.growth_7d > 0 ? "+" : ""}${Number(r.growth_7d)}★ 7d</span>` : ""}`;
+  }
+  const title = `Community submission${r.submitted_by ? ` by ${r.submitted_by}` : ""}${r.added ? ` · ${r.added}` : ""}${r.firewall === "REVIEW" ? ` · ${r.firewall_reason || "license under review"}` : ""}`;
+  return ` <span class="community-badge" title="${esc(title)}">COMMUNITY</span>${r.firewall === "REVIEW" ? ` <span class="community-badge review" title="${esc(r.firewall_reason || "")}">LICENSE REVIEW</span>` : ""}`;
+}
+
+function communityRowActionsHtml(r) {
+  if (r.candidate) return `<div class="pane-actions"><button class="raised-btn raised-xs" data-community-watch="${esc(r.repo)}" title="Add to your own watchlist">+ Watch</button><button class="raised-btn raised-xs" data-community-suggest="${esc(r.repo)}" title="Suggest it for the community list (prefilled issue)">Suggest</button><button class="raised-btn raised-xs" data-community-open="${esc(r.repo)}" title="Open on GitHub">↗</button></div>`;
+  return `<div class="pane-actions"><button class="raised-btn raised-xs" data-community-watch="${esc(r.repo)}" title="Add to your own watchlist">+ Watch</button><button class="raised-btn raised-xs" data-community-open="${esc(r.repo)}" title="Open on GitHub">↗</button></div>`;
+}
+
+function communityFollowLine() {
+  const cfg = STATE?.config || {};
+  const ed = String(cfg.edition_name || "ViceDeck").trim() || "ViceDeck";
+  const up = communityNormalizeRepo(cfg.launcher_upstream || "") || communityNormalizeRepo(LAUNCHER_UPD_INFO?.upstream || "") || (PAGES_MODE ? (COMMUNITY_PAGES_UPSTREAM || "") : COMMUNITY_STATE.upstream);
+  return { ed, up, text: up ? `Edition: ${ed} · following ${up} (${cfg.launcher_branch || "main"})` : `Edition: ${ed} · not following any GitHub repo yet (Restart to Update needs an upstream)` };
+}
+
+function renderCommunityBits() {
+  const fl = communityFollowLine();
+  ["settingEditionFollowLine", "forkFollowLine"].forEach((id) => { if ($(id)) { $(id).textContent = fl.text; $(id).classList.toggle("warn", !fl.up); } });
+  const cnt = $("communityCountTag");
+  if (cnt) {
+    const acc = COMMUNITY_STATE.entries.filter((e) => e.status === "accepted").length;
+    const pen = COMMUNITY_STATE.entries.filter((e) => e.status === "pending").length;
+    cnt.textContent = `${acc} accepted · ${pen} pending`;
+  }
+  const lv = COMMUNITY_STATE.live;
+  const ls = $("communityLiveStatus");
+  if (ls) {
+    if (!lv) ls.textContent = "";
+    else if (lv.source === "live") ls.textContent = `Live list: ${lv.upstream}@${lv.branch}${lv.fetched_at ? ` · fetched ${lv.fetched_at}` : ""}`;
+    else ls.textContent = `Bundled copy${lv.enabled === false ? " (live list off)" : lv.fetching ? " · fetching live list…" : lv.error ? ` · live fetch failed: ${String(lv.error).slice(0, 80)}` : lv.upstream ? "" : (PAGES_MODE ? " (this site's repo is unknown, so no live fetch)" : " (no repo to follow)")}`;
+    ls.title = lv?.urls?.repos ? `Live source: ${lv.urls.repos} (refreshed about every ${lv.ttl_hours || 6} h)` : "";
+  }
+  if ($("communityLiveChk")) { $("communityLiveChk").checked = lv ? lv.enabled !== false : true; $("communityLiveChk").disabled = PAGES_MODE; }
+  const cc = $("communityCandCount");
+  if (cc) cc.textContent = String(communityCandidateRows(STATE?.config?.tracked_repos || []).length);
+  communityRenderForkLinks();
+}
+
+function communitySelectedOrDropped() {
+  const sel = Array.from(SELECTED_REPOS || []);
+  if (sel.length) return { repos: sel, text: "", from: "selected rows" };
+  const typed = String($("pasteRepoInput")?.value || "").trim();
+  if (typed) return { repos: [], text: typed, from: "the paste box" };
+  if (COMMUNITY_LAST_DROP) return { repos: [], text: COMMUNITY_LAST_DROP, from: "your last drop" };
+  return { repos: [], text: "", from: "" };
+}
+
+function openCommunityShareModal(preset) {
+  const src = preset ? { repos: [preset], text: "", from: preset } : communitySelectedOrDropped();
+  const modal = $("communityShareModal");
+  if (!modal) return;
+  modal.dataset.repos = JSON.stringify(src.repos);
+  modal.dataset.text = src.text;
+  const count = src.repos.length || (src.text ? src.text.split(/[\r\n,;\s]+/).filter((t) => communityNormalizeRepo(t)).length : 0);
+  if ($("csSourceLine")) $("csSourceLine").textContent = count ? `Sharing ${count} repo(s) from ${src.from}.` : "Nothing selected: tick rows in the table, paste URLs in the box, or drop links first.";
+  if ($("csByInput") && !$("csByInput").value) $("csByInput").value = (CHAT && CHAT.handle) || "";
+  if ($("csResults")) $("csResults").innerHTML = "";
+  modal.classList.remove("hidden");
+}
+
+async function runCommunityShare() {
+  const modal = $("communityShareModal");
+  let repos = [];
+  try { repos = JSON.parse(modal?.dataset.repos || "[]"); } catch (_) {}
+  const body = {
+    repos, text: modal?.dataset.text || "",
+    submitted_by: $("csByInput")?.value || "", note: $("csNoteInput")?.value || "",
+    family: $("csFamilyInput")?.value || "", vendor: $("csVendorSel")?.value || "", category: $("csCategorySel")?.value || "", license: $("csLicenseInput")?.value || "",
+  };
+  const r = await api("/api/community/share", "POST", body);
+  const box = $("csResults");
+  if (!box) return;
+  if (!r.ok) { box.innerHTML = `<div class="cs-help warn">${esc(r.error || "Share failed.")}</div>`; return; }
+  const help = r.needs_upstream ? `<div class="cs-help warn">${esc(r.help || "")} <button class="raised-btn raised-xs" id="csSetUpstreamBtn">⑂ Set upstream / fork…</button></div>` : `<div class="cs-help">Issues open on <code>${esc(r.upstream)}</code> with the <strong>Suggest a repo</strong> form prefilled. A bot turns labeled submissions into a pending PR.</div>`;
+  const errs = (r.errors || []).length ? `<div class="cs-help warn">${(r.errors || []).map(esc).join("<br>")}</div>` : "";
+  box.innerHTML = help + errs + (r.items || []).map((it, i) => `
+    <div class="cs-item">
+      <div class="cs-item-head"><strong>${esc(it.repo)}</strong>${it.already_listed ? ` <span class="community-badge" title="Already on community/repos.json">ALREADY LISTED</span>` : ""}
+        <span class="pane-actions">${it.issue_url ? `<button class="raised-btn raised-play-sm" data-cs-issue="${i}">Open prefilled issue ↗</button>` : ""}<button class="raised-btn raised-xs" data-cs-copy="snippet" data-cs-idx="${i}">Copy JSON</button><button class="raised-btn raised-xs" data-cs-copy="cli" data-cs-idx="${i}">Copy CLI</button></span></div>
+      <code class="cs-cli">${esc(it.cli)}</code>
+    </div>`).join("");
+  box._items = r.items || [];
+  showToast(r.needs_upstream ? "Share snippets ready (set an upstream to open issues)." : `Ready to share ${(r.items || []).length} repo(s).`);
+}
+
+function communityForkSlug() {
+  const v = communityNormalizeRepo($("forkUrlInput")?.value || "");
+  return v || communityNormalizeRepo(STATE?.config?.launcher_upstream || "");
+}
+
+function communityRenderForkLinks() {
+  const fl = communityFollowLine();
+  const up = fl.up;
+  const mine = communityForkSlug();
+  const setLink = (id, url) => { const a = $(id); if (!a) return; a.dataset.url = url || ""; a.disabled = !url; a.title = url || "Set an upstream / fork first"; };
+  setLink("forkStepOpenFork", up ? `https://github.com/${up}/fork` : "");
+  setLink("forkStepPages", mine ? `https://github.com/${mine}/settings/pages` : "");
+  setLink("forkStepActions", mine ? `https://github.com/${mine}/actions` : "");
+  setLink("forkStepReleases", mine ? `https://github.com/${mine}/releases` : "");
+  if ((($("easyForkTargetSel")?.value) || "launcher") === "launcher") LAST_FORK_BROWSER_URL = up ? `https://github.com/${up}/fork` : "https://github.com/new?name=vicedeck";
+  const ver = STATE?.config?.launcher_version || "";
+  if ($("forkStepTagCmd")) $("forkStepTagCmd").textContent = `git tag v${ver || "X.Y.Z"} && git push origin v${ver || "X.Y.Z"}`;
+}
+
+function communityForkModalRefresh() {
+  if ($("forkUrlInput") && !$("forkUrlInput").value) {
+    const cur = communityNormalizeRepo(STATE?.config?.launcher_upstream || "");
+    if (cur) $("forkUrlInput").value = `https://github.com/${cur}`;
+  }
+  renderCommunityBits();
+}
+
+async function communityFollowFork() {
+  const raw = ($("forkUrlInput")?.value || "").trim();
+  const r = await api("/api/community/fork-upstream", "POST", { upstream: raw, edition_name: ($("easyForkEditionInput")?.value || "").trim(), branch: ($("forkBranchFollowInput")?.value || "").trim() });
+  if ($("forkFollowStatus")) { $("forkFollowStatus").textContent = r.ok ? r.message : (r.error || "Could not set upstream."); $("forkFollowStatus").classList.toggle("warn", !r.ok); }
+  if (r.ok) {
+    if (r.state) STATE = r.state;
+    if ($("forkUrlInput")) $("forkUrlInput").value = `https://github.com/${r.upstream}`;
+    renderAll();
+    renderCommunityBits();
+    showToast(`Restart to Update now follows ${r.upstream}`);
+  } else showToast(r.error || "Not a GitHub repo URL.");
+}
+
+function bindCommunityEvents() {
+  $("communityShareBtn")?.addEventListener("click", () => openCommunityShareModal());
+  $("communityShareSelectedBtn")?.addEventListener("click", () => openCommunityShareModal());
+  $("closeCommunityShareBtn")?.addEventListener("click", () => $("communityShareModal")?.classList.add("hidden"));
+  $("csGenerateBtn")?.addEventListener("click", runCommunityShare);
+  $("communitySuggestBtn")?.addEventListener("click", async () => {
+    const up = PAGES_MODE ? await communityPagesUpstream() : (COMMUNITY_STATE.upstream || communityNormalizeRepo(STATE?.config?.launcher_upstream || ""));
+    if (up) api("/api/open-external", "POST", { url: `https://github.com/${up}/issues/new?template=repo-submission.yml` });
+    else openCommunityShareModal();
+  });
+  $("communityReloadBtn")?.addEventListener("click", async () => {
+    const btn = $("communityReloadBtn"); if (btn) btn.disabled = true;
+    try {
+      const r = await api("/api/community/refresh", "POST", { force: true });
+      COMMUNITY_STATE.loaded = false;
+      await loadCommunityList();
+      showToast(r.ok === false ? `Live list: ${r.error || "fetch failed"}; showing ${COMMUNITY_STATE.live?.source || "bundled"} copy.` : `Community list refreshed (${COMMUNITY_STATE.live?.source || "bundled"}).`);
+    } finally { if (btn) btn.disabled = false; }
+  });
+  $("communityLiveChk")?.addEventListener("change", async (e) => {
+    await api("/api/community/live", "POST", { enabled: !!e.target.checked });
+    if (e.target.checked) await api("/api/community/refresh", "POST", { force: true });
+    COMMUNITY_STATE.loaded = false;
+    await loadCommunityList();
+  });
+  $("forkFollowBtn")?.addEventListener("click", communityFollowFork);
+  $("forkUrlInput")?.addEventListener("input", communityRenderForkLinks);
+  $("settingsForkSetupBtn")?.addEventListener("click", () => openEasyForkModal("launcher"));
+  document.addEventListener("click", async (e) => {
+    const t = e.target.closest("[data-community-watch],[data-community-suggest],[data-community-open],[data-cs-issue],[data-cs-copy],#csSetUpstreamBtn,[data-fork-link]");
+    if (!t) return;
+    if (t.dataset.communityWatch) return submitWatchedRepos(t.dataset.communityWatch, false);
+    if (t.dataset.communitySuggest) {
+      openCommunityShareModal(t.dataset.communitySuggest);
+      const c = (COMMUNITY_STATE.candidates || []).find((x) => x.repo === t.dataset.communitySuggest);
+      if (c) { if ($("csNoteInput") && !$("csNoteInput").value) $("csNoteInput").value = c.description || ""; if ($("csLicenseInput") && !$("csLicenseInput").value) $("csLicenseInput").value = c.license || ""; }
+      return;
+    }
+    if (t.dataset.communityOpen) return api("/api/open-external", "POST", { url: `https://github.com/${communityNormalizeRepo(t.dataset.communityOpen)}` });
+    if (t.id === "csSetUpstreamBtn") { $("communityShareModal")?.classList.add("hidden"); return openEasyForkModal("launcher"); }
+    if (t.dataset.forkLink !== undefined) { if (t.dataset.url) api("/api/open-external", "POST", { url: t.dataset.url }); return; }
+    const items = $("csResults")?._items || [];
+    if (t.dataset.csIssue !== undefined) {
+      const it = items[Number(t.dataset.csIssue)];
+      if (it?.issue_url) api("/api/open-external", "POST", { url: it.issue_url });
+      return;
+    }
+    if (t.dataset.csCopy) {
+      const it = items[Number(t.dataset.csIdx)];
+      const txt = it ? (t.dataset.csCopy === "cli" ? it.cli : it.snippet) : "";
+      try { await navigator.clipboard.writeText(txt); showToast(t.dataset.csCopy === "cli" ? "CLI line copied" : "JSON snippet copied"); } catch (_) { showToast("Copy failed; select the text manually."); }
+    }
+  });
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  bindCommunityEvents();
+  // Runs after the main boot handler's first awaits; harmless if STATE is not ready yet.
+  setTimeout(() => { loadCommunityList().catch(() => {}); }, 0);
 });

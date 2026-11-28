@@ -1,0 +1,37 @@
+desktop/target/
+logs/
+workspace/
+__pycache__/
+app/__pycache__/
+*.pyc
+*.tmp
+*.exe
+config.json
+chat_store.json
+approvals.json
+update_state.json
+.vicedeck.local.json
+ui/downloads/
+ui/pages-meta.json
+
+# --- ViceDeck session / updater internals (app/updater.py) ---
+.vicedeck.session
+.update_pending.json
+.update_status.json
+.update_manifest.json
+.update_git_rollback.json
+.update_backup/
+.update_staging*/
+
+# --- Build / packaging output (tools/build_release.py, tools/make_repo_zip.py) ---
+dist/
+
+# --- Window host / browser profiles ---
+.edge-profile/
+
+# --- Tooling caches ---
+.pytest_cache/
+.ruff_cache/
+
+# Parked local-only features (not uploaded)
+_local/

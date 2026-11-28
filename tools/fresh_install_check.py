@@ -346,6 +346,22 @@ def check_archive(zip_path: Path, keep: bool = False, strict_window: bool = Fals
         else:
             report.add("FAIL", "POST /api/launch/preview", f"HTTP {status}")
 
+        # 8b. Restart-to-Update status endpoint reports the installed version
+        status, data = client.json("GET", "/api/launcher/update-status")
+        if status == 200 and isinstance(data, dict) and data.get("ok"):
+            want = ""
+            try:
+                want = str(json.loads((root / "app" / "config.example.json").read_text(encoding="utf-8-sig")).get("launcher_version") or "")
+            except (OSError, ValueError):
+                pass
+            got = str(data.get("version") or "")
+            ok = bool(got) and (not want or got == want) and not data.get("in_progress")
+            report.add("PASS" if ok else "FAIL", "GET /api/launcher/update-status", f"version {got or '?'}" + ("" if ok else f" (expected {want or 'a version'}, in_progress={data.get('in_progress')})"))
+        elif status == 404:
+            report.add("SKIP", "GET /api/launcher/update-status", "older build without the endpoint")
+        else:
+            report.add("FAIL", "GET /api/launcher/update-status", f"HTTP {status}")
+
         # 9. Static assets referenced by ui/index.html
         parser = AssetParser()
         parser.feed((root / "ui" / "index.html").read_text(encoding="utf-8", errors="replace"))

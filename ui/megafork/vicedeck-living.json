@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "id": "vicedeck-living",
+  "name": "Living ViceDeck MegaFork",
+  "version": "2026.11.28",
+  "updated_at": "2026-11-28",
+  "intel": "app/repo_intel.json",
+  "docs": "docs/REPO_FAMILIES.md",
+  "notes": [
+    "One stack per code family that has git-mergeable forks. Only repos that share git history with the base can merge; everything else is reported as 'unrelated' and stays a separate runtime.",
+    "victory: base is Marvisak/VIctory because every victory-family README names it as upstream and it defines the shared victory-* crates. Donors are ordered foundation-first: trustno1-coder/VIctory-NVIDIA (base of fxceless, MiniVI and rorodev6's megafork), then fxceless/victory-fork (rebased on VIctory-NVIDIA; base of cool_fox, VItoriaBr, ScarlettPort and Kelvaroq), then cool_fox (base of Hydra and Vice-Tay), then the leaf vendor/perf forks.",
+    "Existing megaforks (Hydra, United, Omega, NVIDIA-Hybrid, rorodev6's NVIDIA megafork) are excluded as donors: they already cherry-pick the same commits, so merging them again mostly adds duplicate conflicts. Keep them as ready-made runtimes instead.",
+    "leonida: base is ProjectLeonida/mandy (Leonida Continued, which keeps the original Leonida history per its README). The original ItsNotRexed/Leonida was unreachable on 2026-11-28; it stays an optional donor so a build reports what actually happens.",
+    "Licenses: every donor must pass the ViceDeck License Firewall against the stack's target_license (GPL-3.0-or-later). Nothing here downloads game files; you build from your own legally owned copy."
+  ],
+  "stacks": [
+    {
+      "family": "victory",
+      "name": "ViceDeck Living (VIctory)",
+      "vendor": "cross",
+      "target_license": "GPL-3.0-or-later",
+      "base": {
+        "repo": "Marvisak/VIctory",
+        "branch": "auto",
+        "license": "GPL-3.0-or-later",
+        "reason": "Upstream mainline: defines the victory-* workspace and is cited as upstream by every victory-family fork."
+      },
+      "donors": [
+        {"repo": "trustno1-coder/VIctory-NVIDIA", "vendor": "nvidia", "license": "GPL-3.0-or-later", "reason": "NVIDIA tuning (water lighting, BVH builder path, Streamline hooks); shared base of fxceless, MiniVI and rorodev6's megafork, so it goes first."},
+        {"repo": "fxceless/victory-fork", "vendor": "cross", "license": "GPL-3.0-or-later", "reason": "Cross-vendor DXIL / write-combine work, rebased on VIctory-NVIDIA with history kept; base of cool_fox, VItoriaBr, ScarlettPort and Kelvaroq."},
+        {"repo": "DoubleGhosty/cool_fox", "vendor": "cross", "license": "GPL-3.0-or-later", "reason": "Pareto memory residency for 16-32 GB RAM and pipeline/descriptor stability; built on fxceless with commit history preserved."},
+        {"repo": "Androtim/MiniVI", "vendor": "nvidia", "license": "GPL-3.0-or-later", "reason": "8 GB VRAM guard: VRAM-scaled render-target headroom and readback pooling; rebased on VIctory-NVIDIA."},
+        {"repo": "Yaekai/victory-scarlett-3070", "vendor": "nvidia", "license": "GPL-3.0-or-later", "reason": "RTX 3070 / 8 GB copy-path changes and measured defaults; history kept."},
+        {"repo": "TaynanGT/Vice-Tay", "vendor": "nvidia", "license": "GPL-3.0-or-later", "reason": "High-end RTX path: DLSS / FSR 4 / FidelityFX frame generation and Agility SDK option; grew out of cool_fox."},
+        {"repo": "uiliannn/VItoriaBr", "vendor": "nvidia", "license": "GPL-3.0-or-later", "reason": "Descriptor sync, relay/VRAM and DXIL optimiser improvements (fork of VIctory with fxceless work integrated)."},
+        {"repo": "DexNom/VIctory", "vendor": "amd", "license": "GPL-3.0-or-later", "reason": "AMD Radeon RayTime path with FSR presets. README calls the tree a snapshot, so this may report 'unrelated'.", "optional": true},
+        {"repo": "Belobug/VIctory-Belobug-AMD", "vendor": "amd", "license": "GPL-3.0-or-later", "reason": "AMD RDNA mainline per the ViceDeck curated list. Unreachable on 2026-11-28 (unverified).", "optional": true},
+        {"repo": "avatarmanz/VIctory-7900XTX", "vendor": "amd", "license": "GPL-3.0-or-later", "reason": "RX 7900 XTX Wave64 tree that rorodev6's megafork and Vice-Tay's lineage start from. Unreachable on 2026-11-28 (unverified).", "optional": true}
+      ],
+      "exclude": [
+        {"repo": "ToLIManl/VIctory-Hydra", "reason": "Existing MegaFork (cherry-pick aggregate); use it as its own runtime."},
+        {"repo": "Fayberr/Victory-United", "reason": "Existing MegaFork."},
+        {"repo": "NitricAcidDev/VIctory-Omega-Fork", "reason": "Existing MegaFork (default branch 'Main')."},
+        {"repo": "rorodev6/victory-nvidia-megafork", "reason": "Existing MegaFork."},
+        {"repo": "Bebrik229/VIctory-NVIDIA-Hybrid", "reason": "Existing MegaFork that calls itself a standalone project."},
+        {"repo": "CuteBooty/victory-8gb", "reason": "Source snapshot with no commit history: cannot be git-merged."},
+        {"repo": "LakshanSivakumar/Native-Victory-macOS", "reason": "macOS / Metal port; this stack targets Windows D3D12."},
+        {"repo": "Zettrox/ztrx", "reason": "Unreachable on 2026-11-28; family and license unverified."}
+      ],
+      "build": {"tool": "cargo", "workdir": ".", "profile": "release", "args": ["--locked", "--release", "-p", "victory"], "diag_args": ["--locked", "--profile", "diag", "-p", "victory", "--features", "diagnostics"]},
+      "exe_candidates": ["target/release/victory.exe", "target/diag/victory.exe", "target/release/victory"],
+      "launch_template": ["{runtime_exe}", "run", "--console", "{console_profile}", "--execute", "{game_exe}"],
+      "display_flags": false,
+      "env_prefix": "VICTORY_",
+      "refresh": {"mode": "dry_run_notify", "triggers": ["base_moved", "donor_moved"], "auto_build": false, "note": "When the update sensor sees a new commit on the base or a donor and 'Rebuild when upstream moves' is on, ViceDeck runs a dry run and posts the result to Updates. Building stays a manual click."}
+    },
+    {
+      "family": "leonida",
+      "name": "ViceDeck Living (Leonida)",
+      "vendor": "cross",
+      "target_license": "GPL-3.0-or-later",
+      "base": {
+        "repo": "ProjectLeonida/mandy",
+        "branch": "auto",
+        "license": "GPL-3.0-or-later",
+        "reason": "Leonida Continued: active continuation that keeps the original Leonida commit history."
+      },
+      "donors": [
+        {"repo": "ItsNotRexed/Leonida", "vendor": "cross", "license": "GPL-3.0-or-later", "reason": "Original Leonida tracker entry. Unreachable on 2026-11-28; kept so a build shows whether it still exists and shares history.", "optional": true}
+      ],
+      "exclude": [],
+      "build": {"tool": "cargo", "workdir": "d3d12", "profile": "release", "args": ["--locked", "--release"], "note": "The D3D12 runtime (leonida.exe) is the cargo workspace in d3d12/. The Vulkan static-recompilation port is built by Mandy's own make_game.py from your own game copy; ViceDeck does not run that step."},
+      "exe_candidates": ["d3d12/target/release/leonida.exe", "d3d12/target/diag/leonida.exe"],
+      "launch_template": ["{runtime_exe}", "run", "--console", "{console_profile}", "--execute", "{game_exe}"],
+      "launch_note": "Inherited from the VIctory CLI that leonida.exe grew from (d3d12/README.md shows --console series-s but not the full run line); verify on first launch.",
+      "display_flags": false,
+      "env_prefix": "LEONIDA_",
+      "refresh": {"mode": "dry_run_notify", "triggers": ["base_moved", "donor_moved"], "auto_build": false}
+    }
+  ]
+}

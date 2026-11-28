@@ -1,0 +1,7 @@
+{"total_count": 4, "incomplete_results": false, "items": [
+  {"full_name": "newdev/xbox-compat", "stargazers_count": 120, "pushed_at": "2026-11-20T00:00:00Z", "archived": false, "description": "Xbox compat layer\nwith\u0007bell", "license": {"spdx_id": "GPL-3.0"}, "topics": ["xenia", "Bad Topic!"]},
+  {"full_name": "ItsNotRexed/Leonida", "stargazers_count": 32000, "pushed_at": "2026-11-20T00:00:00Z", "archived": false},
+  {"full_name": "old/archived", "stargazers_count": 5, "pushed_at": "2026-11-20T00:00:00Z", "archived": true},
+  {"full_name": "../evil", "stargazers_count": 999, "pushed_at": "2026-11-20T00:00:00Z"},
+  "not-an-object"
+]}

@@ -2,7 +2,7 @@
   "launcher_version": "2.3.0",
   "edition_name": "ViceDeck",
   "setup_completed": false,
-  "launcher_upstream": "",
+  "launcher_upstream": "KenJoto2/ViceDeck",
   "launcher_branch": "main",
   "launcher_commit_sha": "",
   "workspace_dir": "./workspace",
@@ -34,7 +34,7 @@
       "exe": "./workspace/miami-simulator/MiamiSimulator.exe"
     }
   ],
-  "active_runtime": "nvidia_combined_diag",
+  "active_runtime": "victory_core",
   "active_preset": "nvidia_8gb_speed",
   "master_mods_enabled": true,
   "selected_mod_id": "nvidia_vram_guard",
@@ -132,18 +132,20 @@
     {
       "id": "project_mandy",
       "name": "Project Mandy (Leonida Continued · Vulkan SPIR-V)",
+      "prebuilt": false,
+      "build_note": "Project Mandy has no ready-made download: its README says the port is built on your PC from your own copy of the game (git clone --recursive, then Build.bat; output goes to Documents\\Leonida).",
       "upstream": "ProjectLeonida/mandy",
       "branch": "main",
-      "license": "GPL-3.0",
+      "license": "GPL-3.0-or-later",
       "vendor": "cross",
       "family": "leonida",
       "combinable": true,
       "featured": true,
       "repo_path": "./workspace/runtimes/project-mandy",
       "cache_dir": "./workspace/cache/project-mandy",
-      "exe_candidates": ["mandy.exe", "leonida.exe", "build/Release/mandy.exe", "build/mandy.exe"],
+      "exe_candidates": ["d3d12/target/release/leonida.exe", "d3d12/target/diag/leonida.exe", "leonida.exe", "gta6rt.exe"],
       "launch_template": ["{runtime_exe}", "{game_exe}"],
-      "env_prefix": "MANDY_",
+      "env_prefix": "LEONIDA_",
       "supports_warm_cache": true
     },
     {
@@ -162,6 +164,7 @@
       "build_args": ["--locked", "--profile", "diag"],
       "launch_template": ["{runtime_exe}", "run", "--console", "{console_profile}", "--execute", "{game_exe}"],
       "env_prefix": "VICTORY_",
+      "display_flags": false,
       "supports_warm_cache": true,
       "notes": "8 GB VRAM reclamation, async texture read-back, KBM mouse camera follow, and diagnostic telemetry."
     },
@@ -200,6 +203,7 @@
       "build_args": ["--locked", "--release"],
       "launch_template": ["{runtime_exe}", "run", "--console", "{console_profile}", "--execute", "{game_exe}"],
       "env_prefix": "VICTORY_",
+      "display_flags": false,
       "supports_warm_cache": true,
       "notes": "Upstream core mainline repository (13.7k+ stars) used as clean MegaFork base."
     },
@@ -238,6 +242,7 @@
       "build_args": ["--locked", "--release"],
       "launch_template": ["{runtime_exe}", "run", "--console", "{console_profile}", "--execute", "{game_exe}"],
       "env_prefix": "VICTORY_",
+      "display_flags": false,
       "supports_warm_cache": true,
       "notes": "Multi-fork unified runtime combining low-VRAM reclamation, async DXIL lowering, and cross-vendor GPU tuning."
     },
@@ -249,14 +254,14 @@
       "repo_path": "./workspace/runtimes/xbox2windows",
       "branch": "main",
       "upstream": "R0Y00/Xbox2Windows",
-      "license": "GPL-3.0-or-later",
+      "license": "MIT",
       "standalone_only": false,
       "exe_path": "./workspace/runtimes/xbox2windows/target/release/xbox2windows.exe",
       "cache_dir": "./workspace/cache/x2w-release",
       "build_profile": "release",
       "build_args": ["--locked", "--release"],
       "launch_template": ["{runtime_exe}", "{game_exe}"],
-      "env_prefix": "VD_",
+      "env_prefix": "XBOX2WINDOWS_",
       "supports_warm_cache": false,
       "notes": "Multi-vendor hardware runtime with Intel Arc, AMD Radeon, and NVIDIA support."
     },
@@ -276,6 +281,7 @@
       "build_args": ["--locked", "--release"],
       "launch_template": ["{runtime_exe}", "run", "--console", "{console_profile}", "--execute", "{game_exe}"],
       "env_prefix": "VICTORY_",
+      "display_flags": false,
       "supports_warm_cache": true,
       "notes": "Community MegaFork combining NVIDIA 8GB reclaim, async submission, and multi-fork rendering patches."
     },
@@ -293,29 +299,31 @@
       "cache_dir": "./workspace/cache/cross-release",
       "build_profile": "release",
       "build_args": ["--locked", "--release"],
-      "launch_template": ["{runtime_exe}", "run", "--console", "{console_profile}", "--execute", "{game_exe}"],
+      "launch_template": ["{runtime_exe}", "play", "--console", "{console_profile}", "{game_exe}"],
+      "display_flags": false,
       "env_prefix": "VICTORY_",
       "supports_warm_cache": true,
       "notes": "Release LTO runtime supporting cross-vendor DXIL async pipeline compilation and extended playtests."
     },
     {
       "id": "isolated_gpl2",
-      "name": "Isolated Standalone [GPL-2.0-only]",
+      "name": "XCL Standalone (separate code family)",
       "vendor": "standalone",
-      "family": "isolated",
+      "family": "independent",
       "repo_path": "./workspace/runtimes/xcl",
       "branch": "main",
       "upstream": "xcl-dev/xcl",
-      "license": "GPL-2.0-only",
+      "license": "GPL-3.0-or-later",
       "standalone_only": true,
       "exe_path": "./workspace/runtimes/xcl/target/release/xcl.exe",
       "cache_dir": "./workspace/cache/isolated",
       "build_profile": "release",
       "build_args": ["--release", "--locked"],
-      "launch_template": ["{runtime_exe}", "{game_exe}"],
+      "launch_template": ["{runtime_exe}", "run", "{game_exe}"],
+      "display_flags": false,
       "env_prefix": "XCL_",
       "supports_warm_cache": true,
-      "notes": "Strictly standalone GPL-2.0-only runtime (blocked from GPL-3.0 cherry-picks by License Firewall)."
+      "notes": "XCL (xcl-dev/xcl, GPL-3.0-or-later per its Cargo.toml/LICENSE as of 2026-11-28). Separate code family with unrelated history, so it stays standalone: never merged into a MegaFork."
     }
   ],
   "presets": {
@@ -819,7 +827,7 @@
       "category": "main",
       "vendor": "cross",
       "family": "leonida",
-      "license": "GPL-3.0",
+      "license": "GPL-3.0-or-later",
       "combinable": true,
       "featured": true,
       "pinned": true,
@@ -859,7 +867,7 @@
       "category": "main",
       "vendor": "cross",
       "family": "independent",
-      "license": "GPL-3.0-or-later",
+      "license": "MIT",
       "combinable": true
     },
     {
@@ -877,8 +885,8 @@
       "category": "main",
       "vendor": "cross",
       "family": "independent",
-      "license": "GPL-3.0-or-later",
-      "combinable": true
+      "license": "GPL-3.0-or-later AND GPL-2.0-only",
+      "combinable": false
     },
     {
       "repo": "fxceless/victory-fork",
@@ -1008,10 +1016,10 @@
     },
     {
       "repo": "DoubleGhosty/cool_fox",
-      "tag": "Formats & Porting Fork",
+      "tag": "Pareto Residency & Stability Fork",
       "category": "fork",
       "vendor": "cross",
-      "family": "independent",
+      "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true
     },
@@ -1048,7 +1056,7 @@
       "category": "fork",
       "vendor": "cross",
       "family": "independent",
-      "license": "GPL-3.0-or-later",
+      "license": "Apache-2.0",
       "combinable": true
     },
     {
@@ -1071,18 +1079,19 @@
     },
     {
       "repo": "xcl-dev/xcl",
-      "tag": "Standalone Only (GPL-2.0 Firewall)",
+      "tag": "XCL Standalone Runtime (separate code family)",
       "category": "standalone",
       "vendor": "standalone",
-      "family": "isolated",
-      "license": "GPL-2.0-only",
+      "family": "independent",
+      "license": "GPL-3.0-or-later",
       "combinable": false
     }
   ],
   "twitter_feed": {
-    "handles": ["@ProjectLeonida", "@PortWatchVI", "@ItsNotRexed", "@MarvisakDev", "@BelobugAMD", "@ViceDeckHub"],
-    "topics": ["#ProjectMandy", "#PortWatch", "#MiamiSimulator", "#VIctory", "#Leonida", "#RDNA3", "#VRAM8GB"],
-    "followed": ["#ProjectMandy", "ProjectLeonida"],
+    "_note": "Your personal X follows, #topics and RSS feeds (kept local). The shared default list lives in app/news_sources.json.",
+    "handles": [],
+    "topics": [],
+    "muted": [],
     "rss_urls": []
   },
   "news": [

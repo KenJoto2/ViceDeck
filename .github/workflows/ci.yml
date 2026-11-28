@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.10", "3.13"]
+    env:
+      VICEDECK_NO_AUTO_UPDATE_POLL: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Byte-compile app
+        shell: bash
+        run: python -m py_compile app/*.py tools/*.py
+
+      - name: Install test tools
+        run: python -m pip install --upgrade pip pytest ruff
+
+      - name: Ruff (pyflakes + syntax, see ruff.toml)
+        run: ruff check app tools tests
+
+      - name: UI syntax check
+        run: node --check ui/app.js
+
+      - name: Config defaults stay in sync (app/ vs ui/)
+        shell: bash
+        run: cmp app/config.example.json ui/config.example.json
+
+      - name: Pytest
+        run: python -m pytest -q
+
+      - name: Build release ZIP + repo ZIP
+        if: runner.os == 'Linux'
+        run: |
+          python tools/build_release.py
+          python tools/make_repo_zip.py
+
+      - name: Fresh-install check (release ZIP and GitHub-style repo ZIP)
+        if: runner.os == 'Linux'
+        run: python tools/fresh_install_check.py dist/*.zip
+
+      - name: Upload release ZIP
+        if: runner.os == 'Linux' && matrix.python == '3.13'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vicedeck-release-zip
+          path: |
+            dist/ViceDeck-*.zip
+            dist/ViceDeck-*.zip.sha256
+          if-no-files-found: error
