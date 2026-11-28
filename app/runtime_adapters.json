@@ -180,7 +180,19 @@
       },
       "ffx_env": "VICTORY_FFX_DIR",
       "ffx_need": "series_s",
-      "ffx_note": "KLBF Lab's recommended Series S settings upscale with AMD FSR and crash without the SDK. Point ViceDeck at the SDK, use 'Upscale without the SDK', or switch the console to series-x."
+      "ffx_note": "KLBF Lab's recommended Series S settings upscale with AMD FSR and crash without the SDK. Point ViceDeck at the SDK, use 'Upscale without the SDK', or switch the console to series-x.",
+      "bench": {
+        "kind": "klbf_bm_v1",
+        "label": "KLBF Lab Bench BM-v1 (5:00, input locked, CERTIFIED verdict)",
+        "env": {
+          "KLBF_BENCH": "bm-v1",
+          "VICTORY_SKIP_MOVIES": "end"
+        },
+        "results_dir": "bench-results",
+        "max_s": 900,
+        "note": "Needs the BM-v1 save in slot 1 (morning, laundry room, fishing book in hand). Press Continue, touch nothing; the game exits by itself after the result card.",
+        "source": "docs/klbf/BENCH-BM-V1.md"
+      }
     },
     "ToLIManl/VIctory-Hydra": {
       "verified": true,
@@ -204,6 +216,16 @@
           "label": "Texture budget in MB (empty: runtime default)",
           "group": "vram"
         }
+      },
+      "bench": {
+        "kind": "hydra_world",
+        "label": "Hydra world bench (waits for gameplay, measures, exits)",
+        "env": {
+          "VICTORY_BENCH_WORLD_S": "{seconds}"
+        },
+        "max_s": 1200,
+        "note": "Load into the world as usual; the runtime measures by itself once 3D gameplay is on screen and then exits.",
+        "source": "crates/victory-gpu/src/bench.rs"
       }
     },
     "rorodev6/victory-nvidia-megafork": {

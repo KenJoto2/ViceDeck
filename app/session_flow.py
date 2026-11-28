@@ -22,7 +22,7 @@ STEPS = (
     ("stage", "Stage mods"),
     ("start", "Start runtime"),
     ("shaders", "Compile shaders"),
-    ("in_game", "In game"),
+    ("in_game", "Game running"),
 )
 STATES = ("pending", "active", "done", "skipped", "failed")
 
@@ -87,6 +87,8 @@ def history_row(meta: dict[str, Any], summary: dict[str, Any] | None, exit_code:
         "avg_fps": s.get("avg_fps") if s.get("samples") or s.get("valid") else None,
         "low1_fps": s.get("low1_fps") if s.get("valid") else None,
         "cold_cache": bool(meta.get("cold_cache")),
+        "reached_game": bool(meta.get("reached_game")),
+        "gpu": str((meta.get("gpu") or {}).get("gpu_name") or ""),
         "exit_code": int(exit_code),
         "ended": "ok" if exit_code == 0 else "crash",
         "crash": str((crash or {}).get("title") or "") if exit_code else "",

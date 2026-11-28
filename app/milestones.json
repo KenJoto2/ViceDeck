@@ -138,15 +138,27 @@
     {
       "id": "p6_compat_palette",
       "title": "Phase 6: Compatibility verdicts, fps from runtime logs, command palette",
-      "status": "pending",
+      "status": "ready",
       "branch": "main",
       "phase": 6,
-      "description": "Per-runtime and GPU-tier verdicts from your runs, fps from runtimes' own bench output, Ctrl+K actions, mod profiles and a lighter navigation.",
+      "description": "Per-runtime verdicts on this GPU from your sessions and benchmarks, KLBF BM-v1 and Hydra world bench results read from the runtimes themselves, and Ctrl+K actions.",
       "checks": [
         "Verdict badge per runtime and GPU tier",
         "KLBF / Hydra bench lines parsed",
-        "Ctrl+K runs Play, switch runtime, open logs",
-        "Mod profiles with load order"
+        "Ctrl+K runs Play, switch runtime, open logs"
+      ]
+    },
+    {
+      "id": "p7_profiles_matrix",
+      "title": "Phase 7: Mod profiles, lighter navigation and the real launch matrix",
+      "status": "pending",
+      "branch": "main",
+      "phase": 7,
+      "description": "Named mod profiles with load order, a lighter navigation, and every launch format verified on a real PC with the game installed.",
+      "checks": [
+        "Mod profiles with drag-to-reorder load order",
+        "Fewer top-level pages; Dev tools behind one entry",
+        "Launch matrix (native / custom / dev docked) passes on a real install"
       ]
     }
   ]

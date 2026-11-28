@@ -75,7 +75,7 @@
       <header class="topbar pywebview-drag-region" id="titlebarDrag">
         <div class="search-wrap" id="searchWrap">
           <svg class="search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
-          <input type="text" id="globalSearchInput" class="rect-search" placeholder="Search or paste repo URL (Ctrl+K)..." autocomplete="off" />
+          <input type="text" id="globalSearchInput" class="rect-search" placeholder="Search, type an action like play or logs, or paste a repo URL (Ctrl+K)..." autocomplete="off" />
           <div class="search-results hidden" id="searchResults"></div>
         </div>
 
@@ -1368,6 +1368,7 @@
               </div>
               <div class="form-stack">
                 <div class="muted" style="font-size:11.5px;">Starts the game with your current runtime and preset, skips a 30 s warm-up, then measures average fps, 1% low and freezes from the runtime's own fps readout. Every normal play session is recorded too, so ViceDeck learns which preset runs best on this PC.</div>
+                <div class="bench-runtime hidden" id="benchRuntime"></div>
                 <div class="bench-live hidden" id="benchLive"></div>
                 <div class="bench-best" id="benchBest">No results yet on this PC.</div>
                 <div class="bench-history" id="benchHistory"></div>

@@ -52,6 +52,7 @@ import gpu_features  # noqa: E402
 import user_data  # noqa: E402
 import session_flow  # noqa: E402
 import runtime_versions  # noqa: E402
+import runtime_bench  # noqa: E402
 import updater  # noqa: E402
 import p2p_mesh  # noqa: E402
 import setup_guide  # noqa: E402
@@ -1268,6 +1269,9 @@ class LauncherState:
                 self.telemetry["frames"] += 1
                 samples = getattr(self, "fps_samples", None)
                 tl_live = getattr(self, "launch_timeline", None)
+                meta_live = getattr(self, "session_meta", None)
+                if isinstance(meta_live, dict):
+                    meta_live["reached_game"] = True
                 if tl_live and not tl_live.get("done"):
                     session_flow.first_frame(tl_live, fps)
                     self.broadcast("launch_timeline", tl_live)
@@ -1277,6 +1281,17 @@ class LauncherState:
                         del samples[:5000]
                 if fps > self.telemetry["peak_fps"]:
                     self.telemetry["peak_fps"] = round(fps, 2)
+            if "BENCH_" in clean:
+                hb = runtime_bench.parse_hydra_line(clean)
+                if hb:
+                    self.runtime_bench_event = hb
+                    tl_b = getattr(self, "launch_timeline", None)
+                    if hb["event"] == "world_entered" and isinstance(getattr(self, "session_meta", None), dict):
+                        self.session_meta["reached_game"] = True
+                    if hb["event"] == "world_entered" and tl_b and not tl_b.get("done"):
+                        session_flow.set_step(tl_b, "in_game", "done", f"World on screen after {hb.get('boot_s', 0):.0f} s")
+                        tl_b["done"] = True
+                        self.broadcast("launch_timeline", tl_b)
             if watch_logs:
                 self.log_tail.append(clean)
                 if len(self.log_tail) > 250:
@@ -1532,6 +1547,7 @@ class LauncherState:
                 "mod_reach": _mod_reach(self.config.get("mods") or [], active_rt),
                 "launch_timeline": getattr(self, "launch_timeline", None),
                 "last_session": _last_session(),
+                "compat": compat_verdicts(),
                 "runtimes_info": [self.enrich_runtime(r) for r in self.config.get("runtimes", [])],
                 "saves": self.list_saves(),
                 "effective_env": eff_env,
@@ -2310,6 +2326,7 @@ def build_launch_spec(opts: dict[str, Any] | None = None, stage_files: bool = Fa
             overrides = {} if safe_mode else dict((STATE.config.get("runtime_overrides") or {}).get(str(rt.get("id")), {}) or {})
             wanted = _native_wanted_env(rt)
             wanted.update(runtime_adapters.override_env(adapter, overrides))
+            wanted.update({str(k): str(v) for k, v in (opts.get("extra_env") or {}).items()})  # e.g. a runtime's own bench mode
             ffx = _ffx_state()
             if adapter.get("ffx_env") and ffx["ok"]:
                 wanted[str(adapter["ffx_env"])] = ffx["dir"]
@@ -2337,6 +2354,7 @@ def build_launch_spec(opts: dict[str, Any] | None = None, stage_files: bool = Fa
         if not isinstance(tmpl, list) or not tmpl:
             tmpl = ["{runtime_exe}", "run", "--console", "{console_profile}", "--execute", "{game_exe}"]
         if not native:
+            proc_env.update({str(k): str(v) for k, v in (opts.get("extra_env") or {}).items()})
             ffx = _ffx_state()
             if ffx["ok"]:
                 for name in ("VICTORY_FFX_DIR", "VICTORY_FIDELITYFX_DIR"):
@@ -7129,6 +7147,101 @@ def start_benchmark(duration_s: int = 180, auto_stop: bool = True) -> dict[str, 
             "duration_s": duration_s, "warmup_s": BENCH_WARMUP_S}
 
 
+def runtime_bench_info(rt: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Does the active runtime measure itself (KLBF BM-v1, Hydra world bench)? From its adapter's ``bench`` block."""
+    rt = rt or STATE.get_runtime()
+    spec = (runtime_adapters.adapter_for(rt) or {}).get("bench") or {}
+    return {"available": bool(spec), "kind": spec.get("kind", ""), "label": spec.get("label", ""), "note": spec.get("note", ""),
+            "source": spec.get("source", "")}
+
+
+def start_runtime_bench(duration_s: int = 300) -> dict[str, Any]:
+    """Start the runtime in its own benchmark mode, wait for it to exit, then record the result it reports."""
+    rt = STATE.get_runtime()
+    spec = (runtime_adapters.adapter_for(rt) or {}).get("bench") or {}
+    if not spec:
+        return {"ok": False, "error": "This runtime has no built-in benchmark. Use ViceDeck's benchmark instead."}
+    cur = getattr(STATE, "bench", None)
+    if cur and cur.get("state") == "running":
+        return {"ok": False, "error": "A benchmark is already running."}
+    seconds = max(60, min(1800, int(duration_s or 300)))
+    env = {str(k): str(v).replace("{seconds}", str(seconds)) for k, v in (spec.get("env") or {}).items()}
+    STATE.runtime_bench_event = None
+    started = time.time()
+    res = launch_game({"extra_env": env})
+    if not res.get("ok"):
+        return res
+    bench = {"state": "running", "start": started, "warmup_s": 0, "duration_s": seconds if spec.get("kind") == "hydra_world" else 300,
+             "auto_stop": False, "method": spec.get("label", "runtime bench"), "runtime_bench": spec.get("kind")}
+    STATE.bench = bench
+    if isinstance(getattr(STATE, "session_meta", None), dict):
+        STATE.session_meta["bench_recorded"] = True  # the runtime's own result replaces the session row
+    exe = _find_runtime_exe(rt)
+
+    def _run() -> None:
+        meta = dict(getattr(STATE, "session_meta", None) or {})
+        deadline = started + float(spec.get("max_s") or 1200)
+        proc = STATE.game_proc
+        while time.time() < deadline and bench["state"] == "running" and proc is not None and proc.poll() is None:
+            time.sleep(1.0)
+        exit_code = proc.returncode if proc is not None and proc.poll() is not None else None
+        if bench["state"] == "cancelled":
+            bench.update(state="done", result=None)
+            STATE.append_log("[bench] Runtime benchmark cancelled; nothing recorded.")
+            STATE.broadcast("bench_done", {})
+            return
+        if spec.get("kind") == "klbf_bm_v1":
+            res_dir = Path(os.environ.get("KLBF_BENCH_DIR") or (exe.parent / str(spec.get("results_dir") or "bench-results")))
+            found = runtime_bench.newest_klbf_result(res_dir, started - 1)
+            summary = runtime_bench.read_klbf_result(found) if found else {
+                "method": "KLBF BM-v1", "valid": False, "reason": f"No BM-v1 result file appeared in {res_dir}."}
+        else:
+            ev = getattr(STATE, "runtime_bench_event", None) or {}
+            summary = runtime_bench.hydra_summary(ev) if ev.get("event") == "result" else {
+                "method": "Hydra world bench", "valid": False,
+                "reason": "The world never appeared (BENCH_TIMEOUT)." if ev.get("event") == "timeout" else "The runtime printed no BENCH_RESULT line."}
+        if exit_code is None and bench["state"] == "running":
+            summary = {**summary, "valid": False, "reason": "The runtime did not finish within the time limit."}
+        row = _record_row("runtime_bench", meta, summary, exit_code)
+        bench.update(state="done", result=row)
+        STATE.append_log(f"[bench] {summary.get('method')}: " + (f"{summary['avg_fps']} fps avg, {summary.get('low1_fps')} 1% low"
+                         + (f" · {summary.get('stamp')}" if summary.get("stamp") else "") if summary.get("valid") else f"not comparable: {summary.get('reason')}"))
+        STATE.broadcast("bench_done", row)
+
+    threading.Thread(target=_run, daemon=True).start()
+    cold = bool((getattr(STATE, "session_meta", None) or {}).get("cold_cache"))
+    msg = f"Started {spec.get('label', 'the runtime benchmark')}. {spec.get('note', '')}".strip()
+    if cold:
+        msg += " First start of this build: shaders compile during this run, so its result is shown but not compared. Run it once more afterwards."
+    return {"ok": True, "message": msg, "kind": spec.get("kind"), "cold_cache": cold}
+
+
+_COMPAT_CACHE: dict[str, Any] = {"key": None, "val": {}}
+
+
+def compat_verdicts() -> dict[str, Any]:
+    """Verdict per runtime on this PC's GPU, from session history and benchmark rows (cached by file mtimes)."""
+    gpu = str((STATE.hw_stats or {}).get("gpu_name") or "")
+    if gpu.strip().lower() in ("unknown", "unknown gpu", "n/a"):
+        gpu = ""  # GPU not detected (yet): judge from every row instead of none
+    try:
+        key = (gpu, SESSION_HISTORY_PATH.stat().st_mtime if SESSION_HISTORY_PATH.exists() else 0,
+               BENCH_RESULTS_PATH.stat().st_mtime if BENCH_RESULTS_PATH.exists() else 0)
+    except OSError:
+        key = None
+    if key is not None and _COMPAT_CACHE["key"] == key:
+        return _COMPAT_CACHE["val"]
+    hist = session_flow.load_history(SESSION_HISTORY_PATH)
+    rows = list(reversed(_bench_load()))
+    same = lambda g: not gpu or not g or str(g).strip().lower() == gpu.strip().lower()  # noqa: E731
+    out: dict[str, Any] = {}
+    for rid in {str(r.get("runtime_id")) for r in hist} | {str(r.get("runtime_id")) for r in rows}:
+        out[rid] = runtime_bench.verdict([r for r in hist if r.get("runtime_id") == rid and same(r.get("gpu"))],
+                                         [r for r in rows if r.get("runtime_id") == rid and r.get("kind") in ("bench", "runtime_bench") and same(r.get("gpu"))])
+    _COMPAT_CACHE.update(key=key, val=out)
+    return out
+
+
 def cancel_benchmark() -> dict[str, Any]:
     bench = getattr(STATE, "bench", None)
     if not bench or bench.get("state") != "running":
@@ -7158,10 +7271,12 @@ def bench_overview(runtime_id: str = "") -> dict[str, Any]:
     if bench.get("state") == "running":
         el = time.time() - bench["start"]
         live = {"elapsed_s": int(el), "warmup_s": bench["warmup_s"], "duration_s": bench["duration_s"],
-                "phase": "warm-up" if el < bench["warmup_s"] else "measuring"}
+                "phase": "warm-up" if el < bench["warmup_s"] else "measuring", "runtime_bench": bench.get("runtime_bench") or "",
+                "method": bench.get("method") or ""}
     rec = learned_recommendation(runtime_id)
     return {"ok": True, "method": benchmark.METHOD, "durations": list(benchmark.DURATIONS), "running": live,
-            "history": benchmark.history_for(rows, runtime_id), "learned": rec, "total": len(rows)}
+            "history": benchmark.history_for(rows, runtime_id), "learned": rec, "total": len(rows),
+            "runtime_bench": runtime_bench_info()}
 
 
 PREBUILD_STATE_PATH = CACHE_DIR / "prebuild_state.json"
@@ -10269,6 +10384,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json(200 if res.get("ok") else 400, res)
         if path == "/api/bench/start":
             res = start_benchmark(int(body.get("duration_s") or 180), bool(body.get("auto_stop", True)))
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/bench/runtime-start":
+            try:
+                res = start_runtime_bench(int(body.get("duration_s") or 300))
+            except UnknownRuntimeError as e:
+                res = {"ok": False, "error": str(e)}
             return self._send_json(200 if res.get("ok") else 400, res)
         if path == "/api/bench/cancel":
             return self._send_json(200, cancel_benchmark())

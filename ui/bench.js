@@ -23,9 +23,27 @@
       live.classList.toggle("hidden", !running);
       if (running) {
         const rr = r.running;
+        if (rr.runtime_bench) {
+          live.textContent = `${rr.method || "Runtime benchmark"} running: ${rr.elapsed_s} s so far. The runtime plays its own fixed scene and exits when it is done; leave the input alone.`;
+          return renderRest(r);
+        }
         const left = rr.phase === "warm-up" ? rr.warmup_s - rr.elapsed_s : rr.warmup_s + rr.duration_s - rr.elapsed_s;
         live.textContent = `Benchmark ${rr.phase}: ${Math.max(0, left)} s left. Keep playing the same route each time for comparable numbers.`;
       }
+    }
+    renderRest(r);
+  }
+
+  const KIND = { bench: "benchmark", runtime_bench: "runtime bench", session: "session" };
+
+  function renderRest(r) {
+    const rb = r.runtime_bench || {};
+    const rbox = byId("benchRuntime");
+    if (rbox) {
+      rbox.classList.toggle("hidden", !rb.available);
+      rbox.innerHTML = rb.available ? `<div><strong>This runtime measures itself:</strong> ${h(rb.label)}</div>
+        <div class="muted">${h(rb.note)}${rb.source ? ` <span class="gw-chip">${h(rb.source)}</span>` : ""}</div>
+        <button type="button" class="raised-btn raised-xs" id="benchRuntimeBtn" ${r.running ? "disabled" : ""}>▶ Use the runtime's own bench</button>` : "";
     }
     const best = r.learned?.best;
     const box = byId("benchBest");
@@ -41,7 +59,7 @@
       const rows = r.history || [];
       hist.innerHTML = rows.length ? `<table class="bench-table"><thead><tr><th>When</th><th>Type</th><th>Runtime</th><th>Preset</th><th>Avg</th><th>1% low</th><th>Freezes</th><th></th></tr></thead><tbody>${rows.slice(0, 12).map((x) => {
         const s = x.summary || {};
-        return `<tr class="${s.valid ? "" : "bench-invalid"}"><td>${h(x.at)}</td><td>${x.kind === "bench" ? "benchmark" : "session"}</td><td>${h(x.runtime_name || x.runtime_id)}</td><td>${h(presetLabel(x.preset))}</td><td>${s.valid ? h(s.avg_fps) : "–"}</td><td>${s.valid ? h(s.low1_fps) : "–"}</td><td>${s.valid ? h(s.freezes) : "–"}</td><td class="muted">${s.valid ? `${Math.round(s.duration_s)} s` : h(s.reason || "")}${x.exit_code ? ` · exit ${h(x.exit_code)}` : ""}</td></tr>`;
+        return `<tr class="${s.valid ? "" : "bench-invalid"}"><td>${h(x.at)}</td><td>${h(KIND[x.kind] || x.kind)}${s.stamp ? ` <span class="gw-chip">${h(s.stamp)}</span>` : ""}</td><td>${h(x.runtime_name || x.runtime_id)}</td><td>${h(presetLabel(x.preset))}</td><td>${s.valid ? h(s.avg_fps) : "–"}</td><td>${s.valid ? `${h(s.low1_fps)}${s.low1_from_p99 ? ` <span class="muted" title="Hydra prints no 1% low; this is 1000 / p99 frame time">≈ from p99</span>` : ""}` : "–"}</td><td>${s.valid ? h(s.freezes) : "–"}</td><td class="muted">${s.valid ? `${Math.round(s.duration_s)} s` : h(s.reason || "")}${x.exit_code ? ` · exit ${h(x.exit_code)}` : ""}</td></tr>`;
       }).join("")}</tbody></table>` : "";
     }
   }
@@ -61,11 +79,19 @@
     refresh();
   }
 
+  async function startRuntime() {
+    const r = await api("/api/bench/runtime-start", "POST", { duration_s: Number(byId("benchDurationSel")?.value || 300) });
+    toast(r.message || r.error);
+    if (r.ok && typeof refreshState === "function") await refreshState();
+    refresh();
+  }
+
   function init() {
     if (!byId("benchCard")) return;
     byId("benchStartBtn").addEventListener("click", start);
     byId("benchCancelBtn").addEventListener("click", async () => { const r = await api("/api/bench/cancel", "POST", {}); toast(r.message || r.error); setTimeout(refresh, 1200); });
     byId("benchCard").addEventListener("click", async (e) => {
+      if (e.target.closest("#benchRuntimeBtn")) { startRuntime(); return; }
       const b = e.target.closest("[data-bench-apply]");
       if (!b) return;
       const pid = b.dataset.benchApply;

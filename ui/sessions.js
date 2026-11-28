@@ -46,7 +46,7 @@
         <div class="hgc-history hidden" id="hgcHistory"></div>`;
     }
     box.innerHTML = `<div class="hgc-head"><span class="hgc-rt">${h(String(rt.name || "No runtime").split(" (")[0])}</span>
-      <span class="gw-chip">${h(mode)}</span>${rt.release_tag ? `<span class="gw-chip">${h(rt.release_tag)}</span>` : ""}</div>${body}`;
+      ${rt.id && window.vdCompatBadge ? window.vdCompatBadge(rt.id) : ""}<span class="gw-chip">${h(mode)}</span>${rt.release_tag ? `<span class="gw-chip">${h(rt.release_tag)}</span>` : ""}</div>${body}`;
   }
 
   async function showHistory() {

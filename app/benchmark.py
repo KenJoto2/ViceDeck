@@ -95,7 +95,7 @@ def best_presets(results: list[dict[str, Any]], gpu_name: str, presets: dict[str
     best: dict[str, dict[str, Any]] = {}
     for (rid, pid), rows in groups.items():
         valid = [r for r in rows if (r.get("summary") or {}).get("valid") and r.get("score") is not None]
-        benches = [r for r in valid if r.get("kind") == "bench"]
+        benches = [r for r in valid if r.get("kind") in ("bench", "runtime_bench")]
         sessions = [r for r in valid if r.get("kind") == "session"]
         crashes = sum(1 for r in rows if r.get("exit_code") not in (None, 0))
         if not benches and len(sessions) < 2:

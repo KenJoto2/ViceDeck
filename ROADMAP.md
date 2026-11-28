@@ -57,10 +57,14 @@ Method credited to KLBF Lab's BM-v1.
 - Runtime versions: the previous downloads are kept (last 2) and can be switched back to in one click.
 - Deep links for every page and sub-page.
 
-## Phase 6: Compatibility verdicts, fps from runtime logs, command palette (planned)
-From the UX review (L3, L7, L8, L9, L11) and the launcher study: per-runtime × GPU tier verdicts from your runs,
-fps read from runtimes' own benchmark lines (KLBF BM-v1 JSON, Hydra BENCH_RESULT), Ctrl+K actions (Play, switch
-runtime, logs), mod profiles with drag-to-reorder, a lighter navigation and motion that respects reduced motion.
+## Phase 6: Compatibility verdicts, runtimes' own benchmarks & command palette
+- A verdict per runtime on your GPU (Plays / In game / Starts / Crashes / Not tried), built only from your own sessions and benchmarks.
+- Runtimes that measure themselves are started in that mode and their result is read back: KLBF Lab BM-v1 (result JSON, only CERTIFIED runs compared) and VIctory-Hydra's world bench (`BENCH_RESULT`).
+- Ctrl+K is a command palette: Play or Stop, open the log, run preflight, open the benchmark, switch runtime.
+
+## Phase 7: Mod profiles, lighter navigation & the real launch matrix (planned)
+Named mod profiles with drag-to-reorder load order, fewer top-level pages, and every launch format (native, custom,
+dev docked) verified on a real PC with the game installed.
 
 ## Not planned
 Code or binaries from repos that claim to use leaked console files are not added or copied.

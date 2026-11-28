@@ -5,6 +5,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for `launcher_version` (in `app/config.example.json`).
 Release tags (`vX.Y.Z`) trigger `.github/workflows/release.yml`.
 
+## [Unreleased] — Phase 6: compatibility verdicts, runtimes' own benchmarks and a command palette
+
+### Added
+- **Compatibility verdicts** (`app/runtime_bench.py`): each runtime card and the Home card show how that runtime does on *your* GPU, from your own sessions and benchmarks: **Plays** (a benchmark at 25+ fps, or a 10+ minute session at 25+ fps), **In game** (reaches gameplay), **Starts** (no fps output seen), **Crashes** (the last starts all crashed before gameplay, with the reason) or **Not tried**. Hover a badge for why.
+- **The runtime's own benchmark** (Settings → Workspace → Benchmark): when the active runtime measures itself, **Use the runtime's own bench** starts it in that mode and records what it reports. KLBF Lab: `KLBF_BENCH=bm-v1` (fixed 5:00 scene, input locked) and the `KLBF-Bench-BM-v1-*.json` it writes; only CERTIFIED runs are compared, PARTIAL and INVALID say why. VIctory-Hydra: `VICTORY_BENCH_WORLD_S`, read from its `BENCH_RESULT` line; Hydra prints no 1% low, so it is approximated from the p99 frame time and labelled "≈ from p99". The first start of a new build is shown but not compared (shaders compile during it). `/api/bench/runtime-start`; the bench blocks live in `app/runtime_adapters.json`.
+- **Command palette** (Ctrl+K): type an action (play, stop, logs, preflight, benchmark, graphics, history, setup) or a runtime name to switch to it; Enter runs the top match and `>` lists every action.
+
+### Changed
+- Hydra's `BENCH_WORLD_ENTERED` line marks "Game running" on the launch timeline, and any fps line now counts as reaching gameplay in session history.
+- Runtime benchmark results count as benchmarks for "Best for this PC".
+
 ## [Unreleased] — Phase 5: Home game card, launch timeline, session history and runtime versions
 
 ### Added

@@ -437,6 +437,11 @@ function buildPagesSnapshot() {
     telemetry: { fps: PAGES_DB.status === "RUNNING" ? 60.0 : 0.0, ms: PAGES_DB.status === "RUNNING" ? 16.6 : 0.0, draws: PAGES_DB.status === "RUNNING" ? 1420 : 0, uptime_s: PAGES_DB.uptime_s, window_rect: null },
     active_runtime_info: (c.runtimes || []).find((r) => r.id === c.active_runtime) || c.runtimes[0],
     runtimes_info: (c.runtimes || []).map((r) => ({ ...r, repo_exists: rtStatus[r.id]?.repo_exists ?? true, exe_exists: rtStatus[r.id]?.exe_exists ?? true, cache_size_mb: 42.0 })),
+    // Preview verdicts so the Pages demo shows what the badges mean; the launcher builds these from your own runs.
+    compat: Object.fromEntries((c.runtimes || []).slice(0, 3).map((r, i) => [r.id, [
+      { verdict: "plays", label: "Plays", why: "Preview data: 2 session(s) of 10+ min at 41 fps or more." },
+      { verdict: "in_game", label: "In game", why: "Preview data: reaches gameplay; best average so far 22 fps." },
+      { verdict: "broken", label: "Crashes", why: "Preview data: the last 3 start(s) crashed before gameplay." }][i]])),
     saves: PAGES_DB.saves || [{ name: "checkpoint_preview_01", files: 4, size_kb: 128 }],
     effective_env: eff,
     log_tail: PAGES_DB.logs || ["[pages-preview] GitHub Pages static preview mode active."],
@@ -1374,8 +1379,10 @@ async function mockPagesApi(path, method, body) {
   if (path === "/api/bench/overview") return { ok: true, method: "VD-Bench-1", durations: [60, 120, 180, 300], running: null, total: 2,
     learned: { runtime_id: db.config.active_runtime, best: { preset: db.config.active_preset || "nvidia_8gb_speed", why: "1 benchmark(s), 1 session(s) on this GPU: 41.3 fps avg, 28.9 1% low (preview data)" } },
     history: [{ kind: "bench", at: "preview", runtime_id: db.config.active_runtime, preset: db.config.active_preset, summary: { valid: true, avg_fps: 41.3, low1_fps: 28.9, freezes: 0, duration_s: 180 } },
-      { kind: "session", at: "preview", runtime_id: db.config.active_runtime, preset: db.config.active_preset, summary: { valid: true, avg_fps: 39.8, low1_fps: 25.1, freezes: 1, duration_s: 642 } }] };
-  if (path === "/api/bench/start" || path === "/api/bench/cancel") return pagesNeedsLauncher("Benchmarks");
+      { kind: "session", at: "preview", runtime_id: db.config.active_runtime, preset: db.config.active_preset, summary: { valid: true, avg_fps: 39.8, low1_fps: 25.1, freezes: 1, duration_s: 642 } },
+      { kind: "runtime_bench", at: "preview", runtime_id: db.config.active_runtime, preset: db.config.active_preset, summary: { valid: true, method: "KLBF BM-v1", stamp: "CERTIFIED", avg_fps: 44.0, low1_fps: 30.2, freezes: 0, duration_s: 300 } }],
+    runtime_bench: { available: true, kind: "klbf_bm_v1", label: "KLBF Lab BM-v1 (fixed 5:00 scene, input locked)", note: "Preview: in the launcher this starts the runtime in its own benchmark mode and reads the result file it writes.", source: "docs/klbf/BENCH-BM-V1.md" } };
+  if (path === "/api/bench/start" || path === "/api/bench/cancel" || path === "/api/bench/runtime-start") return pagesNeedsLauncher("Benchmarks");
   if (path === "/api/prebuild/status") return { ok: true, supported: true, running: false, skipped: ["39f0e9aeb156a61c"], state: { status: "done", completed_at: "preview", attempts: [{}, {}], progress: [4800, 4800] } };
   if (path === "/api/prebuild/clear-skips") return pagesNeedsLauncher("Clearing the skip list");
   if (path.startsWith("/api/local/")) {
@@ -1581,6 +1588,14 @@ function renderNativeTruth() {
   const chip = $("quickModsNativeChip");
   if (chip) chip.classList.toggle("hidden", !native);
 }
+
+// Compatibility verdict from your own sessions and benchmarks on this GPU (STATE.compat, app/runtime_bench.py).
+function compatBadge(rid) {
+  const v = (typeof STATE !== "undefined" && STATE?.compat?.[rid]) || null;
+  if (!v || v.verdict === "untested") return `<span class="compat-pill compat-untested" title="No sessions with this runtime on this PC yet">Not tried</span>`;
+  return `<span class="compat-pill compat-${esc(v.verdict)}" title="${esc(v.why || "")}">${esc(v.label)}</span>`;
+}
+window.vdCompatBadge = compatBadge;
 
 function renderPlayReadiness() {
   const btn = $("footerPlayBtn");
@@ -2125,7 +2140,7 @@ function renderDevRuntimesAndMilestones() {
     const isGpl2 = (rt.license || "").includes("GPL-2.0") || rt.standalone_only;
     const card = document.createElement("div"); card.className = `rt-card ${isActive ? "active" : ""}`;
     card.innerHTML = `
-      <div class="rt-top"><div><div class="rt-name">${esc(rt.name)}</div><div class="rt-meta">${esc(rt.upstream)} · <code>${esc(rt.git_branch || rt.branch)}</code></div></div><span class="lic-pill ${isGpl2 ? "lic-gpl2" : "lic-gpl3"}">${esc(rt.license)}</span></div>
+      <div class="rt-top"><div><div class="rt-name">${esc(rt.name)}</div><div class="rt-meta">${esc(rt.upstream)} · <code>${esc(rt.git_branch || rt.branch)}</code></div></div><span>${compatBadge(rt.id)}<span class="lic-pill ${isGpl2 ? "lic-gpl2" : "lic-gpl3"}">${esc(rt.license)}</span></span></div>
       <div class="rt-meta">${esc(rt.notes)}</div>
       <div class="rt-meta">Repo: <strong>${rt.repo_exists ? "Cloned ✓" : "Not cloned"}</strong> · Binary: <strong>${rt.exe_exists ? "Built ✓" : "Optional"}</strong></div>
       <div class="rt-btns">
@@ -3092,6 +3107,7 @@ function openConfigModal(modId) {
   $("configModal").classList.remove("hidden");
 }
 
+let SEARCH_HITS = [];
 function handleSearch(query) {
   const box = $("searchResults"), raw = query.trim(), q = raw.toLowerCase();
   if (!q || !STATE) { box.classList.add("hidden"); return; }
@@ -3099,19 +3115,41 @@ function handleSearch(query) {
   if (raw.includes("github.com/") || /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(raw)) {
     hits.push({ label: `+ Watch '${raw}' in Your Edition`, kind: "Watch Repo", fn: async () => { await submitWatchedRepos(raw, true); } });
   }
+  // Command palette (Ctrl+K): actions first, then mods / runtimes / repos. ">" lists every action.
+  const goSettings = (sub) => { switchTab("settings"); if (typeof switchSettingsSubTab === "function") switchSettingsSubTab(sub); };
+  const running = STATE.status === "RUNNING";
   const cmds = [
+    running
+      ? { match: "stop quit close game", label: "Stop the game", kind: "Action", fn: () => $("footerStopBtn")?.click() }
+      : { match: "play launch start game run", label: "Play (start the game)", kind: "Action", fn: () => $("footerPlayBtn")?.click() },
+    { match: "logs log output console process", label: "Open the process log", kind: "Action", fn: () => { switchTab("dev"); if (typeof switchDevSubTab === "function") switchDevSubTab("viewport"); setTimeout(() => $("logFilterInput")?.focus(), 60); } },
+    { match: "preflight check verify problems", label: "Run preflight checks", kind: "Action", fn: () => { goSettings("workspace"); setTimeout(() => $("runPreflightBtn")?.click(), 60); } },
+    { match: "benchmark bench fps test performance", label: "Open benchmark", kind: "Action", fn: () => { goSettings("workspace"); setTimeout(() => $("benchCard")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); } },
+    { match: "graphics preset upscaler fsr launch mode settings", label: "Graphics & launch settings", kind: "Tab", fn: () => goSettings("graphics") },
+    { match: "history sessions last played", label: "Session history (Home)", kind: "Tab", fn: () => { switchTab("home"); setTimeout(() => document.querySelector("[data-hgc-history]")?.click(), 80); } },
+    { match: "setup wizard guide game folder", label: "Open the setup wizard", kind: "Action", fn: () => (window.VDGuide?.openWizard ? window.VDGuide.openWizard(1) : switchTab("guide")) },
     { match: "update", label: "Restart to Update ViceDeck from Main Repo", kind: "Action", fn: () => openRestartUpdateModal() },
     { match: "fork", label: "Fork ViceDeck / Customize Edition (⑂)", kind: "Action", fn: () => openEasyForkModal("launcher") },
     { match: "megafork", label: "Open MegaFork Studio", kind: "Tab", fn: () => { switchTab("repositories"); switchRepoSubTab("megafork"); } },
     { match: "discover", label: "Run Repo Discovery Algo", kind: "Tab", fn: () => { switchTab("repositories"); switchRepoSubTab("discover"); } },
   ];
-  cmds.forEach((c) => { if (q.startsWith(">") || c.match.includes(q.replace(/^>\s*/, ""))) hits.push(c); });
+  const cq = q.replace(/^>\s*/, "");
+  cmds.forEach((c) => { if (q.startsWith(">") || c.match.split(" ").some((w) => w.startsWith(cq) || cq.startsWith(w)) || c.label.toLowerCase().includes(cq)) hits.push(c); });
+  STATE.runtimes_info.forEach((r) => {
+    if (r.id === STATE.config.active_runtime) return;
+    if (r.name.toLowerCase().includes(cq) || (cq.length >= 3 && "switch runtime".includes(cq))) {
+      hits.push({ label: `Switch runtime to ${r.name.split(" (")[0]}`, kind: STATE.compat?.[r.id]?.label || "Runtime", fn: async () => {
+        const res = await api("/api/settings", "POST", { active_runtime: r.id });
+        if (res.ok) { STATE = res.state; renderAll(); showToast(`Active runtime: ${r.name.split(" (")[0]}`); } else showToast(res.error || "Could not switch runtime.");
+      } });
+    }
+  });
   STATE.config.mods.forEach((m) => { if (m.name.toLowerCase().includes(q)) hits.push({ label: m.name, kind: "Mod", tab: "mods" }); });
-  STATE.runtimes_info.forEach((r) => { if (r.name.toLowerCase().includes(q)) hits.push({ label: r.name, kind: "Runtime", tab: "dev" }); });
   STATE.config.tracked_repos.forEach((f) => { if (f.repo.toLowerCase().includes(q)) hits.push({ label: f.repo, kind: "Repo", tab: "repositories" }); });
   (CHAT?.rooms || []).forEach((r) => { if (r.name.toLowerCase().includes(q)) hits.push({ label: `#${r.name}`, kind: "Chat", tab: "messages" }); });
+  SEARCH_HITS = hits;
   box.innerHTML = hits.length ? "" : `<div class="search-row"><span class="muted">No matches</span></div>`;
-  hits.slice(0, 8).forEach((h) => {
+  hits.slice(0, q.startsWith(">") ? 14 : 9).forEach((h) => {
     const row = document.createElement("div"); row.className = "search-row";
     row.innerHTML = `<span>${esc(h.label)}</span><span class="search-kind">${esc(h.kind)}</span>`;
     row.addEventListener("click", async () => {
@@ -3814,6 +3852,10 @@ function bindEvents() {
       if (val.includes("github.com/") || /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(val)) {
         $("searchResults").classList.add("hidden"); e.target.value = "";
         await submitWatchedRepos(val, true);
+      } else if (val && SEARCH_HITS[0]) {
+        const h0 = SEARCH_HITS[0];
+        $("searchResults").classList.add("hidden"); e.target.value = ""; SEARCH_HITS = [];
+        if (h0.fn) await h0.fn(); else switchTab(h0.tab);
       }
     } else if (e.key === "Escape") { $("searchResults").classList.add("hidden"); }
   });
