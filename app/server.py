@@ -697,6 +697,8 @@ class LauncherState:
 
         if normalize_games(cfg):
             changed = True
+        if defeature_mandy(cfg):
+            changed = True
 
         # Migrate a legacy plaintext mesh secret out of config.json into .vicedeck.local.json.
         mp_sec = cfg.get("multiplayer")
@@ -1007,7 +1009,7 @@ class LauncherState:
             if rt.get("prebuilt") is False:
                 return fail(
                     str(rt.get("build_note") or f"{rt.get('name', rid)} does not publish ready-made downloads; it has to be built on your PC."),
-                    "no_release", "Use Clone & build in the setup wizard (Get a runtime step).",
+                    "no_release", "Pick another game engine in setup (step 2), or build this one from source there.",
                 )
 
             opener = urllib.request.build_opener(_SafeRedirectHandler())
@@ -1654,7 +1656,7 @@ def _play_readiness(cfg: dict[str, Any], rt: dict[str, Any]) -> dict[str, Any]:
     except Exception:
         rt_ok = False
     if not rt_ok:
-        missing.append({"id": "runtime_bin", "label": "Get a runtime", "wizard_step": "3"})
+        missing.append({"id": "runtime_bin", "label": "Get the game engine", "wizard_step": "3"})
     return {"ready": not missing, "missing": missing}
 
 
@@ -1815,6 +1817,41 @@ def _apply_game_exe(cfg: dict[str, Any], exe: str) -> None:
     g = cfg.setdefault("game", {})
     g["exe"] = exe
     g["game_dir"] = str(Path(exe).parent)
+
+
+OLD_HERO_KICKER = "MIAMI SIMULATOR · AMD + NVIDIA + PROJECT MANDY HUB"
+NEW_HERO_KICKER = "MIAMI SIMULATOR · AMD + NVIDIA"
+
+
+def defeature_mandy(cfg: dict[str, Any]) -> bool:
+    """One-time (28 Nov 2026): Project Mandy is no longer featured. It stays a normal listed repo/runtime;
+    only the shipped promotion (featured flags, Home slide, kicker text, sidebar shortcut) goes. Runs once."""
+    mig = cfg.setdefault("migrations", {})
+    if mig.get("defeature_mandy"):
+        return False
+    mig["defeature_mandy"] = True
+    cfg["featured_slides"] = [s for s in cfg.get("featured_slides") or [] if not (isinstance(s, dict) and s.get("id") == "project_mandy_featured")]
+    for rt in cfg.get("runtimes") or []:
+        if isinstance(rt, dict) and rt.get("id") == "project_mandy":
+            rt["featured"] = False
+    tracked = cfg.get("tracked_repos")
+    if isinstance(tracked, list):  # no longer first in the list: move it behind the others
+        cfg["tracked_repos"] = [r for r in tracked if not (isinstance(r, dict) and str(r.get("repo", "")).lower() == "projectleonida/mandy")] + \
+            [r for r in tracked if isinstance(r, dict) and str(r.get("repo", "")).lower() == "projectleonida/mandy"]
+    for r in cfg.get("tracked_repos") or []:
+        if isinstance(r, dict) and str(r.get("repo", "")).lower() == "projectleonida/mandy":
+            r["featured"] = False
+            r["pinned"] = False
+            if str(r.get("badge", "")).startswith("FEATURED"):
+                r.pop("badge", None)
+    cfg["news"] = [n for n in cfg.get("news") or [] if not (isinstance(n, dict) and str(n.get("title", "")).startswith("Featured: Project Mandy"))]
+    uc = cfg.get("ui_customization")
+    if isinstance(uc, dict):
+        if uc.get("hero_kicker") == OLD_HERO_KICKER:
+            uc["hero_kicker"] = NEW_HERO_KICKER
+        if isinstance(uc.get("custom_shortcuts"), list):
+            uc["custom_shortcuts"] = [x for x in uc["custom_shortcuts"] if not (isinstance(x, dict) and x.get("id") == "sc_mandy" and x.get("label") == "★ Project Mandy")]
+    return True
 
 
 def normalize_games(cfg: dict[str, Any]) -> bool:
@@ -7782,7 +7819,7 @@ def find_downloadable_runtime(exclude_id: str = "", max_checks: int = 6) -> dict
                 "tag": rel.get("tag_name"), "asset": (rel.get("asset") or {}).get("name"), "tried": tried}
     return {"ok": False, "tried": tried,
             "error": "None of the other configured runtimes publishes a Windows download right now.",
-            "hint": "Use Clone & build in the setup wizard (Get a runtime step) to compile one from source."}
+            "hint": "Pick another game engine in setup (step 2), or build this one from source there."}
 
 
 def install_runtime_repo(runtime_id: str) -> dict[str, Any]:

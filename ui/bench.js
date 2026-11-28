@@ -8,7 +8,7 @@
   let timer = null;
 
   function presetLabel(pid) {
-    if (pid === "native") return "Runtime's own settings";
+    if (pid === "native") return "Engine's own settings";
     const p = (typeof STATE !== "undefined" && STATE?.config?.presets?.[pid]) || null;
     return p?.label || pid || "?";
   }

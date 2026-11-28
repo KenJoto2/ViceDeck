@@ -5,6 +5,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for `launcher_version` (in `app/config.example.json`).
 Release tags (`vX.Y.Z`) trigger `.github/workflows/release.yml`.
 
+## [Unreleased] — Phase 11: setup anyone can finish, and calmer Repositories and News
+
+### Changed
+- **Setup is three steps and ends ready to play.** 1) *Your game*: "Find it for me" or "Choose the file myself". 2) *Game engine*: ViceDeck shows the one it picked for your graphics card (for an RTX card, the VIctory-NVIDIA prebuilt) with a single **Download and set up** button; **Next** says "Download and continue" and downloads it if you haven't. 3) *Play*: only what still blocks PLAY, then a big Play button. Graphics settings, other engines, folders and starter mods are still there, folded under "more" links. Before, you could finish setup without ever downloading an engine, which left Home saying "Get a runtime".
+- Plain words: "runtime" is now "game engine" in setup, Home and the PLAY bar ("PROFILE · ENGINE DEFAULTS", "SET BY ENGINE").
+- **Repositories redesigned.** A short header with **+ Add repo** and **Refresh**, four tabs (My list, Find new, Updates, Build your own), one list with filters above it and bulk actions below it, and adding repos (paste, details, from this PC) in one card that opens from + Add repo. The community list is one line at the bottom.
+- **News simplified.** A one-line community mood, the posts feed, and ViceDeck updates side by side. Following accounts and links fold away. Posts read Positive / Neutral / Negative instead of Bullish / Cautious.
+
+### Removed
+- **Project Mandy is no longer featured.** The spotlight card, Home slide, kicker text, sidebar shortcut and "featured" badge are gone (a one-time migration, `server.defeature_mandy`). Mandy stays in the list as a normal repo and engine.
+
 ## [Unreleased] — Phase 10: pick your game and profile from the PLAY bar, and a service that never freezes
 
 ### Fixed

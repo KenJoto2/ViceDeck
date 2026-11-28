@@ -31,7 +31,7 @@
     const running = STATE.status === "RUNNING";
     const tl = STATE.launch_timeline;
     const rt = STATE.active_runtime_info || {};
-    const mode = STATE.active_launch_mode === "native" ? "Runtime's own settings" : "Custom preset";
+    const mode = STATE.active_launch_mode === "native" ? "Engine's own settings" : "Your profile";
     let body = "";
     if (pr && !pr.ready) {
       body = `<div class="hgc-steps"><div class="hgc-steps-title">Before you can play:</div>${(pr.missing || []).map((m, i) =>

@@ -139,21 +139,22 @@
   function ensureCard() {
     if (byId("localSourcesCard")) return;
     const pane = byId("tab-repositories");
+    const slot = byId("localSourcesSlot");
     const head = pane?.querySelector(".pane-head");
-    if (!head) return;
+    if (!slot && !head) return;
     const card = document.createElement("div");
     card.className = "grey-card local-src-panel";
     card.id = "localSourcesCard";
     card.innerHTML = `
-      <div class="card-head"><span>LOCAL REPOS &amp; FILES (ALREADY ON THIS PC)</span>
-        <span><button class="raised-btn raised-xs" id="localSrcFindBtn">🔎 Find on this PC</button>
-        <button class="raised-btn raised-play-sm" id="localSrcOpenBtn">+ Add local repo / files</button></span></div>
-      <div class="local-src-list" id="localSrcList"><div class="muted">Have a runtime repo, build, zip, mod folder or preset already? Add it and it plays like any other runtime.</div></div>`;
-    head.insertAdjacentElement("afterend", card);
+      <div class="card-head"><span>On this PC</span>
+        <span><button class="raised-btn raised-xs" id="localSrcFindBtn">Find on this PC</button>
+        <button class="raised-btn raised-xs" id="localSrcOpenBtn">+ Add a folder or .zip</button></span></div>
+      <div class="local-src-list" id="localSrcList"><div class="muted">Already have an engine, build, .zip or mod folder? Add it and it works like any other.</div></div>`;
+    if (slot) slot.appendChild(card); else head.insertAdjacentElement("afterend", card);
     byId("localSrcOpenBtn").onclick = () => open();
     byId("localSrcFindBtn").onclick = () => open({ discover: true });
     card.addEventListener("click", onListClick);
-    const actions = pane.querySelector(".pane-actions");
+    const actions = slot ? null : pane.querySelector(".pane-actions");
     if (actions && !byId("localSrcHeadBtn")) {
       const b = document.createElement("button");
       b.className = "raised-btn raised-sm"; b.id = "localSrcHeadBtn"; b.textContent = "+ Local Repo / Files";

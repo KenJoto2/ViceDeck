@@ -229,19 +229,17 @@ function defaultStaticConfig() {
       accent_secondary: "#7b5cf6",
       density: "comfortable",
       font_scale: 100,
-      hero_kicker: "MIAMI SIMULATOR · AMD + NVIDIA + PROJECT MANDY HUB",
+      hero_kicker: "MIAMI SIMULATOR · AMD + NVIDIA",
       hero_tagline: "",
       home_bg: "default",
       home_bg_motion: "drift",
       home_bg_dim: 30,
       hidden_tabs: [],
       custom_shortcuts: [
-        { id: "sc_mandy", label: "★ Project Mandy", action: "tab:repositories", icon: "★" },
         { id: "sc_vault", label: "Repo Vault", action: "devsub:git", icon: "⎇" },
       ],
     },
     news: [
-      { title: "Featured: Project Mandy (ProjectLeonida/mandy) Integrated", body: "Official Leonida continuation with full commit history: native x86-64 static recompilation and RDNA2-to-SPIR-V Vulkan translation for Miami Simulator.", tag: "FEATURED · MANDY" },
       { title: "ViceDeck GitHub Pages Interactive Preview", body: "Full client-side preview running cleanly in your browser. Extract ZIP & run Launch-ViceDeck.bat for live local hardware & Git orchestration.", tag: "PAGES" },
       { title: "AMD + NVIDIA Presets & Stack Aggregator", body: "Switch hardware profiles, inspect GPL-2.0 firewall boundaries, install Mod ZIPs, and test Agentic AI plans directly.", tag: "FEATURES" },
     ],
@@ -1595,9 +1593,9 @@ function renderNativeTruth() {
   const profField = $("footerProfileSelect")?.closest(".footer-stack-field");
   if (profField) {
     profField.classList.toggle("native-dim", native);
-    profField.title = native ? "Native mode: the runtime uses its own settings, so profiles are not applied. PROFILE > Use profiles at launch switches to ViceDeck settings." : "";
+    profField.title = native ? "The game engine is using its own tuned settings, so your profile isn't applied. PROFILE > Use profiles at launch switches that." : "";
     const lbl = profField.querySelector(".footer-lbl");
-    if (lbl) lbl.textContent = native ? "PROFILE · NOT APPLIED (NATIVE)" : "PROFILE";
+    if (lbl) lbl.textContent = native ? "PROFILE · ENGINE DEFAULTS" : "PROFILE";
     $("footerProfileSelect").disabled = false;
   }
   [["footerWindowSelect", "WINDOW MODE"]].forEach(([id, base]) => {
@@ -1608,7 +1606,7 @@ function renderNativeTruth() {
     // In native mode the runtime ignores this setting, so the control is disabled rather than left as a placebo.
     const sel = $(id); if (sel) sel.disabled = native;
     const lbl = field.querySelector(".footer-lbl");
-    if (lbl) lbl.textContent = native ? `${base} · SET BY RUNTIME` : base;
+    if (lbl) lbl.textContent = native ? `${base} · SET BY ENGINE` : base;
   });
   const chip = $("quickModsNativeChip");
   if (chip) chip.classList.toggle("hidden", !native);
@@ -1689,7 +1687,7 @@ function applyUserCustomization(cfg) {
   });
 
   const kickerEl = $("heroKickerText");
-  if (kickerEl) kickerEl.textContent = String(uc.hero_kicker || "MIAMI SIMULATOR · AMD + NVIDIA + PROJECT MANDY HUB");
+  if (kickerEl) kickerEl.textContent = String(uc.hero_kicker || "MIAMI SIMULATOR · AMD + NVIDIA");
 
   const taglineEl = $("heroCustomTagline");
   if (taglineEl) {
@@ -1757,7 +1755,7 @@ function renderCustomizeSettings() {
     $("custEditionName").value = uc.edition_name || cfg.edition_name || "ViceDeck";
   }
   if ($("custHeroKicker") && document.activeElement !== $("custHeroKicker")) {
-    $("custHeroKicker").value = uc.hero_kicker || "MIAMI SIMULATOR · AMD + NVIDIA + PROJECT MANDY HUB";
+    $("custHeroKicker").value = uc.hero_kicker || "MIAMI SIMULATOR · AMD + NVIDIA";
   }
   if ($("custHeroTagline") && document.activeElement !== $("custHeroTagline")) {
     $("custHeroTagline").value = uc.hero_tagline || "";
@@ -1831,7 +1829,7 @@ function renderTopHeroAndFooter() {
 
   const rtInfo = STATE.active_runtime_info;
   const presetInfo = cfg.presets[cfg.active_preset];
-  const heroSetting = STATE?.active_launch_mode === "native" ? "Runtime's own settings" : (presetInfo ? presetInfo.label : "NVIDIA 8GB Speed");
+  const heroSetting = STATE?.active_launch_mode === "native" ? "Engine's own settings" : (presetInfo ? presetInfo.label : "NVIDIA 8GB Speed");
   $("heroStackSubtitle").textContent = `${rtInfo ? rtInfo.name : "NVIDIA 8GB Stack"} · ${heroSetting}`;
 
   // TITLE: the games PLAY can start, plus ways to add one. Picking a title switches the exe PLAY launches.
@@ -1857,7 +1855,7 @@ function renderTopHeroAndFooter() {
     pSel.appendChild(o);
   });
   const profActions = [["__save_profile", "+ Save as new profile..."], ["__manage_profiles", "Manage profiles in Settings..."]];
-  if (STATE?.active_launch_mode === "native") profActions.unshift(["__use_profiles", "Use profiles at launch (ViceDeck settings mode)"]);
+  if (STATE?.active_launch_mode === "native") profActions.unshift(["__use_profiles", "Use my profile at launch instead of engine defaults"]);
   addMenuActions(pSel, profActions);
 
   // Multiplayer only does something when the runtime reads ViceDeck's multiplayer settings.
@@ -1992,15 +1990,15 @@ function renderTwitterSentiment() {
   const badge = $("twOverallBadge");
   if (badge) {
     const ov = String(sent.overall || "Mixed");
-    badge.textContent = ov.toUpperCase();
+    badge.textContent = ({ bullish: "Positive", cautious: "Negative", mixed: "Mixed" })[ov.toLowerCase()] || ov;
     badge.className = `sent-pill ${ov.toLowerCase() === "cautious" ? "cautious" : ov.toLowerCase() === "mixed" ? "neutral" : "bullish"}`;
   }
   const none = !Number(sent.total || 0);
-  if (badge && none) { badge.textContent = "NO LIVE POSTS"; badge.className = "sent-pill neutral"; }
+  if (badge && none) { badge.textContent = "No live posts"; badge.className = "sent-pill neutral"; }
   const bull = none ? 0 : Number(sent.bullish_pct ?? 0), neut = none ? 0 : Number(sent.neutral_pct ?? 0), caut = none ? 0 : Number(sent.cautious_pct ?? 0);
   if ($("twSentimentStats")) $("twSentimentStats").textContent = none
-    ? "No live posts yet. The posts below are built-in examples and are not counted. Open X to see the latest."
-    : `${bull}% Bullish · ${neut}% Neutral · ${caut}% Cautious (${sent.total} live posts)`;
+    ? "No live posts yet. The posts below are examples."
+    : `${bull}% positive · ${neut}% neutral · ${caut}% negative, from ${sent.total} posts`;
   $("twBarBull")?.parentElement?.classList.toggle("hidden", none);
   if ($("twBarBull")) $("twBarBull").style.width = `${bull}%`;
   if ($("twBarNeut")) $("twBarNeut").style.width = `${neut}%`;
@@ -2040,7 +2038,7 @@ function renderTwitterSentiment() {
       <div class="tweet-body-col">
         <div class="tweet-head">
           <div><strong style="color:#f4f6fa;">${esc(t.display_name || t.handle)}</strong> <span class="muted">${t.handle ? `${esc(t.handle)} · ` : ""}${esc(t.source || "Pulse")} · ${esc(t.age || "Today")}</span>${t.sample ? ` <span class="news-tag x-example" title="Built-in offline sample, not a post from X">SAMPLE</span>` : ""}</div>
-          <span class="sent-pill ${sentCls}">${esc((t.sentiment || "neutral").toUpperCase())}</span>
+          <span class="sent-pill ${sentCls}">${esc(({ bullish: "Positive", cautious: "Negative" })[String(t.sentiment || "neutral").toLowerCase()] || "Neutral")}</span>
         </div>
         <div class="tweet-text">${esc(t.text || "")}</div>
         <div class="tweet-foot"><span>${esc((t.tags || []).join(" "))}</span>${linkHtml}</div>
@@ -2330,11 +2328,11 @@ async function offerDownloadAlternative(rid, dl) {
   showToast(`${dl.error} Looking for a runtime with a ready-made download...`);
   const alt = await api("/api/runtime/find-downloadable", "POST", { exclude: rid });
   if (!alt.ok) {
-    showToast(`${dl.error} ${alt.hint || "Use Clone & Build in the setup wizard (Get a runtime step)."}`);
+    showToast(`${dl.error} ${alt.hint || "Pick another game engine in setup (step 2)."}`);
     return false;
   }
   if (!confirm(`${dl.error}\n\nSwitch to "${alt.name}" (${alt.tag}, ready-made download) and download it now?\nYou can switch back in Settings, or build ${rid} from source with Clone & Build.`)) {
-    showToast("OK. To use this runtime, open the setup wizard > Get a runtime > Clone & Build.");
+    showToast("OK. To build this engine from source, open setup > Game engine > Pick a different engine.");
     return false;
   }
   const set = await api("/api/settings", "POST", { active_runtime: alt.runtime_id });
@@ -2800,13 +2798,12 @@ function renderRepositories() {
     tr.innerHTML = `
       <td><input type="checkbox" class="repo-chk" data-repo-chk="${esc(r.repo)}" ${SELECTED_REPOS.has(r.repo) ? "checked" : ""} /></td>
       <td><button class="pin-star-btn ${isPinned ? "pinned" : ""}" data-pin-repo="${esc(r.repo)}" title="${isPinned ? "Unpin" : "Pin to Top"}">${isPinned ? "★" : "☆"}</button></td>
-      <td><button class="repo-expand-btn" data-repo-expand="${esc(r.repo)}" title="Details & README">${EXPANDED_REPOS.has(r.repo) ? "▾" : "▸"}</button><strong>${esc(r.repo)}</strong>${r.family ? ` <span class="news-tag" title="Runtime family" style="margin-left:4px;">${esc(String(r.family).toUpperCase())}</span>` : ""}${isFeatured ? ` <span class="featured-badge">${esc(r.badge || "FEATURED")}</span>` : ""}${r.community || r.candidate ? communityBadgeHtml(r) : ""}${hasUpd ? ` <span class="news-tag" style="margin-left:4px;">NEW</span>` : ""}${r.risk_note ? ` <span class="news-tag risk-tag" title="${esc(r.risk_note)}">⚠ RISK</span>` : ""}</td>
+      <td><button class="repo-expand-btn" data-repo-expand="${esc(r.repo)}" title="Details & README">${EXPANDED_REPOS.has(r.repo) ? "▾" : "▸"}</button><strong>${esc(r.repo)}</strong>${r.family ? ` <span class="news-tag" title="Runtime family" style="margin-left:4px;">${esc(String(r.family).toUpperCase())}</span>` : ""}${isFeatured ? ` <span class="featured-badge">${esc(r.badge || "FEATURED")}</span>` : ""}${r.community || r.candidate ? communityBadgeHtml(r) : ""}${hasUpd ? ` <span class="news-tag" style="margin-left:4px;">NEW</span>` : ""}${r.risk_note ? ` <span class="news-tag risk-tag" title="${esc(r.risk_note)}">⚠ RISK</span>` : ""}${r.tag ? `<div class="repo-role">${esc(r.tag)}</div>` : ""}</td>
       <td><span class="cat-pill ${catSlug}">${esc(catLabels[cat] || cat.toUpperCase())}</span></td>
       <td><span class="vendor-pill ${vSlug}">${esc(vendorLabels[v] || v.toUpperCase())}</span></td>
-      <td>${esc(r.tag || "")}</td>
       <td><span class="lic-pill ${isGpl2 ? "lic-gpl2" : "lic-gpl3"}"${r.community && r.firewall_reason ? ` title="${esc(r.firewall_reason)}"` : ""}>${esc(r.license || (r.community || r.candidate ? "UNKNOWN" : "GPL-3.0"))}</span></td>
       <td>${esc(starsTxt)}</td>
-      <td>${r.community || r.candidate ? communityRowActionsHtml(r) : `<div class="pane-actions"><button class="raised-btn raised-xs" data-save-local-repo="${esc(r.repo)}">💾 Save Local</button><button class="raised-btn raised-xs" data-install-repo="${esc(r.repo)}">Install</button><button class="raised-btn raised-xs" data-fork-repo="${esc(r.repo)}">Fork</button><button class="raised-btn raised-xs" data-remove-repo="${esc(r.repo)}" title="Remove">×</button></div>`}</td>`;
+      <td>${r.community || r.candidate ? communityRowActionsHtml(r) : `<div class="pane-actions"><button class="raised-btn raised-xs" data-save-local-repo="${esc(r.repo)}" title="Keep a copy of this repo on this PC">Save</button><button class="raised-btn raised-xs" data-install-repo="${esc(r.repo)}">Install</button><button class="raised-btn raised-xs" data-fork-repo="${esc(r.repo)}">Fork</button><button class="raised-btn raised-xs" data-remove-repo="${esc(r.repo)}" title="Remove">×</button></div>`}</td>`;
     tbody.appendChild(tr);
     if (EXPANDED_REPOS.has(r.repo)) tbody.appendChild(buildRepoDetailRow(r));
   });
@@ -2976,19 +2973,14 @@ function renderMegaForkStudio() {
   const baseSel = $("mfBaseSelect"), srcList = $("mfSourcesList");
   if (!baseSel || !srcList) return;
   const tracked = STATE.config.tracked_repos || [];
-  const curBase = baseSel.value || "ProjectLeonida/mandy";
+  const curBase = baseSel.value || "";
   baseSel.innerHTML = "";
   const mains = tracked.filter((r) => (r.category === "main" || r.category === "megafork") && r.combinable !== false);
   const baseCandidates = [...(mains.length ? mains : tracked.filter((r) => r.combinable !== false))];
-  if (!baseCandidates.some((r) => String(r.repo || "").toLowerCase() === "projectleonida/mandy")) {
-    baseCandidates.unshift({ repo: "ProjectLeonida/mandy", tag: "Static Recomp + Vulkan SPIR-V", vendor: "cross", featured: true, combinable: true });
-  }
-  baseCandidates.sort((a, b) => Number(!!b.featured || b.repo === "ProjectLeonida/mandy") - Number(!!a.featured || a.repo === "ProjectLeonida/mandy"));
   baseCandidates.forEach((r) => {
     const o = document.createElement("option");
     o.value = r.repo;
-    const isMandy = r.featured || r.repo === "ProjectLeonida/mandy";
-    o.textContent = `${isMandy ? "★ FEATURED · " : ""}${r.repo} (${r.tag || r.vendor})`;
+    o.textContent = `${r.repo} (${r.tag || r.vendor})`;
     if (r.repo === curBase) o.selected = true;
     baseSel.appendChild(o);
   });
@@ -3253,7 +3245,6 @@ function handleSearch(query) {
     { match: "update upgrade new version", label: "Check for ViceDeck updates", kind: "Action", fn: () => ($("restartUpdateBtn") ? $("restartUpdateBtn").click() : openRestartUpdateModal()) },
     { match: "paths files folders game folder workspace", label: "Paths & files", kind: "Tab", fn: () => goSettings("workspace") },
     { match: "background wallpaper image home", label: "Change Home background", kind: "Tab", fn: () => { goSettings("customize"); setTimeout(() => $("homeBgCard")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); } },
-    { match: "mandy project featured leonida", label: "Project Mandy (featured)", kind: "Tab", fn: () => { switchTab("repositories"); setTimeout(() => $("mandySpotlightCard")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); } },
     { match: "fork", label: "Fork ViceDeck / Customize Edition (⑂)", kind: "Action", fn: () => openEasyForkModal("launcher") },
     { match: "megafork", label: "Open MegaFork Studio", kind: "Tab", fn: () => { switchTab("repositories"); switchRepoSubTab("megafork"); } },
     { match: "discover", label: "Run Repo Discovery Algo", kind: "Tab", fn: () => { switchTab("repositories"); switchRepoSubTab("discover"); } },
@@ -3549,7 +3540,7 @@ function bindEvents() {
         if (info.ok && info.info_only) {
           const mb = info.size_bytes ? ` (${Math.max(1, Math.round(info.size_bytes / 1048576))} MB)` : "";
           if (!confirm(`The runtime isn't downloaded yet.\n\nDownload ${info.name} ${info.tag}${mb} from ${info.source}?\nFile: ${info.asset}`)) {
-            showToast("Not downloaded. Get a runtime in the setup wizard (step 3) when you're ready.");
+            showToast("Not downloaded. Get the game engine in setup (step 2) when you're ready.");
             return;
           }
           showToast(`Downloading ${info.name} ${info.tag}...`);
@@ -3658,7 +3649,9 @@ function bindEvents() {
   });
 
   // Repositories + Stack Aggregator + Approvals
-  $("toggleAddRepoBtn").addEventListener("click", () => $("addRepoForm").classList.toggle("hidden"));
+  $("toggleAddRepoBtn").addEventListener("click", () => { $("addRepoForm").classList.toggle("hidden"); if (!$("addRepoForm").classList.contains("hidden")) $("pasteRepoInput")?.focus(); });
+  $("repoAddCloseBtn")?.addEventListener("click", () => $("addRepoForm").classList.add("hidden"));
+  $("repoAddLocalBtn")?.addEventListener("click", () => window.VDLocal?.open?.());
   $("toggleManualApprovalBtn").addEventListener("click", () => $("manualApprovalForm").classList.toggle("hidden"));
   $("repoSelectAllChk").addEventListener("change", (e) => {
     document.querySelectorAll(".repo-chk").forEach((c) => { c.checked = e.target.checked; if (e.target.checked) SELECTED_REPOS.add(c.dataset.repoChk); else SELECTED_REPOS.delete(c.dataset.repoChk); });

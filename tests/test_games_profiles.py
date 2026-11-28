@@ -79,3 +79,21 @@ def test_bounded_dir_stats_caps_big_folders(tmp_path):
     count, _mb, capped = server._bounded_dir_stats(tmp_path, max_entries=20)
     assert capped and count <= 20 and time.monotonic() - t < 1
     assert server._bounded_dir_stats(tmp_path)[:1] == (60,)
+
+
+def test_defeature_mandy_runs_once_and_keeps_it_listed():
+    cfg = {"featured_slides": [{"id": "project_mandy_featured"}, {"id": "other"}],
+           "runtimes": [{"id": "project_mandy", "featured": True}],
+           "tracked_repos": [{"repo": "ProjectLeonida/mandy", "featured": True, "pinned": True, "badge": "FEATURED · MANDY"}, {"repo": "a/b"}],
+           "news": [{"title": "Featured: Project Mandy (ProjectLeonida/mandy) Integrated"}, {"title": "keep"}],
+           "ui_customization": {"hero_kicker": server.OLD_HERO_KICKER, "custom_shortcuts": [{"id": "sc_mandy", "label": "★ Project Mandy"}, {"id": "x"}]}}
+    assert server.defeature_mandy(cfg)
+    assert [s["id"] for s in cfg["featured_slides"]] == ["other"]
+    assert cfg["runtimes"][0]["featured"] is False
+    assert [r["repo"] for r in cfg["tracked_repos"]] == ["a/b", "ProjectLeonida/mandy"]  # still listed, just not first
+    assert "badge" not in cfg["tracked_repos"][1] and cfg["tracked_repos"][1]["pinned"] is False
+    assert [n["title"] for n in cfg["news"]] == ["keep"]
+    assert cfg["ui_customization"]["hero_kicker"] == server.NEW_HERO_KICKER
+    assert [x["id"] for x in cfg["ui_customization"]["custom_shortcuts"]] == ["x"]
+    cfg["tracked_repos"][1]["pinned"] = True  # the user's own choice afterwards survives
+    assert not server.defeature_mandy(cfg) and cfg["tracked_repos"][1]["pinned"] is True

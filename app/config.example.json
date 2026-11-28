@@ -90,14 +90,6 @@
   "custom_env": {},
   "featured_slides": [
     {
-      "id": "project_mandy_featured",
-      "eyebrow": "FEATURED · LEONIDA CONTINUED",
-      "title": "Project Mandy · Static Recomp + Vulkan SPIR-V",
-      "description": "Track ProjectLeonida/mandy at index 0: official Leonida continuation with full commit history, native x86-64 static recompilation, and RDNA2-to-SPIR-V Vulkan translation for Miami Simulator.",
-      "cta": "Open Repositories",
-      "action_tab": "repositories"
-    },
-    {
       "id": "nvidia_amd_hub",
       "eyebrow": "UNIFIED RUNTIME HUB",
       "title": "AMD + NVIDIA Presets & Miami Simulator",
@@ -142,7 +134,7 @@
       "vendor": "cross",
       "family": "leonida",
       "combinable": true,
-      "featured": true,
+      "featured": false,
       "repo_path": "./workspace/runtimes/project-mandy",
       "cache_dir": "./workspace/cache/project-mandy",
       "exe_candidates": ["d3d12/target/release/leonida.exe", "d3d12/target/diag/leonida.exe", "leonida.exe", "gta6rt.exe"],
@@ -874,9 +866,8 @@
       "family": "leonida",
       "license": "GPL-3.0-or-later",
       "combinable": true,
-      "featured": true,
-      "pinned": true,
-      "badge": "FEATURED · MANDY",
+      "featured": false,
+      "pinned": false,
       "notes": "Official continuation of Leonida with full commit history: native x86-64 static recompilation and RDNA2-to-SPIR-V Vulkan translation for Miami Simulator.",
       "stars": 2974,
       "pushed_at": "2026-11-28",
@@ -1226,12 +1217,6 @@
   },
   "news": [
     {
-      "title": "Featured: Project Mandy (ProjectLeonida/mandy) Integrated",
-      "body": "Official Leonida continuation with full commit history: native x86-64 static recompilation and RDNA2-to-SPIR-V Vulkan translation for Miami Simulator.",
-      "date": "Today",
-      "tag": "FEATURED · MANDY"
-    },
-    {
       "title": "ViceDeck 2.3 Zero-Warning ZIP & Setup Wizard",
       "body": "Clean single-click Launch-ViceDeck.bat at root, 4-step Setup Wizard, launch preflight checks, and 6-tab Settings.",
       "date": "Today",
@@ -1291,11 +1276,10 @@
     "accent_secondary": "#7b5cf6",
     "density": "comfortable",
     "font_scale": 100,
-    "hero_kicker": "MIAMI SIMULATOR · AMD + NVIDIA + PROJECT MANDY HUB",
+    "hero_kicker": "MIAMI SIMULATOR · AMD + NVIDIA",
     "hero_tagline": "",
     "hidden_tabs": [],
     "custom_shortcuts": [
-      {"id": "sc_mandy", "label": "★ Project Mandy", "action": "tab:repositories", "icon": "★"},
       {"id": "sc_vault", "label": "Repo Vault", "action": "devsub:git", "icon": "⎇"}
     ]
   }

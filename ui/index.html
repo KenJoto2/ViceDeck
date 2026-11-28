@@ -146,7 +146,7 @@
 
           <div class="home-top">
             <div class="hero-title-lockup hidden" aria-hidden="true"><!-- Home title block removed (Campton, 28 Nov); kept hidden because app.js still fills it -->
-              <span class="hero-kicker" id="heroKickerText">MIAMI SIMULATOR · AMD + NVIDIA + PROJECT MANDY HUB</span>
+              <span class="hero-kicker" id="heroKickerText">MIAMI SIMULATOR · AMD + NVIDIA</span>
               <h1 class="hero-heading">Vice<span class="vice-accent">Deck</span></h1>
               <p class="hero-sub" id="heroStackSubtitle">NVIDIA 8GB Stack · NVIDIA 8GB Speed</p>
               <p class="hero-sub hidden" id="heroCustomTagline"></p>
@@ -261,132 +261,110 @@
         </section>
 
         <!-- REPOSITORIES, WATCHLIST DROP, DISCOVERY ALGO, UPDATES & MEGAFORK -->
-        <section class="tab-pane" id="tab-repositories">
-          <div class="pane-head">
+        <section class="tab-pane repo-v2" id="tab-repositories">
+          <div class="pane-head repo-head">
             <div>
-              <h2>Repositories, Watchlist &amp; MegaFork Studio</h2>
-              <p class="sub">Drop or paste repos to watch in your edition, rank community forks, sync PortWatch updates, and build GPL-3.0 MegaForks.</p>
+              <h2>Repositories</h2>
+              <p class="sub">The game engines and forks you follow. Add one, check for updates, or build your own mix.</p>
             </div>
             <div class="pane-actions">
-              <div class="seg-group" id="repoSubTabs">
-                <button class="seg-btn active" data-reposub="tracked">Watchlist &amp; Drop</button>
-                <button class="seg-btn" data-reposub="discover">Discover Algo</button>
-                <button class="seg-btn" data-reposub="updates">Updates &amp; Approvals</button>
-                <button class="seg-btn" data-reposub="megafork">MegaFork Studio</button>
-              </div>
-              <button class="raised-btn raised-sm" id="toggleAddRepoBtn">+ Add Repo</button>
-              <button class="raised-btn raised-play-sm" id="scanWorkshopBtn">⟳ Sync Tracker</button>
+              <button class="raised-btn raised-play-sm" id="toggleAddRepoBtn">+ Add repo</button>
+              <button class="raised-btn raised-sm" id="scanWorkshopBtn" title="Refresh stars, activity and PortWatch status for every repo">↻ Refresh</button>
             </div>
           </div>
 
-          <div class="mandy-spotlight" id="mandySpotlightCard">
-            <div class="mandy-spotlight-head">
-              <div style="display:flex;flex-direction:column;gap:5px;min-width:0;flex:1;">
-                <div class="mandy-meta-pills">
-                  <span class="mandy-kicker-badge">FEATURED · LEONIDA CONTINUED</span>
-                  <span class="lic-pill lic-gpl3">GPL-3.0</span>
-                  <span class="vendor-pill cross">Static Recompilation + Vulkan SPIR-V</span>
-                </div>
-                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                  <strong style="font-size:16px;color:#fff;">Project Mandy</strong>
-                  <code style="font-size:12px;color:#f3c6df;">ProjectLeonida/mandy</code>
-                </div>
-                <div class="muted" style="font-size:12px;line-height:1.4;">Official Leonida continuation with full commit history, native x86-64 static recompilation, and RDNA2-to-SPIR-V Vulkan translation for Miami Simulator.</div>
+          <nav class="seg-group repo-tabs" id="repoSubTabs" aria-label="Repositories sections">
+            <button class="seg-btn active" data-reposub="tracked">My list</button>
+            <button class="seg-btn" data-reposub="discover">Find new</button>
+            <button class="seg-btn" data-reposub="updates">Updates</button>
+            <button class="seg-btn" data-reposub="megafork">Build your own</button>
+          </nav>
+
+          <div class="grey-card repo-add-card hidden" id="addRepoForm">
+            <div class="card-head"><span>Add repos</span><button class="win-ctl" type="button" id="repoAddCloseBtn" aria-label="Close">✕</button></div>
+            <div class="repo-add-body repo-drop-zone" id="repoDropZone">
+              <label for="pasteRepoInput" class="repo-add-label">Paste GitHub links (one per line), or drop a file here</label>
+              <textarea id="pasteRepoInput" class="grey-input" rows="3" placeholder="https://github.com/owner/repo&#10;owner/repo"></textarea>
+              <div class="repo-add-row">
+                <button class="raised-btn raised-play-sm" id="importReposBtn">Follow</button>
+                <label class="check-row"><input type="checkbox" id="pasteRepoPinChk" checked /> Pin to top</label>
+                <span style="flex:1"></span>
+                <button class="raised-btn raised-xs" type="button" id="repoAddLocalBtn">From this PC...</button>
+                <button class="raised-btn raised-xs community-share-btn" id="communityShareBtn" title="Suggest these repos for the community list (opens a prefilled GitHub issue)">Suggest to community</button>
               </div>
-              <div class="mandy-spotlight-actions">
-                <button class="raised-btn raised-sm" id="mandySaveLocalBtn">💾 Save Locally</button>
-                <button class="raised-btn raised-play-sm" id="mandySetRuntimeBtn">⚡ Activate Runtime</button>
-                <button class="raised-btn raised-sm" id="mandyCommitsBtn">↻ Pull / Inspect Commits</button>
-                <button class="raised-btn raised-xs" id="mandyOpenGithubBtn">↗ GitHub</button>
-              </div>
-            </div>
-          </div>
-
-          <div class="grey-card hidden" id="addRepoForm" style="margin-bottom:12px;">
-            <div class="card-head"><span>ADD SINGLE GITHUB REPOSITORY</span></div>
-            <div class="combiner-bar">
-              <input type="text" id="addRepoSlugInput" class="grey-input" style="flex:1.4;" placeholder="owner/repo (e.g. PastiiJay/klbf-lab)" />
-              <select id="addRepoCatSelect" class="grey-input">
-                <option value="fork">Fork</option>
-                <option value="main">Mainline</option>
-                <option value="megafork">MegaFork</option>
-                <option value="standalone">Standalone</option>
-              </select>
-              <select id="addRepoVendorSelect" class="grey-input">
-                <option value="nvidia">NVIDIA</option>
-                <option value="amd">AMD</option>
-                <option value="cross">Cross-Vendor</option>
-                <option value="standalone">Standalone</option>
-              </select>
-              <input type="text" id="addRepoTagInput" class="grey-input" style="flex:1;" placeholder="Role (e.g. RDNA3 Shader Fix)" />
-              <select id="addRepoLicSelect" class="grey-input">
-                <option value="GPL-3.0-or-later">GPL-3.0-or-later (Combinable)</option>
-                <option value="MIT">MIT</option>
-                <option value="GPL-2.0-only">GPL-2.0-only (Firewall Isolated)</option>
-              </select>
-              <button class="raised-btn raised-play-sm" id="addRepoSubmitBtn">Add Repo</button>
-            </div>
-          </div>
-
-          <!-- Sub-pane 1: Watchlist & Drop -->
-          <div class="repo-subpane active" id="reposub-tracked">
-            <div class="repo-drop-zone" id="repoDropZone">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-                <strong style="font-size:12px;color:#eef1f7;">DRAG &amp; DROP OR PASTE REPOS TO WATCH IN YOUR EDITION</strong>
-                <div class="pane-actions">
-                  <label class="check-row" style="font-size:11px;color:var(--text-muted);display:flex;align-items:center;gap:5px;">
-                    <input type="checkbox" id="pasteRepoPinChk" checked /> Pin to Top (★)
-                  </label>
-                  <button class="raised-btn raised-play-sm" id="importReposBtn">+ Watch Repo(s)</button>
-                  <button class="raised-btn raised-sm community-share-btn" id="communityShareBtn" title="Suggest the selected / pasted / just-dropped repos for the community list (prefilled GitHub issue or PR snippet)">📣 Share to Community</button>
-                </div>
-              </div>
-              <textarea id="pasteRepoInput" class="grey-input" rows="2" style="resize:vertical;font-family:Consolas,monospace;font-size:11.5px;" placeholder="Paste one or more GitHub URLs (https://github.com/owner/repo), git@github.com:owner/repo.git, owner/repo lines, or drop a .txt / .json / .url file anywhere..."></textarea>
-            </div>
-
-            <!-- Community list strip (community/repos.json, see CONTRIBUTING.md) -->
-            <div class="community-strip" id="communityStrip">
-              <span class="community-badge">COMMUNITY</span>
-              <span class="community-strip-text">Repos dropped by other players live in <code>community/repos.json</code> in the ViceDeck repo. Accepted ones appear below with a COMMUNITY badge; unknown licenses stay blocked from merges until reviewed.</span>
-              <span class="news-tag" id="communityCountTag">loading…</span>
-              <span class="community-live-status" id="communityLiveStatus"></span>
-              <span class="pane-actions">
-                <label class="check-row" style="font-size:11px;display:inline-flex;align-items:center;gap:4px;" title="Fetch the followed repo's community/repos.json + candidates.json (cached ~6 h) so new repos show up without a release"><input type="checkbox" id="communityLiveChk" checked /> Live list</label>
-                <button class="raised-btn raised-xs" id="communitySuggestBtn" title="Open the Suggest-a-repo issue form on GitHub">Suggest a repo ↗</button>
-                <button class="raised-btn raised-xs" id="communityReloadBtn" title="Fetch the live list now (falls back to the bundled copy)">↻</button>
-              </span>
-            </div>
-
-            <div class="grey-card">
-              <div class="card-head" style="flex-wrap:wrap;">
-                <span>CURATED CATALOG &amp; WATCHED REPOS (LICENSE FIREWALL ENFORCED)</span>
-                <div class="pane-actions">
-                  <select id="aggregateModeSelect" class="grey-input rect-sm" title="Stack Aggregation Mode">
-                    <option value="approval_queue">Mode: Queue Approvals</option>
-                    <option value="combine_branch">Mode: Combine Branch</option>
+              <details class="repo-add-more"><summary>Add one repo with type, GPU and license</summary>
+                <div class="combiner-bar">
+                  <input type="text" id="addRepoSlugInput" class="grey-input" style="flex:1.4;" placeholder="owner/repo" />
+                  <select id="addRepoCatSelect" class="grey-input">
+                    <option value="fork">Fork</option>
+                    <option value="main">Mainline</option>
+                    <option value="megafork">MegaFork</option>
+                    <option value="standalone">Standalone</option>
                   </select>
-                  <button class="raised-btn raised-play-sm" id="aggregateSelectedBtn">⚡ Aggregate Selected</button>
-                  <button class="raised-btn raised-sm" id="communityShareSelectedBtn" title="Share the ticked repos to the community list">📣 Share Selected</button>
-                  <div class="seg-group seg-sm" id="repoVendorFilter">
-                    <button class="seg-btn active" data-vendor="all">All</button>
-                    <button class="seg-btn" data-vendor="pinned">Pinned</button>
-                    <button class="seg-btn" data-vendor="community" title="Accepted community submissions (community/repos.json)">Community</button>
-                    <button class="seg-btn" data-vendor="candidates" title="Review-only repos found by the daily discovery workflow (community/candidates.json)">Candidates <span class="community-cand-count" id="communityCandCount">0</span></button>
-                    <button class="seg-btn" data-vendor="cat:main">Mains</button>
-                    <button class="seg-btn" data-vendor="cat:megafork">MegaForks</button>
-                    <button class="seg-btn" data-vendor="nvidia">NVIDIA</button>
-                    <button class="seg-btn" data-vendor="amd">AMD</button>
-                    <button class="seg-btn" data-vendor="standalone">Standalone</button>
-                  </div>
+                  <select id="addRepoVendorSelect" class="grey-input">
+                    <option value="nvidia">NVIDIA</option>
+                    <option value="amd">AMD</option>
+                    <option value="cross">Any GPU</option>
+                    <option value="standalone">Standalone</option>
+                  </select>
+                  <input type="text" id="addRepoTagInput" class="grey-input" style="flex:1;" placeholder="What it does (optional)" />
+                  <select id="addRepoLicSelect" class="grey-input">
+                    <option value="GPL-3.0-or-later">GPL-3.0 (can be combined)</option>
+                    <option value="MIT">MIT</option>
+                    <option value="GPL-2.0-only">GPL-2.0 (kept separate)</option>
+                  </select>
+                  <button class="raised-btn raised-sm" id="addRepoSubmitBtn">Add</button>
+                </div>
+              </details>
+            </div>
+          </div>
+
+          <!-- Sub-pane 1: My list -->
+          <div class="repo-subpane active" id="reposub-tracked">
+            <div class="grey-card repo-list-card">
+              <div class="repo-list-head">
+                <div class="seg-group seg-sm repo-filter" id="repoVendorFilter" aria-label="Filter">
+                  <button class="seg-btn active" data-vendor="all">All</button>
+                  <button class="seg-btn" data-vendor="pinned">Pinned</button>
+                  <button class="seg-btn" data-vendor="nvidia">NVIDIA</button>
+                  <button class="seg-btn" data-vendor="amd">AMD</button>
+                  <button class="seg-btn" data-vendor="cat:main">Mains</button>
+                  <button class="seg-btn" data-vendor="cat:megafork">MegaForks</button>
+                  <button class="seg-btn" data-vendor="standalone">Standalone</button>
+                  <button class="seg-btn" data-vendor="community" title="Accepted community submissions">Community</button>
+                  <button class="seg-btn" data-vendor="candidates" title="New repos found by the daily scan, not reviewed yet">New finds <span class="community-cand-count" id="communityCandCount">0</span></button>
                 </div>
               </div>
               <div class="curated-source-meta" id="curatedSourceMeta"></div>
-              <div class="repo-table-wrap" style="max-height:330px;">
+              <div class="repo-table-wrap">
                 <table class="repo-table">
-                  <thead><tr><th style="width:28px;"><input type="checkbox" id="repoSelectAllChk" title="Select all shown" /></th><th style="width:26px;">★</th><th>Repo</th><th>Type</th><th>Vendor</th><th>Role</th><th>License</th><th>Stars / 7d</th><th>Actions</th></tr></thead>
+                  <thead><tr><th style="width:28px;"><input type="checkbox" id="repoSelectAllChk" title="Select all shown" /></th><th style="width:26px;">★</th><th>Repo</th><th>Type</th><th>GPU</th><th>License</th><th>Stars / 7d</th><th>Actions</th></tr></thead>
                   <tbody id="workshopRepoTbody"></tbody>
                 </table>
               </div>
+              <div class="repo-bulk-bar">
+                <span class="muted">With ticked repos:</span>
+                <select id="aggregateModeSelect" class="grey-input rect-sm" title="What Combine does">
+                  <option value="approval_queue">Queue for review</option>
+                  <option value="combine_branch">Combine into a branch</option>
+                </select>
+                <button class="raised-btn raised-xs" id="aggregateSelectedBtn">Combine</button>
+                <button class="raised-btn raised-xs" id="communityShareSelectedBtn" title="Suggest the ticked repos to the community list">Suggest to community</button>
+              </div>
+            </div>
+
+            <div id="localSourcesSlot"></div>
+
+            <div class="community-strip repo-community" id="communityStrip">
+              <span class="community-badge">COMMUNITY</span>
+              <span class="community-strip-text" title="Repos other players suggested (community/repos.json in the ViceDeck repo). Accepted ones show a COMMUNITY badge; unknown licenses can't be combined until reviewed.">Shared by other players</span>
+              <span class="news-tag" id="communityCountTag">loading…</span>
+              <span class="community-live-status" id="communityLiveStatus"></span>
+              <span class="pane-actions">
+                <label class="check-row" title="Fetch the latest community list (cached ~6 h)"><input type="checkbox" id="communityLiveChk" checked /> Live</label>
+                <button class="raised-btn raised-xs" id="communitySuggestBtn" title="Open the Suggest-a-repo form on GitHub">Suggest a repo ↗</button>
+                <button class="raised-btn raised-xs" id="communityReloadBtn" title="Fetch the community list now">↻</button>
+              </span>
             </div>
           </div>
 
@@ -394,7 +372,7 @@
           <div class="repo-subpane" id="reposub-discover">
             <div class="grey-card">
               <div class="card-head">
-                <span>REPO DISCOVERY &amp; RANKING ALGORITHM (PORTWATCH + GITHUB + FORK TREES)</span>
+                <span>Find new repos</span>
                 <span class="muted" id="discoverStatusMeta" style="font-size:11px;">Scored 0–100 by recency, stars, forks &amp; technical match</span>
               </div>
               <div class="discover-chips">
@@ -425,12 +403,12 @@
                 </select>
                 <label class="check-row" style="font-size:11px;color:var(--text-muted);display:flex;align-items:center;gap:4px;"><input type="checkbox" id="discoverForksChk" checked /> Crawl Fork Trees</label>
                 <label class="check-row" style="font-size:11px;color:var(--text-muted);display:flex;align-items:center;gap:4px;"><input type="checkbox" id="discoverPwChk" checked /> PortWatch</label>
-                <button class="raised-btn raised-play-sm" id="runDiscoverBtn">Run Discovery Algo</button>
+                <button class="raised-btn raised-play-sm" id="runDiscoverBtn">Search</button>
               </div>
               <div class="repo-table-wrap" style="max-height:360px;">
                 <table class="repo-table">
                   <thead><tr><th>Score</th><th>Repo</th><th>Type</th><th>Vendor</th><th>Firewall</th><th>Stars / 7d</th><th>Why Ranked</th><th>Actions</th></tr></thead>
-                  <tbody id="discoverResultsTbody"><tr><td colspan="8" class="muted">Click <strong>Run Discovery Algo</strong> to rank curated mainlines, MegaForks, PortWatch efforts &amp; live GitHub forks.</td></tr></tbody>
+                  <tbody id="discoverResultsTbody"><tr><td colspan="8" class="muted">Press <strong>Search</strong> to rank engines and forks from GitHub and PortWatch.</td></tr></tbody>
                 </table>
               </div>
             </div>
@@ -445,9 +423,9 @@
                 <span class="muted" id="updatesMetaLabel" style="font-size:11.5px;">Ready</span>
               </div>
               <div class="seg-group" id="updInnerTabs">
-                <button class="seg-btn active" data-updtab="incoming">Incoming Updates</button>
-                <button class="seg-btn" data-updtab="combiner">Combiner &amp; Approvals</button>
-                <button class="seg-btn" data-updtab="scout">PortWatch Scout</button>
+                <button class="seg-btn active" data-updtab="incoming">New updates</button>
+                <button class="seg-btn" data-updtab="combiner">Review commits</button>
+                <button class="seg-btn" data-updtab="scout">PortWatch</button>
               </div>
               <button class="raised-btn raised-play-sm" id="checkUpdatesBtn">↻ Check Updates</button>
             </div>
@@ -457,7 +435,7 @@
               <div class="grey-card">
                 <div class="card-head">
                   <div>
-                    <span>UPSTREAM &amp; PORTWATCH UPDATES</span>
+                    <span>New updates</span>
                     <span class="muted" style="font-size:11px;font-weight:500;text-transform:none;margin-left:8px;">Queue GPL-3.0 commits for team review or pull updates directly.</span>
                   </div>
                   <label class="check-row" style="font-size:11.5px;color:var(--text-muted);display:inline-flex;align-items:center;gap:5px;text-transform:none;font-weight:600;">
@@ -528,13 +506,13 @@
           <div class="repo-subpane" id="reposub-megafork">
             <div class="two-col">
               <div class="grey-card">
-                <div class="card-head"><span>COMBINE BASE MAIN + FORKS INTO YOUR OWN MEGAFORK</span></div>
+                <div class="card-head"><span>Mix forks into your own build</span></div>
                 <div class="form-stack">
                   <label>Custom MegaFork Name <input type="text" id="mfNameInput" class="grey-input" value="My Custom MegaFork" /></label>
                   <div class="two-col">
                     <label>Base Mainline Repository
                       <select id="mfBaseSelect" class="grey-input">
-                        <option value="ProjectLeonida/mandy">★ FEATURED · ProjectLeonida/mandy (Static Recomp + Vulkan SPIR-V)</option>
+                        <option value="">Loading your repos...</option>
                       </select>
                     </label>
                     <label>Target GPU Stack
@@ -557,7 +535,7 @@
 
               <div class="grey-card">
                 <div class="card-head">
-                  <span>MEGAFORK MANIFEST &amp; RUNTIME LAUNCH</span>
+                  <span>Result</span>
                   <div class="pane-actions">
                     <button class="raised-btn raised-xs" id="mfBuildRuntimeBtn">Cargo Build</button>
                     <button class="raised-btn raised-play-sm" id="mfLaunchGameBtn">▶ Run With MegaFork</button>
@@ -1011,76 +989,69 @@
         </section>
 
         <!-- NEWS & X/TWITTER SENTIMENT -->
-        <section class="tab-pane" id="tab-news">
+        <section class="tab-pane news-v2" id="tab-news">
           <div class="pane-head">
             <div>
-              <h2>X / Twitter Sentiment, News &amp; 24H Pulse</h2>
-              <p class="sub">Follow @handles, #topics, or public RSS feeds with live community sentiment scoring alongside release &amp; mesh updates.</p>
+              <h2>News</h2>
+              <p class="sub">What's new with ViceDeck, the game engines and the community.</p>
             </div>
             <div class="pane-actions">
-              <button class="raised-btn raised-play-sm" id="refreshNewsBtn">↻ Refresh Feed &amp; Tweets</button>
+              <button class="raised-btn raised-sm" id="refreshNewsBtn">↻ Refresh</button>
             </div>
           </div>
 
-          <!-- Shared X / Twitter accounts: app/news_sources.json (ui/news_sources.json in the Pages preview) -->
-          <div class="grey-card x-handles-card" id="xHandlesCard">
-            <div class="card-head" style="flex-wrap:wrap;gap:8px;">
-              <span>WATCHED X ACCOUNTS</span>
-              <span class="muted" id="xHandlesMeta" style="font-size:11px;">Loading shared handle list...</span>
-            </div>
-            <div class="seg-group seg-sm x-handle-tagbar" id="xHandleTagBar"></div>
-            <div class="x-handle-grid" id="xHandleGrid"><div class="muted">Loading...</div></div>
-          </div>
-
-          <div class="grey-card sentiment-card">
-            <div class="card-head" style="flex-wrap:wrap;gap:8px;">
-              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                <span>COMMUNITY X / TWITTER SENTIMENT</span>
-                <span class="sent-pill bullish" id="twOverallBadge">BULLISH</span>
-                <span class="mono-stat" id="twSentimentStats">--% Bullish · --% Neutral · --% Cautious</span>
-              </div>
-              <div class="pane-actions">
-                <div class="seg-group seg-sm" id="twSentimentFilter">
-                  <button class="seg-btn active" data-twsent="all">All</button>
-                  <button class="seg-btn" data-twsent="bullish">Bullish</button>
-                  <button class="seg-btn" data-twsent="neutral">Neutral</button>
-                  <button class="seg-btn" data-twsent="cautious">Cautious</button>
-                </div>
-                <input type="text" id="twSearchInput" class="grey-input rect-sm" style="width:170px;" placeholder="Filter tweets..." />
-              </div>
-            </div>
+          <div class="news-mood sentiment-card" id="newsMood">
+            <span class="news-mood-label">Community mood</span>
+            <span class="sent-pill bullish" id="twOverallBadge">…</span>
             <div class="sentiment-meter">
               <div class="sent-seg bull" id="twBarBull" style="width:60%;"></div>
               <div class="sent-seg neut" id="twBarNeut" style="width:25%;"></div>
               <div class="sent-seg caut" id="twBarCaut" style="width:15%;"></div>
             </div>
+            <span class="muted news-mood-stats" id="twSentimentStats"></span>
           </div>
 
-          <div class="news-grid">
-            <div class="grey-card">
+          <div class="news-cols">
+            <div class="grey-card news-posts">
               <div class="card-head">
-                <span>X / TWITTER NEWS &amp; COMMUNITY TWEETS</span>
-                <span class="muted" id="twUpdatedLabel" style="font-size:11px;">Live Pulse</span>
+                <span>Community posts</span>
+                <div class="pane-actions">
+                  <div class="seg-group seg-sm" id="twSentimentFilter">
+                    <button class="seg-btn active" data-twsent="all">All</button>
+                    <button class="seg-btn" data-twsent="bullish">Positive</button>
+                    <button class="seg-btn" data-twsent="neutral">Neutral</button>
+                    <button class="seg-btn" data-twsent="cautious">Negative</button>
+                  </div>
+                  <input type="text" id="twSearchInput" class="grey-input rect-sm" style="width:150px;" placeholder="Search posts..." />
+                </div>
               </div>
-              <div class="combiner-bar">
-                <input type="text" id="twFollowInput" class="grey-input rect-sm" style="flex:1;" placeholder="Follow @handle, #topic, or public RSS/Nitter URL..." />
-                <button class="raised-btn raised-play-sm" id="twFollowBtn">+ Follow</button>
+              <div class="commits-list news-post-list" id="twTweetList">
+                <div class="muted">Loading posts...</div>
               </div>
-              <div class="env-chips" id="twFollowedChips" style="padding:8px 12px 4px;"></div>
-              <div class="commits-list" id="twTweetList" style="max-height:390px;padding:10px 12px;gap:8px;">
-                <div class="muted">Loading X / Twitter community pulse...</div>
-              </div>
+              <details class="news-more">
+                <summary>Follow more accounts or feeds <span class="muted" id="twUpdatedLabel"></span></summary>
+                <div class="combiner-bar">
+                  <input type="text" id="twFollowInput" class="grey-input rect-sm" style="flex:1;" placeholder="@handle, #topic, or an RSS link" />
+                  <button class="raised-btn raised-sm" id="twFollowBtn">Follow</button>
+                </div>
+                <div class="env-chips" id="twFollowedChips"></div>
+                <div class="x-handles-card" id="xHandlesCard">
+                  <div class="muted" id="xHandlesMeta" style="font-size:11px;">Loading accounts...</div>
+                  <div class="seg-group seg-sm x-handle-tagbar" id="xHandleTagBar"></div>
+                  <div class="x-handle-grid" id="xHandleGrid"></div>
+                </div>
+              </details>
             </div>
 
-            <div style="display:flex;flex-direction:column;gap:12px;">
+            <div class="news-side">
               <div class="grey-card">
-                <div class="card-head"><span>ACTIVITY &amp; RELEASE NOTES</span></div>
+                <div class="card-head"><span>ViceDeck updates</span></div>
                 <div class="news-full-list" id="newsFullList"></div>
               </div>
-              <div class="grey-card">
-                <div class="card-head"><span>PLATFORM &amp; MESH CHANNELS</span></div>
+              <details class="grey-card news-more news-links">
+                <summary>Links and channels</summary>
                 <div class="socials-list" id="newsSocialsBox"><div class="muted">Loading...</div></div>
-              </div>
+              </details>
             </div>
           </div>
         </section>
@@ -1508,7 +1479,7 @@
                     </label>
                   </div>
                   <label>Edition Badge Name <input type="text" id="custEditionName" class="grey-input rect-sm" placeholder="ViceDeck" /></label>
-                  <label class="hidden">Home Hero Kicker <input type="text" id="custHeroKicker" class="grey-input rect-sm" placeholder="MIAMI SIMULATOR · AMD + NVIDIA + PROJECT MANDY HUB" /></label>
+                  <label class="hidden">Home Hero Kicker <input type="text" id="custHeroKicker" class="grey-input rect-sm" placeholder="MIAMI SIMULATOR · AMD + NVIDIA" /></label>
                   <label class="hidden">Home Hero Tagline (Optional) <input type="text" id="custHeroTagline" class="grey-input rect-sm" placeholder="Custom tagline shown under the Home Hero title..." /></label>
                 </div>
               </div>
@@ -1559,7 +1530,7 @@
                   <div style="border-top:1px solid var(--border-subtle);padding-top:10px;margin-top:4px;">
                     <strong style="font-size:12px;">Quick Shortcuts</strong> <span class="muted" style="font-size:11px;">(type their name in the search bar or press Ctrl+K)</span>
                     <div class="combiner-bar" style="margin-top:6px;">
-                      <input type="text" id="custShortcutLabel" class="grey-input rect-sm" style="flex:1;" placeholder="Shortcut label (e.g. ★ Project Mandy)" />
+                      <input type="text" id="custShortcutLabel" class="grey-input rect-sm" style="flex:1;" placeholder="Shortcut label (e.g. Mods)" />
                       <select id="custShortcutTarget" class="grey-input rect-sm">
                         <option value="tab:repositories">Tab: Repositories</option>
                         <option value="tab:mods">Tab: Mods</option>
@@ -1803,98 +1774,105 @@
   <!-- First-run Setup Wizard (logic in ui/guide.js) -->
   <div class="modal hidden" id="setupWizardModal" role="dialog" aria-modal="true" aria-labelledby="gwTitle">
     <div class="modal-card grey-card gw-card">
-      <div class="card-head"><span id="gwTitle">⚙ SET UP VICEDECK</span><button class="win-ctl" id="gwCloseBtn" type="button" aria-label="Close setup">✕</button></div>
+      <div class="card-head"><span id="gwTitle">SET UP VICEDECK</span><button class="win-ctl" id="gwCloseBtn" type="button" aria-label="Close setup">✕</button></div>
       <div class="modal-body form-stack">
         <ol class="wizard-steps-bar gw-steps" id="gwSteps" aria-label="Setup steps">
-          <li><button type="button" class="wizard-step-pill active" data-gwstep="1">1. Game &amp; folders</button></li>
-          <li><button type="button" class="wizard-step-pill" data-gwstep="2">2. GPU &amp; display</button></li>
-          <li><button type="button" class="wizard-step-pill" data-gwstep="3">3. Get a runtime</button></li>
-          <li><button type="button" class="wizard-step-pill" data-gwstep="4">4. Preflight &amp; play</button></li>
+          <li><button type="button" class="wizard-step-pill active" data-gwstep="1">1. Your game</button></li>
+          <li><button type="button" class="wizard-step-pill" data-gwstep="2">2. Game engine</button></li>
+          <li><button type="button" class="wizard-step-pill" data-gwstep="3">3. Play</button></li>
         </ol>
         <div class="gw-progress" aria-hidden="true"><div id="gwProgressFill"></div></div>
 
         <section id="gwPane1" class="gw-pane" aria-labelledby="gwH1">
-          <h3 id="gwH1">Where is the game?</h3>
-          <p class="gw-explain">ViceDeck does not include the game. Point it at the game's executable so PLAY knows what to start. Paths stay on this PC; nothing is uploaded.</p>
-          <label for="gwGameExe">Game executable (.exe)</label>
-          <div class="path-browse-row">
-            <input type="text" id="gwGameExe" class="grey-input rect-sm" style="flex:1;" placeholder="C:\Games\Miami Simulator\MiamiSimulator.exe" autocomplete="off" spellcheck="false" />
-            <button class="raised-btn raised-xs" id="gwBrowseExeBtn" type="button">Browse...</button>
-            <button class="raised-btn raised-xs" id="gwFindExeBtn" type="button" title="Looks in the usual Steam, Xbox app, Epic, Downloads and Desktop folders. Read-only.">Find it for me</button>
+          <h3 id="gwH1">Where is your game?</h3>
+          <p class="gw-explain">ViceDeck doesn't come with the game. Show it where the game is and it handles the rest.</p>
+          <div class="gw-big-actions">
+            <button class="raised-btn raised-play-sm" id="gwFindExeBtn" type="button" title="Looks in the usual Steam, Xbox app, Epic, Downloads and Desktop folders. Read-only.">Find it for me</button>
+            <button class="raised-btn raised-sm" id="gwBrowseExeBtn" type="button">Choose the file myself...</button>
           </div>
           <div class="gw-status" id="gwExeStatus" role="status" aria-live="polite"></div>
-          <div class="gw-sugs hidden" id="gwExeSuggest" aria-label="Executables found nearby"></div>
-          <label for="gwWorkspaceDir">Workspace folder</label>
-          <div class="path-browse-row">
-            <input type="text" id="gwWorkspaceDir" class="grey-input rect-sm" style="flex:1;" />
-            <button class="raised-btn raised-xs" id="gwBrowseWsBtn" type="button">Browse...</button>
-            <button class="raised-btn raised-xs" id="gwInitWsBtn" type="button">Create folders</button>
-          </div>
-          <p class="gw-hint">The workspace holds runtimes, mods, save checkpoints and shader caches. The default <code>./workspace</code> next to ViceDeck is fine for most people.</p>
-        </section>
-
-        <section id="gwPane2" class="gw-pane hidden" aria-labelledby="gwH2">
-          <h3 id="gwH2">Your graphics card</h3>
-          <p class="gw-explain">A preset is a bundle of graphics settings (internal resolution, upscaler, texture memory, FPS cap). We picked one for the card we detected; you can change it later from the footer PROFILE menu.</p>
-          <div class="gw-gpu" id="gwGpuBox">Detecting GPU...</div>
-          <div class="gw-why" id="gwPresetWhy"></div>
-          <label for="gwPresetSel">Preset</label>
-          <select id="gwPresetSel" class="grey-input"></select>
-          <div class="two-col">
-            <label>ViceDeck window
-              <select id="gwWindowModeSel" class="grey-input">
-                <option value="auto">App window (recommended)</option>
-                <option value="browser">System browser + mini controller</option>
-                <option value="tray">Tray only</option>
-              </select>
-            </label>
-            <label>Game display
-              <select id="gwDisplayModeSel" class="grey-input">
-                <option value="windowed">Windowed (1280×720), easiest to debug</option>
-                <option value="borderless">Borderless window</option>
-                <option value="fullscreen">Fullscreen</option>
-              </select>
-            </label>
-          </div>
+          <div class="gw-sugs hidden" id="gwExeSuggest" aria-label="Copies of the game found"></div>
+          <details class="gw-adv"><summary>Type the path instead, or change where ViceDeck keeps its files</summary>
+            <label for="gwGameExe">Game file (.exe)</label>
+            <input type="text" id="gwGameExe" class="grey-input rect-sm" placeholder="C:\Games\Miami Simulator\MiamiSimulator.exe" autocomplete="off" spellcheck="false" />
+            <label for="gwWorkspaceDir">ViceDeck's files folder</label>
+            <div class="path-browse-row">
+              <input type="text" id="gwWorkspaceDir" class="grey-input rect-sm" style="flex:1;" />
+              <button class="raised-btn raised-xs" id="gwBrowseWsBtn" type="button">Browse...</button>
+              <button class="raised-btn raised-xs" id="gwInitWsBtn" type="button">Create folders</button>
+            </div>
+            <p class="gw-hint">Holds downloaded game engines, mods and save backups. The default next to ViceDeck is fine.</p>
+          </details>
         </section>
 
         <section id="gwPane3" class="gw-pane hidden" aria-labelledby="gwH3">
-          <h3 id="gwH3">Get a runtime</h3>
-          <p class="gw-explain">A runtime is the community program that actually runs the game on PC. Runtimes are grouped by code family; we mark one recommended per GPU vendor. <strong>Download release</strong> grabs a prebuilt binary (fastest, if the project publishes releases). <strong>Clone &amp; build</strong> fetches the source with Git and compiles it.</p>
-          <div class="gw-tools muted" id="gwToolsLine"></div>
-          <div class="gw-runtimes" id="gwRuntimeList" role="radiogroup" aria-label="Runtimes"></div>
+          <h3 id="gwH3">Get the game engine</h3>
+          <p class="gw-explain">The game engine is the free community program that runs the game on PC. We picked the best one for your computer.</p>
+          <div class="gw-pick" id="gwPickCard"></div>
           <div class="gw-job hidden" id="gwJobPanel">
             <div class="gw-job-head"><strong id="gwJobTitle" role="status" aria-live="polite"></strong><button class="raised-btn raised-xs gw-cancel hidden" id="gwJobCancelBtn" type="button">Cancel</button></div>
             <div class="gw-job-track"><div class="gw-job-bar indeterminate" id="gwJobBar"></div></div>
-            <pre class="gw-job-log" id="gwJobLog" aria-label="Job log"></pre>
+            <pre class="gw-job-log" id="gwJobLog" aria-label="Details"></pre>
           </div>
-          <details class="gw-extra"><summary>Optional starter mods (config templates)</summary>
-            <label class="check-row"><input type="checkbox" id="gwInstallCoopChk" /> Stage <strong>MiamiNet P2P Co-Op Bridge</strong> config</label>
-            <label class="check-row"><input type="checkbox" id="gwInstallAsiChk" /> Stage <strong>Ultimate ASI Loader Bridge</strong> folder layout</label>
+          <details class="gw-adv" id="gwMoreEngines"><summary>Pick a different engine, or use one already on this PC</summary>
+            <div class="gw-tools muted" id="gwToolsLine"></div>
+            <div class="gw-runtimes" id="gwRuntimeList" role="radiogroup" aria-label="Game engines"></div>
           </details>
-          <button class="raised-btn raised-xs gw-skip-link" id="gwSkipRuntimeBtn" type="button">Skip for now, I will get a runtime later →</button>
+          <details class="gw-adv"><summary>Graphics settings (already set for your graphics card)</summary>
+            <section id="gwPane2" aria-labelledby="gwH2">
+              <h4 id="gwH2" class="sr-only">Graphics</h4>
+              <div class="gw-gpu" id="gwGpuBox">Detecting your graphics card...</div>
+              <div class="gw-why" id="gwPresetWhy"></div>
+              <label for="gwPresetSel">Graphics profile</label>
+              <select id="gwPresetSel" class="grey-input"></select>
+              <div class="two-col">
+                <label>ViceDeck window
+                  <select id="gwWindowModeSel" class="grey-input">
+                    <option value="auto">Its own window (recommended)</option>
+                    <option value="browser">My web browser</option>
+                    <option value="tray">Tray icon only</option>
+                  </select>
+                </label>
+                <label>Game window
+                  <select id="gwDisplayModeSel" class="grey-input">
+                    <option value="windowed">Window (1280×720)</option>
+                    <option value="borderless">Borderless window</option>
+                    <option value="fullscreen">Full screen</option>
+                  </select>
+                </label>
+              </div>
+            </section>
+            <details class="gw-extra"><summary>Optional starter mods</summary>
+              <label class="check-row"><input type="checkbox" id="gwInstallCoopChk" /> Set up <strong>MiamiNet P2P Co-Op Bridge</strong> config</label>
+              <label class="check-row"><input type="checkbox" id="gwInstallAsiChk" /> Set up <strong>Ultimate ASI Loader Bridge</strong> folders</label>
+            </details>
+          </details>
+          <button class="raised-btn raised-xs gw-skip-link" id="gwSkipRuntimeBtn" type="button">Skip for now</button>
         </section>
 
         <section id="gwPane4" class="gw-pane hidden" aria-labelledby="gwH4">
-          <h3 id="gwH4">Preflight</h3>
-          <p class="gw-explain">A quick check of everything PLAY needs. <em>Needed</em> items block PLAY; <em>optional</em> ones only help performance or building.</p>
-          <div class="gw-preflight" id="gwPreflight"></div>
+          <h3 id="gwH4">Ready check</h3>
           <div class="gw-status" id="gwReadyLine" role="status" aria-live="polite"></div>
+          <div class="gw-preflight" id="gwPreflightMust"></div>
           <div class="gw-final">
-            <button class="raised-btn raised-play-sm" id="gwPlayBtn" type="button">▶ Play</button>
-            <button class="raised-btn raised-sm" id="gwModsBtn" type="button">Open Mods</button>
-            <button class="raised-btn raised-sm" id="gwTourBtn" type="button">Take the tour</button>
-            <button class="raised-btn raised-xs" id="gwRecheckBtn" type="button">Re-check</button>
+            <button class="raised-btn raised-play-sm gw-play-big" id="gwPlayBtn" type="button">▶ Play</button>
           </div>
-          <p class="gw-hint">Staying current: when a new ViceDeck version is ready, the top-bar button turns into <strong>Restart to Update</strong>. It keeps your settings, workspace and secrets, shows each step, rolls back by itself if the new version fails its health check, and offers Roll back for 10 minutes. No GitHub access? Set a Local / LAN update feed in Settings &rarr; App.</p>
+          <details class="gw-adv"><summary>All checks and extras</summary>
+            <div class="gw-preflight" id="gwPreflight"></div>
+            <div class="gw-final">
+              <button class="raised-btn raised-xs" id="gwRecheckBtn" type="button">Check again</button>
+              <button class="raised-btn raised-xs" id="gwModsBtn" type="button">Open Mods</button>
+              <button class="raised-btn raised-xs" id="gwTourBtn" type="button">Take the tour</button>
+            </div>
+          </details>
         </section>
       </div>
       <div class="modal-foot">
-        <button class="raised-btn raised-sm" id="gwSkipAllBtn" type="button">Skip setup</button>
+        <button class="raised-btn raised-xs" id="gwSkipAllBtn" type="button">Skip setup</button>
         <span style="flex:1"></span>
         <button class="raised-btn raised-sm hidden" id="gwBackBtn" type="button">← Back</button>
         <button class="raised-btn raised-play-sm" id="gwNextBtn" type="button">Next →</button>
-        <button class="raised-btn raised-play-sm hidden" id="gwFinishBtn" type="button">✓ Finish setup</button>
+        <button class="raised-btn raised-sm hidden" id="gwFinishBtn" type="button">Close</button>
       </div>
     </div>
   </div>

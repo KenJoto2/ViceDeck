@@ -1,6 +1,6 @@
 /* ViceDeck guide layer (loaded after app.js).
  *
- * - Setup wizard: a 4-step guided flow that ends ready to PLAY (exe check, GPU preset, get a runtime, preflight).
+ * - Setup wizard: a 3-step guided flow that ends ready to PLAY (find the game, get the recommended game engine, ready check).
  * - Guided tour: spotlight overlay over the main areas, restartable from Guide and Settings.
  * - Guide tab: rendered from the structured GUIDE_SECTIONS below (GUIDE.md is the long-form version).
  * - Messages tab: mesh status, trusted vs discovered peers, connection test and per-message delivery badges.
@@ -73,7 +73,7 @@
     },
     {
       id: "g-play", nav: "Playing & runtimes", title: "2. PLAYING: RUNTIMES, PRESETS & THE LAUNCH GUARD",
-      actions: [{ label: "Get a runtime (wizard step 3)", act: "wizard3" }, { label: "Open Repositories", act: "tab:repositories" }],
+      actions: [{ label: "Get the game engine (setup step 2)", act: "wizard3" }, { label: "Open Repositories", act: "tab:repositories" }],
       blocks: [
         { p: "ViceDeck does not ship the game or a runtime. A <strong>runtime</strong> is the community program that actually runs the game on PC (VIctory, Leonida/Mandy, Xbox2Windows, ...). PLAY starts the active runtime with your game exe, preset and mods." },
         { ul: [
@@ -270,7 +270,7 @@
   function runAction(act) {
     if (!act || act === "noop") return;
     if (act === "wizard") return openWizard();
-    if (act === "wizard3") return openWizard(3);
+    if (act === "wizard3") return openWizard(2);
     if (act === "tour") return startTour();
     if (act.startsWith("tab:")) return gotoTab(act.slice(4));
     if (act.startsWith("settings:")) {
@@ -308,7 +308,11 @@
     if (e.target?.id === "gwGpuVram") sendGpuHint(WZ.guide?.gpu?.hint?.vendor || "");
   });
 
-  async function openWizard(startStep = 1) {
+  // Steps: 1 = your game, 2 = game engine (+ graphics), 3 = ready check. Older callers pass 3 for the engine and 4 for preflight.
+  const LEGACY_STEP = { 1: 1, 2: 2, 3: 2, 4: 3 };
+  const PANE_OF = { 1: 1, 2: 3, 3: 4 };
+  async function openWizard(startStep = 1, legacy = true) {
+    if (legacy) startStep = LEGACY_STEP[Number(startStep)] || 1;
     const modal = byId("setupWizardModal");
     if (!modal || !byId("gwPane1")) return;
     if (!STATE?.config && typeof refreshState === "function") await refreshState();
@@ -342,10 +346,10 @@
 
   function goStep(n) {
     const prev = WZ.step;
-    WZ.step = Math.max(1, Math.min(4, n));
-    if (prev !== WZ.step) byId("toastBox")?.classList.add("hidden"); // a step's toast never lingers over the next one
-    [1, 2, 3, 4].forEach((i) => {
-      byId(`gwPane${i}`)?.classList.toggle("hidden", i !== WZ.step);
+    WZ.step = Math.max(1, Math.min(3, n));
+    if (prev !== WZ.step) { byId("toastBox")?.classList.add("hidden"); wizardError(""); }
+    [1, 3, 4].forEach((pane) => byId(`gwPane${pane}`)?.classList.toggle("hidden", pane !== PANE_OF[WZ.step]));
+    [1, 2, 3].forEach((i) => {
       const pill = document.querySelector(`#gwSteps [data-gwstep="${i}"]`);
       if (pill) {
         pill.classList.toggle("active", i === WZ.step);
@@ -353,17 +357,25 @@
         pill.setAttribute("aria-current", i === WZ.step ? "step" : "false");
       }
     });
-    const fill = byId("gwProgressFill"); if (fill) fill.style.width = `${(WZ.step - 1) * 33.34}%`;
+    const fill = byId("gwProgressFill"); if (fill) fill.style.width = `${(WZ.step - 1) * 50}%`;
     byId("gwBackBtn")?.classList.toggle("hidden", WZ.step === 1);
-    byId("gwNextBtn")?.classList.toggle("hidden", WZ.step === 4);
-    byId("gwFinishBtn")?.classList.toggle("hidden", WZ.step !== 4);
-    const next = byId("gwNextBtn");
-    if (next) next.textContent = WZ.step === 3 ? "Next: preflight →" : "Next →";
-    if (WZ.step === 3) renderRuntimeStep();
-    if (WZ.step === 4) renderPreflightStep();
-    const pane = byId(`gwPane${WZ.step}`);
-    const first = pane?.querySelector("input, select, button");
+    byId("gwNextBtn")?.classList.toggle("hidden", WZ.step === 3);
+    byId("gwFinishBtn")?.classList.toggle("hidden", WZ.step !== 3);
+    if (WZ.step === 2) renderRuntimeStep();
+    updateNextLabel();
+    if (WZ.step === 3) renderPreflightStep();
+    const pane = byId(`gwPane${PANE_OF[WZ.step]}`);
+    const first = pane?.querySelector(".raised-play-sm, input, select, button");
     setTimeout(() => (first || byId("gwNextBtn"))?.focus?.(), 30);
+  }
+
+  function selectedRt() {
+    return (WZ.guide?.runtimes?.families || []).flatMap((f) => f.runtimes).find((r) => r.id === WZ.selectedRuntime) || null;
+  }
+  function updateNextLabel() {
+    const next = byId("gwNextBtn"); if (!next || next.disabled) return;
+    const rt = selectedRt();
+    next.textContent = WZ.step === 2 && rt && !rt.exe_exists && rt.downloadable ? "Download and continue →" : "Next →";
   }
 
   // ----- Step 1: live exe validation --------------------------------------
@@ -422,7 +434,7 @@
   function renderRuntimeStep() {
     const g = WZ.guide; const list = byId("gwRuntimeList"); if (!list) return;
     const tools = g?.tools || {};
-    byId("gwToolsLine").innerHTML = `Git: <strong class="${tools.git ? "gw-okc" : "gw-badc"}">${tools.git ? "found" : "missing"}</strong> (needed to clone) · Rust/cargo: <strong class="${tools.cargo ? "gw-okc" : "gw-warnc"}">${tools.cargo ? "found" : "not found"}</strong> (only to build VIctory-family runtimes)`
+    byId("gwToolsLine").innerHTML = `For building from source only: Git <strong class="${tools.git ? "gw-okc" : "gw-badc"}">${tools.git ? "found" : "missing"}</strong> · Rust <strong class="${tools.cargo ? "gw-okc" : "gw-warnc"}">${tools.cargo ? "found" : "not found"}</strong>`
       + (g?.controllers?.hint ? `<div class="gw-warnc">${h(g.controllers.hint)}</div>` : "");
     if (!g?.runtimes?.families?.length) { list.innerHTML = `<div class="muted">No runtimes in your config.</div>`; return; }
     const rec = g.runtimes.recommended || {};
@@ -430,25 +442,45 @@
     const all = g.runtimes.families.flatMap((f) => f.runtimes);
     const cur = all.find((r) => r.id === WZ.selectedRuntime);
     // First run: if the configured runtime is not installed, preselect the best match for this GPU.
-    if (!cur || (!cur.exe_exists && STATE?.config?.setup_completed === false && !WZ.job)) WZ.selectedRuntime = forYou || WZ.selectedRuntime || "";
+    const forYouRt = all.find((r) => r.id === forYou);
+    if (!WZ.job && !WZ.userPicked && (!cur || (!cur.exe_exists && (forYouRt?.exe_exists || forYouRt?.downloadable)))) WZ.selectedRuntime = forYou || WZ.selectedRuntime || "";
+    renderPickCard(g);
     const recFor = (id) => Object.entries(rec).filter(([, rid]) => rid === id).map(([v]) => VENDOR_LABEL[v] || v);
     list.innerHTML = g.runtimes.families.map((fam) => `
-      <fieldset class="gw-family"><legend>Family: ${h(fam.family)}${fam.family === "isolated" ? " (GPL-2.0, standalone only)" : ""}</legend>
+      <fieldset class="gw-family"><legend>${h(fam.family)} engines${fam.family === "isolated" ? " (separate code family)" : ""}</legend>
       ${fam.runtimes.map((rt) => {
         const recs = recFor(rt.id);
-        const status = rt.exe_exists ? `<span class="gw-chip gw-chip-ok">ready to play</span>` : rt.repo_exists ? `<span class="gw-chip">source cloned, not built</span>` : `<span class="gw-chip gw-chip-dim">not installed</span>`;
+        const status = rt.exe_exists ? `<span class="gw-chip gw-chip-ok">installed</span>` : rt.repo_exists ? `<span class="gw-chip">source only, not built</span>` : rt.downloadable ? `<span class="gw-chip gw-chip-dim">download</span>` : `<span class="gw-chip gw-chip-dim">build from source</span>`;
         return `<div class="gw-rt${rt.id === WZ.selectedRuntime ? " selected" : ""}${rt.id === forYou ? " for-you" : ""}">
           <label class="gw-rt-main"><input type="radio" name="gwRuntime" value="${h(rt.id)}" ${rt.id === WZ.selectedRuntime ? "checked" : ""} />
             <span><strong>${h(rt.name)}</strong> ${recs.length ? `<span class="gw-chip gw-chip-rec">recommended for ${h(recs.join(" / "))}</span>` : ""} ${rt.id === forYou ? `<span class="gw-chip gw-chip-you">${g.gpu?.detected === false && !g.gpu?.hint?.vendor ? "safe start (GPU not detected)" : "best match for your GPU"}</span>` : ""} ${status}
             <span class="muted gw-rt-meta">${h(rt.upstream)} · ${h(rt.license || "license ?")}${rt.notes ? ` · ${h(rt.notes)}` : ""}</span></span></label>
           <div class="gw-rt-actions">
-            <button type="button" class="raised-btn raised-xs" data-gw-dl="${h(rt.id)}">⬇ Download release</button>
+            <button type="button" class="raised-btn raised-xs" data-gw-dl="${h(rt.id)}" ${rt.downloadable ? "" : "disabled title=\"No ready-made download\""}>⬇ Download</button>
             <button type="button" class="raised-btn raised-xs" data-gw-build="${h(rt.id)}" ${tools.git ? "" : "disabled title=\"Install Git first\""}>${rt.has_build ? "Clone &amp; build" : "Clone source"}</button>
           </div></div>`;
       }).join("")}</fieldset>`).join("") + `
-      <div class="gw-local-line">Already have a runtime repo, build folder or .zip on this PC (VIctory, KLBF Lab, Mandy, any fork)?
+      <div class="gw-local-line">Already have an engine folder or .zip on this PC?
         <button type="button" class="raised-btn raised-xs" data-gw-local="1">📁 Use a folder I already have</button>
         <button type="button" class="raised-btn raised-xs" data-gw-local="find">🔎 Find them for me</button></div>`;
+  }
+
+  function renderPickCard(g) {
+    const box = byId("gwPickCard"); if (!box) return;
+    const rt = selectedRt();
+    const gpu = g?.gpu?.name ? h(g.gpu.name) : "your computer";
+    if (!rt) { box.innerHTML = `<div class="gw-status gw-warn"><span class="gw-ico">!</span><span>No game engine is listed. Open "Pick a different engine" below.</span></div>`; return; }
+    const name = h(String(rt.name).replace(/\s*\(.*\)\s*$/, "")) || h(rt.id);
+    const state = rt.exe_exists
+      ? `<div class="gw-pick-state ok">✓ Installed and ready</div>`
+      : rt.downloadable
+        ? `<button type="button" class="raised-btn raised-play-sm gw-pick-btn" data-gw-dl="${h(rt.id)}">⬇ Download and set up</button><div class="muted gw-pick-note">Free download from the project's GitHub page. Takes a minute or two.</div>`
+        : `<div class="gw-pick-state warn">This one has no ready-made download. Pick one marked "download" below, or build it from source.</div>`;
+    box.innerHTML = `<div class="gw-pick-card${rt.exe_exists ? " ready" : ""}">
+      <div class="gw-pick-kicker">${rt.id === g?.runtimes?.for_you ? `Best match for ${gpu}` : "Your choice"}</div>
+      <div class="gw-pick-name">${name}</div>
+      <div class="muted gw-pick-meta">by ${h(rt.upstream || "the community")}${rt.license ? ` · ${h(rt.license)}` : ""}</div>
+      ${state}</div>`;
   }
 
   function jobUI(show) {
@@ -472,29 +504,42 @@
   }
 
   async function startDownload(rid) {
+    if (WZ.downloading) return false;
+    WZ.downloading = true;
+    document.querySelectorAll("[data-gw-dl], #gwNextBtn").forEach((b) => { b.disabled = true; });
+    try { return await doDownload(rid); } finally {
+      WZ.downloading = false;
+      document.querySelectorAll("[data-gw-dl], #gwNextBtn").forEach((b) => { b.disabled = false; });
+      updateNextLabel();
+    }
+  }
+  async function doDownload(rid) {
+    const rtName = String(selectedRt()?.name || rid).replace(/\s*\(.*\)\s*$/, "");
     jobUI(true); byId("gwJobLog").textContent = ""; byId("gwJobCancelBtn").classList.add("hidden");
-    setJobTitle(`Downloading the latest release of ${rid}...`, "running"); setJobProgress(null);
+    setJobTitle(`Downloading ${rtName}... this can take a minute or two.`, "running"); setJobProgress(null);
     const r = await api("/api/runtime/download-release", "POST", { runtime_id: rid });
     setJobProgress(100);
     if (r.ok) {
-      setJobTitle(`Downloaded ${r.tag || r.release_tag || "release"} for ${rid}.`, "ok");
+      setJobTitle(`✓ ${rtName} is installed (${r.tag || r.release_tag || "latest"}).`, "ok");
       (r.notes || []).forEach((n) => jobLog(n));
       jobLog(r.message || `Saved to ${r.path || "workspace/runtimes/" + rid + "/release-bin/"}`);
       WZ.selectedRuntime = rid;
       await api("/api/settings", "POST", { active_runtime: rid });
       await loadSetupGuide(); renderRuntimeStep();
+      return true;
     } else {
-      setJobTitle("No download for this runtime", "error");
+      setJobTitle(`Couldn't download ${rtName}`, "error");
       jobLog(r.error || "Unknown error");
       if (window.vdOfferDownloadAlternative && ["no_release", "no_windows_asset", "no_exe", "no_repo"].includes(r.kind)) {
         jobLog("Checking the other runtimes for one with a ready-made download...");
         if (await window.vdOfferDownloadAlternative(rid, r)) {
-          setJobTitle("Switched to a runtime with a download.", "ok");
+          setJobTitle("Switched to an engine that has a download.", "ok");
           await loadSetupGuide(); renderRuntimeStep();
-          return;
+          return false;
         }
       }
-      jobLog(r.hint ? `Next step: ${r.hint}` : "Tip: if this runtime publishes no releases, use \"Clone & build\" instead, or skip for now.");
+      jobLog(r.hint ? `Next step: ${r.hint}` : "Try another engine under \"Pick a different engine\", or skip for now.");
+      return false;
     }
   }
 
@@ -553,9 +598,9 @@
 
   // ----- Step 4: preflight with fix-it links ------------------------------
   const FIX = {
-    game_exe: { label: "Set game path", run: () => goStep(1) },
+    game_exe: { label: "Find the game", run: () => goStep(1) },
     workspace: { label: "Create folders", run: async () => { await api("/api/workspace/init", "POST", {}); renderPreflightStep(); } },
-    runtime_bin: { label: "Get a runtime", run: () => goStep(3) },
+    runtime_bin: { label: "Get the game engine", run: () => goStep(2) },
     git: { label: "Get Git", href: "https://git-scm.com/download/win" },
     cargo: { label: "Get Rust (optional)", href: "https://rustup.rs/" },
     python: { label: "Get Python", href: "https://www.python.org/downloads/" },
@@ -565,7 +610,9 @@
 
   async function renderPreflightStep() {
     const box = byId("gwPreflight"); if (!box) return;
-    box.innerHTML = `<div class="muted">Running checks...</div>`;
+    const mustBox = byId("gwPreflightMust");
+    box.innerHTML = `<div class="muted">Checking...</div>`;
+    if (mustBox) mustBox.innerHTML = `<div class="muted">Checking...</div>`;
     const pf = await api("/api/preflight");
     if (!pf?.ok) { box.innerHTML = `<div class="gw-status gw-error">${h(pf?.error || "Preflight failed")}</div>`; return; }
     const checks = pf.checks || [];
@@ -578,17 +625,22 @@
         <div class="gw-pf-text"><strong>${h(c.label)}</strong><span class="muted">${h(c.detail || "")}</span>${!c.ok && c.fix_hint ? `<code>${h(c.fix_hint)}</code>` : ""}</div>
         <span class="gw-pf-state">${c.ok ? "OK" : must.includes(c.id) ? "NEEDED" : "OPTIONAL"}</span>${fixBtn}</div>`;
     }).join("");
-    box.querySelectorAll("[data-gw-fix]").forEach((b) => b.addEventListener("click", async () => {
+    if (mustBox) {
+      mustBox.innerHTML = blocking.map((c) => `<div class="gw-pf-row bad"><span class="gw-pf-dot" aria-hidden="true"></span>
+        <div class="gw-pf-text"><strong>${h(c.id === "runtime_bin" ? "The game engine isn't installed yet" : c.id === "game_exe" ? "ViceDeck doesn't know where the game is" : c.label)}</strong></div>
+        <button type="button" class="raised-btn raised-sm" data-gw-fix="${checks.indexOf(c)}">${h(FIX[c.id]?.label || "Fix")}</button></div>`).join("");
+    }
+    [box, mustBox].filter(Boolean).forEach((el) => el.querySelectorAll("[data-gw-fix]").forEach((b) => b.addEventListener("click", async () => {
       const c = checks[Number(b.dataset.gwFix)]; const fix = FIX[c.id];
       if (fix?.run) return fix.run();
       try { await navigator.clipboard.writeText(c.fix_hint); toast("Fix command copied. Run it in an admin terminal."); } catch (_) { toast(c.fix_hint); }
-    }));
+    })));
     const ready = byId("gwReadyLine");
     if (ready) {
       ready.className = `gw-status ${blocking.length ? "gw-warn" : "gw-ok"}`;
       ready.innerHTML = blocking.length
-        ? `<span class="gw-ico">!</span><span>Almost there: ${blocking.map((c) => h(c.label)).join(" and ")} still needed before PLAY works. Use the buttons above, or finish now and do it later.</span>`
-        : `<span class="gw-ico">✓</span><span>Ready to play. Optional items can wait.</span>`;
+        ? `<span class="gw-ico">!</span><span>Almost there. Fix ${blocking.length === 1 ? "this" : "these"} and PLAY will work:</span>`
+        : `<span class="gw-ico">✓</span><span>All set. Press Play.</span>`;
     }
     byId("gwPlayBtn")?.toggleAttribute("disabled", blocking.length > 0 && !PAGES_MODE);
   }
@@ -660,13 +712,19 @@
           const dm = byId("gwDisplayModeSel").value;
           const body = { display_mode: dm, fullscreen: dm === "fullscreen", app_prefs: { ...(STATE?.config?.app_prefs || {}), window_mode: byId("gwWindowModeSel").value } };
           if (byId("gwPresetSel").value) body.active_preset = byId("gwPresetSel").value;
+          if (WZ.selectedRuntime) body.active_runtime = WZ.selectedRuntime;
           saves.push(api("/api/settings", "POST", body));
-        } else if (from === 3) {
-          if (WZ.selectedRuntime) saves.push(api("/api/settings", "POST", { active_runtime: WZ.selectedRuntime }));
           if (byId("gwInstallCoopChk")?.checked) saves.push(api("/api/mods/warehouse/install", "POST", { id: "mp_p2p_coop_bridge" }));
           if (byId("gwInstallAsiChk")?.checked) saves.push(api("/api/mods/warehouse/install", "POST", { id: "loader_ultimate_asi" }));
         }
         const results = await withTimeout(Promise.all(saves), 15000);
+        // Step 2 ends with an installed engine: "Download and continue" downloads the picked one first.
+        const rt = from === 2 ? selectedRt() : null;
+        if (rt && !rt.exe_exists && rt.downloadable && !results.find((r) => !r || r.ok === false)) {
+          btn.textContent = "Downloading...";
+          const ok = await startDownload(rt.id);
+          if (!ok) { wizardError("The download didn't finish, so nothing is installed yet. Try again, pick another engine below, or press Skip for now."); return; }
+        }
         const bad = results.find((r) => !r || r.ok === false);
         if (bad) {
           wizardError(bad.error === "timeout" || /Failed to fetch|Connection|NetworkError/i.test(String(bad.error || ""))
@@ -681,11 +739,12 @@
       } finally {
         btn.disabled = false;
         if (WZ.step === from) btn.textContent = label;
+        updateNextLabel();
       }
     });
-    byId("gwSkipRuntimeBtn").addEventListener("click", () => goStep(4));
+    byId("gwSkipRuntimeBtn").addEventListener("click", () => goStep(3));
     byId("gwRuntimeList").addEventListener("change", (e) => {
-      if (e.target.name === "gwRuntime") { WZ.selectedRuntime = e.target.value; byId("gwRuntimeList").querySelectorAll(".gw-rt").forEach((row) => row.classList.toggle("selected", row.querySelector("input")?.value === WZ.selectedRuntime)); }
+      if (e.target.name === "gwRuntime") { WZ.selectedRuntime = e.target.value; WZ.userPicked = true; renderPickCard(WZ.guide); updateNextLabel(); byId("gwRuntimeList").querySelectorAll(".gw-rt").forEach((row) => row.classList.toggle("selected", row.querySelector("input")?.value === WZ.selectedRuntime)); }
     });
     byId("gwRuntimeList").addEventListener("click", (e) => {
       const loc = e.target.closest("[data-gw-local]");
@@ -694,13 +753,19 @@
         return;
       }
       const dl = e.target.closest("[data-gw-dl]"); const bd = e.target.closest("[data-gw-build]");
+      if (dl) { WZ.selectedRuntime = dl.dataset.gwDl; WZ.userPicked = true; }
       if (WZ.job && (dl || bd)) { toast("A clone/build is already running. Cancel it first."); return; }
       if (dl) startDownload(dl.dataset.gwDl);
       if (bd) startCloneBuild(bd.dataset.gwBuild);
     });
     byId("gwJobCancelBtn").addEventListener("click", cancelJob);
+    byId("gwPickCard")?.addEventListener("click", (e) => {
+      const dl = e.target.closest("[data-gw-dl]"); if (!dl) return;
+      if (WZ.job) { toast("A build is already running. Cancel it first."); return; }
+      startDownload(dl.dataset.gwDl);
+    });
     byId("gwRecheckBtn").addEventListener("click", renderPreflightStep);
-    byId("gwFinishBtn").addEventListener("click", async () => { await completeSetup(); toast("Setup complete."); });
+    byId("gwFinishBtn").addEventListener("click", async () => { await completeSetup(); });
     byId("gwPlayBtn").addEventListener("click", async () => { await completeSetup(); byId("footerPlayBtn")?.click(); });
     byId("gwModsBtn").addEventListener("click", async () => { await completeSetup(); gotoTab("mods"); });
     byId("gwTourBtn").addEventListener("click", async () => { await completeSetup(); startTour(); });

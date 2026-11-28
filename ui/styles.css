@@ -1289,3 +1289,50 @@ body.density-compact .nav-item { height: 31px; padding: 0 8px 0 11px; font-size:
   .sidebar .nav-item > span:not(.nav-ico) { display: none; }
   .topbar .mono-stat { display: none; }
 }
+
+/* Phase 11: Repositories, one clear column. Header actions, section tabs, then the list. */
+.repo-v2 .repo-head { margin-bottom: 10px; }
+.repo-v2 .repo-head h2 { font-size: 22px; }
+.repo-v2 .repo-tabs { margin: 0 0 14px; align-self: flex-start; }
+.repo-v2 .repo-tabs .seg-btn { padding: 0 16px; min-height: 34px; font-size: 13px; }
+.repo-v2 .grey-card { margin-bottom: 14px; }
+.repo-v2 .card-head > span:first-child { text-transform: none; letter-spacing: 0; font-size: 14px; }
+.repo-add-card .repo-add-body { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px 14px; border: 0; background: transparent; }
+.repo-add-label { font-size: 12.5px; color: var(--text-muted); font-weight: 600; }
+.repo-add-card textarea { resize: vertical; font-family: Consolas, monospace; font-size: 12px; min-height: 64px; }
+.repo-add-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.repo-add-row .check-row { font-size: 12px; color: var(--text-muted); display: inline-flex; gap: 5px; align-items: center; }
+.repo-add-more > summary { cursor: pointer; font-size: 12px; color: var(--text-subtle); margin-top: 4px; }
+.repo-add-more[open] > summary { margin-bottom: 8px; }
+.repo-list-card { padding-bottom: 0; }
+.repo-list-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px 6px; flex-wrap: wrap; }
+.repo-filter { flex-wrap: wrap; }
+.repo-v2 .repo-table-wrap { max-height: min(56vh, 560px); }
+.repo-bulk-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-top: 1px solid var(--border-subtle); font-size: 12px; }
+.repo-bulk-bar select { max-width: 200px; }
+.repo-v2 .repo-community { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border-radius: 12px; }
+.repo-v2 .repo-community .community-strip-text { font-size: 12.5px; color: var(--text-muted); }
+.repo-v2 .repo-community .check-row { font-size: 11px; display: inline-flex; align-items: center; gap: 4px; }
+.repo-v2 #localSourcesCard .local-src-list { padding: 8px 14px 12px; }
+
+/* Phase 11: News, a feed you can scan. Mood line, posts, updates; settings fold away. */
+.news-v2 .pane-head h2 { font-size: 22px; }
+.news-mood { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 14px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-card); }
+.news-mood-label { font-weight: 700; font-size: 13px; }
+.news-mood .sentiment-meter { flex: 1 1 160px; max-width: 280px; margin: 0; }
+.news-mood-stats { font-size: 12px; }
+.news-cols { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(260px, 1fr); gap: 14px; align-items: start; }
+.news-side { display: flex; flex-direction: column; gap: 14px; }
+.news-v2 .card-head > span:first-child { text-transform: none; letter-spacing: 0; font-size: 14px; }
+.news-post-list { max-height: min(62vh, 640px); padding: 10px 12px; gap: 8px; }
+.news-more > summary { cursor: pointer; font-size: 12.5px; color: var(--text-subtle); padding: 10px 14px; }
+.news-more[open] > summary { color: var(--text-muted); }
+.news-more > *:not(summary) { margin: 0 12px 10px; }
+.news-links { padding: 0; }
+@media (max-width: 1100px) { .news-cols { grid-template-columns: minmax(0, 1fr); } }
+.repo-v2 .repo-table td:last-child { width: 1%; }
+.repo-v2 .repo-table td:last-child .pane-actions { flex-wrap: nowrap; gap: 4px; }
+.repo-v2 .repo-table td:last-child .raised-btn { white-space: nowrap; }
+.repo-v2 .repo-role { font-size: 11.5px; color: var(--text-muted); margin-top: 3px; font-weight: 400; }
+.repo-v2 .repo-table td { padding-top: 8px; padding-bottom: 8px; }
+.repo-v2 .curated-source-meta { font-size: 11px; color: var(--text-subtle); padding: 0 14px 6px; }

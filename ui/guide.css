@@ -127,3 +127,29 @@
 .gw-gpu-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 6px; }
 .gw-gpu-ask .raised-btn.active { outline: 2px solid var(--accent, #c86bff); }
 .gw-gpu-ask label { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+
+/* Phase 11: one simple path. Big primary action per step; everything technical folds away. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.gw-card { width: 640px; }
+.gw-pane h3 { font-size: 20px; margin: 4px 0 0; }
+.gw-explain { font-size: 13.5px; color: var(--text-muted); margin: 0 0 6px; line-height: 1.45; }
+.gw-big-actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 4px 0; }
+.gw-big-actions .raised-btn { min-height: 42px; padding: 0 20px; font-size: 14px; }
+.gw-adv { border-top: 1px solid var(--border-subtle); padding-top: 8px; margin-top: 6px; }
+.gw-adv > summary { cursor: pointer; font-size: 12.5px; color: var(--text-subtle); list-style: revert; }
+.gw-adv[open] > summary { margin-bottom: 8px; color: var(--text-muted); }
+.gw-adv > *:not(summary) + * { margin-top: 6px; }
+.gw-pick-card { border: 1px solid var(--border-highlight); border-radius: 14px; padding: 16px 18px; background: var(--bg-elev); display: flex; flex-direction: column; gap: 6px; }
+.gw-pick-card.ready { border-color: color-mix(in srgb, var(--accent-green) 55%, transparent); }
+.gw-pick-kicker { font-size: 11px; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase; color: var(--vice-accent-1); }
+.gw-pick-name { font-size: 18px; font-weight: 800; color: var(--text-main); font-family: var(--font-display); }
+.gw-pick-meta { font-size: 12px; }
+.gw-pick-btn { align-self: flex-start; min-height: 42px; padding: 0 22px; font-size: 14px; margin-top: 6px; }
+.gw-pick-note { font-size: 12px; }
+.gw-pick-state { font-weight: 700; margin-top: 4px; }
+.gw-pick-state.ok { color: var(--accent-green); }
+.gw-pick-state.warn { color: var(--accent-amber); font-weight: 600; font-size: 13px; }
+.gw-play-big { min-height: 48px; padding: 0 34px; font-size: 16px; }
+#gwPreflightMust:empty { display: none; }
+#gwPane2 { display: flex; flex-direction: column; gap: 8px; }
+.gw-skip-link { align-self: flex-start; opacity: 0.8; }
