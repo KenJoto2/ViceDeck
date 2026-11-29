@@ -421,6 +421,22 @@ def _find_runtime_exe(rt: dict[str, Any]) -> Path:
     return explicit
 
 
+def _find_own_launcher(rt: dict[str, Any], adapter: dict[str, Any] | None, runtime_exe: Path) -> Path | None:
+    """The runtime's own launcher exe (KLBF Lab.exe), searched next to its engine exe and in its download folders."""
+    if not runtime_adapters.own_launcher(adapter):
+        return None
+    dirs: list[Path] = []
+    if runtime_exe.is_file():
+        dirs += [runtime_exe.parent, runtime_exe.parent.parent]
+    try:
+        dirs.append(_runtime_root(rt))
+    except Exception:
+        pass
+    if rt.get("repo_path"):
+        dirs.append(_resolve_path(rt["repo_path"]))
+    return runtime_adapters.find_own_launcher(adapter, dirs)
+
+
 # ViceDeck setting -> runtime env name. runtime_caps.json says which names each runtime really reads.
 VD_TO_UPSTREAM: dict[str, str] = {
     "VD_RENDER_SCALE": "VICTORY_RENDER_SCALE",
@@ -1582,6 +1598,7 @@ class LauncherState:
                 "active_runtime_info": self.enrich_runtime(active_rt),
                 "play_ready": _play_readiness(self.config, active_rt),
                 "active_launch_mode": runtime_adapters.launch_mode(active_rt, self.config) if active_rt else "custom",
+                "active_handoff": (runtime_adapters.own_launcher(runtime_adapters.adapter_for(active_rt)) or {}).get("label", "") if active_rt else "",
                 "mod_reach": _mod_reach(self.config.get("mods") or [], active_rt),
                 "mp_reach": _mp_reach(active_rt, self.config),
                 "launch_timeline": getattr(self, "launch_timeline", None),
@@ -1655,14 +1672,17 @@ def _mod_reach(mods: list[Any], rt: dict[str, Any]) -> dict[str, Any]:
 def _play_readiness(cfg: dict[str, Any], rt: dict[str, Any]) -> dict[str, Any]:
     """What PLAY needs before it can work (game exe, runtime exe), so the UI never shows READY when it isn't."""
     missing: list[dict[str, str]] = []
+    adapter = runtime_adapters.adapter_for(rt) if rt else None
+    own = runtime_adapters.own_launcher(adapter)
     try:
         game_ok = _resolve_path(str((cfg.get("game") or {}).get("exe") or "")).is_file() if (cfg.get("game") or {}).get("exe") else False
     except Exception:
         game_ok = False
-    if not game_ok:
+    if not game_ok and not own:  # a runtime with its own launcher asks for the game folder itself
         missing.append({"id": "game_exe", "label": "Set the game's .exe", "wizard_step": "1"})
     try:
-        rt_ok = bool(rt) and _find_runtime_exe(rt).is_file()
+        exe = _find_runtime_exe(rt) if rt else None
+        rt_ok = bool(exe) and (_find_own_launcher(rt, adapter, exe) is not None if own else exe.is_file())
     except Exception:
         rt_ok = False
     if not rt_ok:
@@ -2538,14 +2558,20 @@ def build_launch_spec(opts: dict[str, Any] | None = None, stage_files: bool = Fa
         runtime_exe = _find_runtime_exe(rt)
         game_exe = _resolve_path(STATE.config["game"]["exe"])
         game_dir = _resolve_path(STATE.config["game"]["game_dir"])
+        adapter = runtime_adapters.adapter_for(rt)
+        # KLBF Lab v26.11.9+: only its own launcher may start it, so PLAY opens that launcher and adds nothing.
+        own = runtime_adapters.own_launcher(adapter) if not rt.get("direct_launch") else None
+        launcher_exe = _find_own_launcher(rt, adapter, runtime_exe) if own else None
 
         overlay_files: list[str] = []
-        if stage_files and (runtime_exe.is_file() or rt.get("direct_launch")):
+        if stage_files and not own and (runtime_exe.is_file() or rt.get("direct_launch")):
             _resolve_path(rt["cache_dir"]).mkdir(parents=True, exist_ok=True)
             _resolve_path(STATE.config["game"]["data_dir"]).mkdir(parents=True, exist_ok=True)
             overlay_files = stage_overlay_mods(safe_mode=safe_mode)
 
         eff_env, active_mods = STATE.resolve_effective_env(safe_mode=safe_mode)
+        if own:
+            active_mods = []  # mods stage into ViceDeck's data folder and env: the runtime's own launcher uses neither
         env_prefix = str(rt.get("env_prefix") or "VICTORY_")
         proc_env = _build_runtime_proc_env(eff_env, env_prefix=env_prefix)
 
@@ -2572,12 +2598,27 @@ def build_launch_spec(opts: dict[str, Any] | None = None, stage_files: bool = Fa
         direct_launch = bool(rt.get("direct_launch"))
         warnings: list[str] = []
         error = ""
-        adapter = runtime_adapters.adapter_for(rt)
         launch_mode = runtime_adapters.launch_mode(rt, STATE.config)
         native = launch_mode == "native" and adapter is not None and not direct_launch
         dropped_env: list[str] = []
         cwd = str(game_dir)
-        if native:
+        if own:
+            # Hand off: open the runtime's own launcher exactly as double-clicking it does. No arguments, no
+            # extra environment, no overrides: it picks the game folder, preset, upscaler and bench itself.
+            proc_env = os.environ.copy()
+            eff_env = {}
+            launched_name = launcher_exe.name if launcher_exe else own["exe"][0]
+            if launcher_exe:
+                cmd = runtime_adapters.handoff_command(launcher_exe)
+                cwd = str(launcher_exe.parent)
+                saved = (STATE.config.get("runtime_overrides") or {}).get(str(rt.get("id"))) or {}
+                if saved:
+                    warnings.append(f"{own.get('label') or 'This runtime'} starts from its own launcher, so the engine settings saved in ViceDeck are not used. Set them in its launcher.")
+            else:
+                cmd = []
+                error = str(own.get("missing") or f"{own.get('label') or 'This runtime'} starts only from its own launcher, which ViceDeck could not find.")
+                warnings.append(error)
+        elif native:
             # The author's own start (what double-clicking the exe does): no preset, no folder redirection,
             # no display flags. Only supported overrides, learned pipeline skips and enabled mods are added.
             overrides = {} if safe_mode else dict((STATE.config.get("runtime_overrides") or {}).get(str(rt.get("id")), {}) or {})
@@ -2614,7 +2655,7 @@ def build_launch_spec(opts: dict[str, Any] | None = None, stage_files: bool = Fa
         tmpl = rt.get("launch_template")
         if not isinstance(tmpl, list) or not tmpl:
             tmpl = ["{runtime_exe}", "run", "--console", "{console_profile}", "--execute", "{game_exe}"]
-        if not native:
+        if not native and not own:
             proc_env.update({str(k): str(v) for k, v in (opts.get("extra_env") or {}).items()})
             ffx = _ffx_state()
             if ffx["ok"]:
@@ -2624,7 +2665,7 @@ def build_launch_spec(opts: dict[str, Any] | None = None, stage_files: bool = Fa
             if tier.get("tier") and _texture_budget_is_default():
                 # Custom mode is ViceDeck's tuning: size textures to this GPU's memory unless the user set a budget.
                 _apply_vram_tier(tier, proc_env, eff_env)
-        if native:
+        if native or own:
             pass
         elif direct_launch and not runtime_ok:
             # Runtime entry explicitly opts into running the game exe directly.
@@ -2676,7 +2717,9 @@ def build_launch_spec(opts: dict[str, Any] | None = None, stage_files: bool = Fa
             "game_exe": str(game_exe),
             "game_exe_exists": game_exe.is_file(),
             "cwd": cwd,
-            "launch_mode": "native" if native else "custom",
+            "launch_mode": "native" if (native or own) else "custom",
+            "handoff": bool(own),
+            "launcher_exe": str(launcher_exe or ""),
             "adapter": (adapter or {}).get("slug", ""),
             "launch_mode_note": runtime_adapters.describe(adapter, "native" if native else "custom"),
             "dropped_env": dropped_env,
@@ -2702,8 +2745,8 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
         spec = build_launch_spec(opts, stage_files=True)
         rt = spec["runtime"]
         game_exe = Path(spec["game_exe"])
-        if not game_exe.is_file():
-            # The game comes first: a runtime download can't help until ViceDeck knows where the game is.
+        if not game_exe.is_file() and not spec.get("handoff"):
+            # The game comes first (a runtime with its own launcher asks for the game folder itself): a runtime download can't help until ViceDeck knows where the game is.
             return {"ok": False, "needs_game": True, "runtime_id": rt.get("id"),
                     "error": f"ViceDeck can't start the game: {setup_guide.assess_game_exe(str(game_exe), ROOT).get('message') or 'its .exe was not found.'} Fix it with + Add game files... or the Setup Wizard (step 1)."}
         if spec.get("needs_runtime"):
@@ -6876,6 +6919,10 @@ def build_setup_guide() -> dict[str, Any]:
         # Your own benchmark / session results on this GPU beat the vendor guess.
         rec = {**rec, "preset": learned["preset"], "label": str((presets.get(learned["preset"]) or {}).get("label") or learned["preset"]), "learned": learned,
                "reason": f"Best on this PC so far: {learned['why']}."}
+    for r in runtimes:
+        own = runtime_adapters.own_launcher(runtime_adapters.adapter_for(r))
+        if own:
+            r["own_launcher"] = own["exe"][0]
     choices = setup_guide.runtime_choices(runtimes, rec["vendor"])
     return {
         "ok": True,
@@ -6992,8 +7039,10 @@ def settings_reach(eff_env: dict[str, Any] | None = None, rt: dict[str, Any] | N
     adapter = runtime_adapters.adapter_for(rt)
     mode = runtime_adapters.launch_mode(rt, STATE.config)
     if mode == "native" and adapter:
+        handoff = bool(runtime_adapters.own_launcher(adapter))
+        tail = "" if handoff else " ViceDeck's preset is not applied in this mode; switch to Custom to use it."
         rep = {"runtime": adapter["slug"].lower(), "known": True, "checked": runtime_adapters.load().get("checked", ""), "used": [], "ignored": [],
-               "launch_mode": "native", "summary": runtime_adapters.describe(adapter, "native") + " ViceDeck's preset is not applied in this mode; switch to Custom to use it.",
+               "launch_mode": "native", "handoff": handoff, "summary": runtime_adapters.describe(adapter, "native") + tail,
                "settings_file": adapter.get("settings_file", ""), "controls": control_reach(rt, native=True)}
         return rep
     if eff_env is None:
@@ -7072,7 +7121,11 @@ def gpu_features_info(runtime_id: str = "") -> dict[str, Any]:
         suggest["texture_budget_mb"] = tier["texture_budget_mb"]
     ffx = _ffx_state()
     need = "required" if runtime_adapters.ffx_required(adapter, overrides) and mode == "native" else ((adapter or {}).get("ffx_need") and "optional") or ""
-    return {"ok": True, "runtime_id": rt.get("id"), "mode": mode, "vram": tier, "suggest": suggest,
+    handoff = bool(runtime_adapters.own_launcher(adapter))
+    if handoff:
+        # Its own launcher downloads AMD FSR and sets textures itself; ViceDeck's SDK folder and budget do not reach it.
+        need, suggest = "", {}
+    return {"ok": True, "runtime_id": rt.get("id"), "mode": mode, "handoff": handoff, "vram": tier, "suggest": suggest,
             "auto_tier_custom": bool((STATE.config.get("app_prefs") or {}).get("vram_auto_tier", True)),
             "ffx": {**ffx, "need": need, "note": (adapter or {}).get("ffx_note", ""), "env": (adapter or {}).get("ffx_env", ""),
                     "sdk_url": gpu_features.FFX_SDK_URL, "version_hint": gpu_features.FFX_SDK_VERSION_HINT}}
@@ -7146,7 +7199,17 @@ def runtime_launch_info(runtime_id: str = "") -> dict[str, Any]:
     adapter = runtime_adapters.adapter_for(rt)
     mode = runtime_adapters.launch_mode(rt, STATE.config)
     overrides = dict((STATE.config.get("runtime_overrides") or {}).get(str(rt.get("id")), {}) or {})
-    return {"ok": True, "runtime_id": rt.get("id"), "mode": mode, "has_native": adapter is not None,
+    own = runtime_adapters.own_launcher(adapter)
+    if own:
+        # Nothing ViceDeck sets reaches a runtime that only starts from its own launcher: show no overrides or presets.
+        launcher = _find_own_launcher(rt, adapter, _find_runtime_exe(rt))
+        return {"ok": True, "runtime_id": rt.get("id"), "mode": "native", "has_native": True, "has_custom": False,
+                "handoff": {"label": own.get("label") or "", "exe": own["exe"][0], "found": bool(launcher), "path": str(launcher or "")},
+                "verified": bool(adapter.get("verified")), "native_label": adapter.get("native_label", ""),
+                "groups": runtime_adapters.load().get("groups", {}), "flags": {}, "overrides": {},
+                "settings_file": "", "settings_menu": "", "note": runtime_adapters.describe(adapter, "native"),
+                "quick_presets": [], "tools": [], "gpu_name": ""}
+    return {"ok": True, "runtime_id": rt.get("id"), "mode": mode, "has_native": adapter is not None, "has_custom": True, "handoff": None,
             "verified": bool((adapter or {}).get("verified")), "native_label": (adapter or {}).get("native_label", ""),
             "groups": runtime_adapters.load().get("groups", {}),
             "flags": (adapter or {}).get("flags") or {}, "overrides": runtime_adapters.clean_overrides(adapter, overrides) if adapter else {},
@@ -7204,6 +7267,9 @@ def set_runtime_launch(runtime_id: str, mode: str | None = None, overrides: dict
                 return {"ok": False, "error": "mode must be 'native' or 'custom'."}
             if mode == "native" and not adapter:
                 return {"ok": False, "error": "ViceDeck has no native start for this runtime yet; it uses Custom mode."}
+            own = runtime_adapters.own_launcher(adapter)
+            if mode == "custom" and own:
+                return {"ok": False, "error": f"{own.get('label') or 'This runtime'} starts only from its own launcher, so ViceDeck can't start it with its own settings."}
             STATE.config.setdefault("runtime_launch_modes", {})[rid] = mode
         if overrides is not None and adapter:
             STATE.config.setdefault("runtime_overrides", {})[rid] = runtime_adapters.clean_overrides(adapter, overrides)
@@ -7704,7 +7770,12 @@ def start_benchmark(duration_s: int = 180, auto_stop: bool = True) -> dict[str, 
 def runtime_bench_info(rt: dict[str, Any] | None = None) -> dict[str, Any]:
     """Does the active runtime measure itself (KLBF BM-v1, Hydra world bench)? From its adapter's ``bench`` block."""
     rt = rt or STATE.get_runtime()
-    spec = (runtime_adapters.adapter_for(rt) or {}).get("bench") or {}
+    adapter = runtime_adapters.adapter_for(rt)
+    spec = (adapter or {}).get("bench") or {}
+    own = runtime_adapters.own_launcher(adapter)
+    if own:
+        return {"available": False, "kind": spec.get("kind", ""), "label": spec.get("label", ""), "source": spec.get("source", ""),
+                "note": f"{own.get('label') or 'This runtime'} runs its benchmark from its own launcher; ViceDeck can't start it there."}
     return {"available": bool(spec), "kind": spec.get("kind", ""), "label": spec.get("label", ""), "note": spec.get("note", ""),
             "source": spec.get("source", "")}
 
@@ -7712,7 +7783,11 @@ def runtime_bench_info(rt: dict[str, Any] | None = None) -> dict[str, Any]:
 def start_runtime_bench(duration_s: int = 300) -> dict[str, Any]:
     """Start the runtime in its own benchmark mode, wait for it to exit, then record the result it reports."""
     rt = STATE.get_runtime()
-    spec = (runtime_adapters.adapter_for(rt) or {}).get("bench") or {}
+    adapter = runtime_adapters.adapter_for(rt)
+    spec = (adapter or {}).get("bench") or {}
+    own = runtime_adapters.own_launcher(adapter)
+    if own:
+        return {"ok": False, "error": f"{own.get('label') or 'This runtime'} starts only from its own launcher: run its benchmark there."}
     if not spec:
         return {"ok": False, "error": "This runtime has no built-in benchmark. Use ViceDeck's benchmark instead."}
     cur = getattr(STATE, "bench", None)

@@ -13,6 +13,10 @@ Two launch modes per runtime:
 
 Runtimes whose native mode clears inherited ``VICTORY_*`` variables (``env: clears``) get extra
 settings through their own ``--set NAME=VALUE`` flag, or not at all if they have none.
+
+Runtimes with ``own_launcher`` (KLBF Lab v26.11.9+) refuse to start from any other launcher. ViceDeck then
+hands off: it opens the runtime's own launcher exe with nothing added, and every ViceDeck override is shown
+as not applying (the runtime's launcher owns presets, upscaler, frame generation and its benchmark).
 """
 from __future__ import annotations
 
@@ -57,7 +61,57 @@ def adapter_for(rt: dict[str, Any], data: dict[str, Any] | None = None) -> dict[
     return None
 
 
+def own_launcher(adapter: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The runtime's own launcher spec when it only starts from there (``own_launcher`` in the adapter)."""
+    spec = (adapter or {}).get("own_launcher")
+    if not isinstance(spec, dict):
+        return None
+    names = spec.get("exe")
+    names = [names] if isinstance(names, str) else list(names or [])
+    names = [str(n) for n in names if str(n).lower().endswith(".exe")]  # .exe only: never .cmd/.bat shims
+    return {**spec, "exe": names} if names else None
+
+
+def find_own_launcher(adapter: dict[str, Any] | None, dirs: list[Path], max_depth: int = 3) -> Path | None:
+    """Find the runtime's own launcher exe in ``dirs`` (each searched ``max_depth`` folders deep)."""
+    spec = own_launcher(adapter)
+    if not spec:
+        return None
+    wanted = [n.lower() for n in spec["exe"]]
+    seen: set[str] = set()
+    for base in dirs:
+        try:
+            base = Path(base)
+            if not base.is_dir() or str(base.resolve()) in seen:
+                continue
+            seen.add(str(base.resolve()))
+        except OSError:
+            continue
+        level = [base]
+        for _depth in range(max_depth + 1):
+            nxt: list[Path] = []
+            for d in level:
+                try:
+                    kids = sorted(d.iterdir(), key=lambda p: p.name.lower())
+                except OSError:
+                    continue
+                for name in wanted:
+                    for k in kids:
+                        if k.name.lower() == name and k.is_file():
+                            return k
+                nxt += [k for k in kids if k.is_dir() and not k.name.startswith(".")]
+            level = nxt
+    return None
+
+
+def handoff_command(launcher: Path) -> list[str]:
+    """Open the runtime's own launcher exactly as double-clicking it does: no arguments."""
+    return [str(launcher)]
+
+
 def launch_mode(rt: dict[str, Any], cfg: dict[str, Any], data: dict[str, Any] | None = None) -> str:
+    if own_launcher(adapter_for(rt, data)):
+        return "native"  # only its own launcher can start it: ViceDeck's Custom (preset) start is refused by the runtime
     chosen = str((cfg.get("runtime_launch_modes") or {}).get(str(rt.get("id")), "") or "")
     has_native = adapter_for(rt, data) is not None
     if chosen in MODES and (chosen == "custom" or has_native):
@@ -191,6 +245,11 @@ def native_env(adapter: dict[str, Any], wanted: dict[str, str]) -> tuple[dict[st
 
 
 def describe(adapter: dict[str, Any] | None, mode: str) -> str:
+    ol = own_launcher(adapter)
+    if ol:
+        label = ol.get("label") or "the runtime"
+        return (f"{label} starts only from its own launcher, so PLAY opens {ol['exe'][0]}. Pick your game folder, preset, "
+                f"upscaler, frame generation and benchmark there; ViceDeck's graphics options, profiles and mod settings do not reach it.")
     if not adapter:
         return "ViceDeck has no adapter for this runtime yet, so it starts it with ViceDeck's preset settings."
     if mode == "custom":

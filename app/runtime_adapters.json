@@ -293,6 +293,13 @@
     },
     "PastiiJay/klbf-lab": {
       "verified": true,
+      "own_launcher": {
+        "exe": ["KLBF Lab.exe"],
+        "label": "KLBF Lab",
+        "since": "v26.11.9",
+        "source": "README and v26.11.9 release notes: 'KLBF Lab starts only from its own launcher. Started from another launcher, it now shows where to get KLBF Lab.' Start steps: open the 'KLBF Lab' folder, double-click KLBF Lab.exe, choose your game folder, Play.",
+        "missing": "KLBF Lab starts only from its own launcher (KLBF Lab.exe), and ViceDeck could not find it with this runtime. Download KLBF Lab again (Repositories or the setup's step 2), or open KLBF Lab.exe from the folder you already have."
+      },
       "source": "apps/victory/src/main.rs (Run with --console); README 'victory.exe run --console series-s <exe> --execute'; README 'Before the first run, get AMD's FidelityFX SDK' (VICTORY_FFX_DIR = Kits\\FidelityFX\\signedbin), VICTORY_FRAMEGEN=1, VICTORY_FFX_SIMPLE=1",
       "native": ["{runtime_exe}", "run", "--console", "series-s", "{game_exe}", "--execute"],
       "native_label": "Runtime defaults (as the KLBF Lab README starts it)",

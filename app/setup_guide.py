@@ -307,6 +307,8 @@ def runtime_choices(runtimes: list[dict[str, Any]], user_vendor: str = "unknown"
             "repo_exists": bool(rt.get("repo_exists")),
             "has_build": bool(rt.get("build_args")),
             "downloadable": rt.get("prebuilt") is not False,
+            # Starts only from its own launcher (KLBF Lab.exe): PLAY opens it, ViceDeck's options don't reach it.
+            "own_launcher": str(rt.get("own_launcher") or ""),
         })
 
     def score(r: dict[str, Any]) -> int:

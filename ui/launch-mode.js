@@ -83,7 +83,9 @@
       rows.push(`<div class="gpu-row"><span>Video memory: <b>${h(v.label)}</b>, ${h(budget)}.</span>${sug && gpu.mode === "native" ? `<button class="raised-btn raised-xs" data-gpu="apply-tier">Use ${Number(sug)} MB</button>` : ""}${auto}</div>`);
     }
     const f = gpu.ffx || {};
-    if (f.need || f.ok) {
+    if (gpu.handoff) {
+      rows.push(`<div class="muted gpu-note">AMD FSR, frame generation and texture memory are set in this engine's own launcher, which also downloads the AMD files it needs.</div>`);
+    } else if (f.need || f.ok) {
       const status = f.ok
         ? `AMD FidelityFX: found${f.framegen ? " (upscaling + frame generation)" : " (upscaling only)"}.`
         : f.need === "required" ? "AMD FidelityFX SDK needed: this start crashes without it." : "AMD FidelityFX SDK: not set (optional).";
@@ -103,7 +105,10 @@
     const sel = byId("launchModeSel");
     sel.value = info.mode;
     sel.querySelector('option[value="native"]').disabled = !info.has_native;
+    const customOpt = sel.querySelector('option[value="custom"]');
+    if (customOpt) customOpt.disabled = info.has_custom === false;  // starts only from its own launcher
     byId("launchModeNote").textContent = info.note || "";
+    if (info.handoff && !info.handoff.found) byId("launchModeNote").textContent += ` ${info.handoff.exe} was not found with this runtime yet: download it again from Repositories.`;
     byId("launchOverrides").innerHTML = overridesHtml();
     const lq = byId("launchQuickPresets");
     if (lq) lq.innerHTML = quickHtml();

@@ -456,7 +456,7 @@
         const status = rt.exe_exists ? `<span class="gw-chip gw-chip-ok">installed</span>` : rt.repo_exists ? `<span class="gw-chip">source only, not built</span>` : rt.downloadable ? `<span class="gw-chip gw-chip-dim">download</span>` : `<span class="gw-chip gw-chip-dim">build from source</span>`;
         return `<div class="gw-rt${rt.id === WZ.selectedRuntime ? " selected" : ""}${rt.id === forYou ? " for-you" : ""}">
           <label class="gw-rt-main"><input type="radio" name="gwRuntime" value="${h(rt.id)}" ${rt.id === WZ.selectedRuntime ? "checked" : ""} />
-            <span><strong>${h(rt.name)}</strong> ${recs.length ? `<span class="gw-chip gw-chip-rec">recommended for ${h(recs.join(" / "))}</span>` : ""} ${rt.id === forYou ? `<span class="gw-chip gw-chip-you">${g.gpu?.detected === false && !g.gpu?.hint?.vendor ? "safe start (GPU not detected)" : "best match for your GPU"}</span>` : ""} ${status}
+            <span><strong>${h(rt.name)}</strong> ${recs.length ? `<span class="gw-chip gw-chip-rec">recommended for ${h(recs.join(" / "))}</span>` : ""} ${rt.own_launcher ? `<span class="gw-chip" title="This engine refuses other launchers: PLAY opens ${h(rt.own_launcher)}, and you set graphics there. ViceDeck's graphics options and mods don't reach it.">opens its own launcher</span>` : ""} ${rt.id === forYou ? `<span class="gw-chip gw-chip-you">${g.gpu?.detected === false && !g.gpu?.hint?.vendor ? "safe start (GPU not detected)" : "best match for your GPU"}</span>` : ""} ${status}
             <span class="muted gw-rt-meta">${h(rt.upstream)} · ${h(rt.license || "license ?")}${rt.notes ? ` · ${h(rt.notes)}` : ""}</span></span></label>
           <div class="gw-rt-actions">
             <button type="button" class="raised-btn raised-xs" data-gw-dl="${h(rt.id)}" ${rt.downloadable ? "" : "disabled title=\"No ready-made download\""}>⬇ Download</button>
@@ -483,6 +483,7 @@
       <div class="gw-pick-kicker">${rt.id === g?.runtimes?.for_you ? `Best match for ${gpu}` : "Your choice"}</div>
       <div class="gw-pick-name">${name}</div>
       <div class="muted gw-pick-meta">by ${h(rt.upstream || "the community")}${rt.license ? ` · ${h(rt.license)}` : ""}</div>
+      ${rt.own_launcher ? `<div class="muted gw-pick-note">Starts only from its own launcher: PLAY opens ${h(rt.own_launcher)}, where you pick the game folder and graphics. ViceDeck's graphics options and mods don't reach it.</div>` : ""}
       ${state}</div>`;
   }
 

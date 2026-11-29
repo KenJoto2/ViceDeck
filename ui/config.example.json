@@ -249,7 +249,7 @@
       "env_prefix": "VICTORY_",
       "display_flags": false,
       "supports_warm_cache": true,
-      "notes": "VIctory fork by PastiiJay, tuned for AMD Radeon (tested on RX 9070 XT): crash-resumable pipeline pre-build, wave32-on-wave64, NaN guard, FSR + frame generation. Credit: PastiiJay/klbf-lab (GPL-3.0-or-later) and the forks it credits. FSR / frame gen need AMD's FidelityFX SDK 2.4: run \"KLBF Lab.cmd\" from the release once, or set VICTORY_FFX_DIR; otherwise use the KLBF AMD Safe preset."
+      "notes": "VIctory fork by PastiiJay, tuned for AMD Radeon (tested on RX 9070 XT): crash-resumable pipeline pre-build, wave32-on-wave64, NaN guard, FSR + frame generation. Credit: PastiiJay/klbf-lab (GPL-3.0-or-later) and the forks it credits. Since v26.11.9 it starts only from its own launcher: PLAY opens KLBF Lab.exe, where you pick the game folder, preset, upscaler, frame generation and benchmark (it downloads AMD FSR itself). ViceDeck's graphics options and mods do not reach it."
     },
     {
       "id": "amd_rdna_diag",

@@ -1604,19 +1604,24 @@ const CUSTOM_ONLY_FIELDS = ["settingPreset", "settingConsole", "settingShaderBac
   "settingTexPoolMb", "settingWindowSize", "settingDisplayMode", "settingProcessPriority", "settingAsyncCompute", "settingLowLatency",
   "settingSmoothMotion", "settingAutoEnter", "settingPinPCores"];
 const NATIVE_TIP = "Native launch: the runtime's own settings apply, so this has no effect. Switch the launch mode to Custom in Settings > Graphics & Launch to use it.";
+// A runtime that starts only from its own launcher (KLBF Lab): no Custom mode to switch to, so say where to set it.
+function nativeTip() {
+  const own = STATE?.active_handoff;
+  return own ? `${own} starts only from its own launcher, so this has no effect. Set it in ${own}'s launcher.` : NATIVE_TIP;
+}
 function renderNativeTruth() {
   const native = STATE?.active_launch_mode === "native";
   CUSTOM_ONLY_FIELDS.forEach((id) => {
     const lab = $(id)?.closest("label");
     if (!lab) return;
     lab.classList.toggle("custom-only-off", native);
-    if (native) lab.title = NATIVE_TIP; else lab.removeAttribute("title");
+    if (native) lab.title = nativeTip(); else lab.removeAttribute("title");
   });
   // PROFILE stays usable in native mode (pick, save, or switch to ViceDeck settings so it applies); its label says it is not applied.
   const profField = $("footerProfileSelect")?.closest(".footer-stack-field");
   if (profField) {
     profField.classList.toggle("native-dim", native);
-    profField.title = native ? "The game engine is using its own tuned settings, so your profile isn't applied. PROFILE > Use profiles at launch switches that." : "";
+    profField.title = native ? (STATE?.active_handoff ? `${STATE.active_handoff} starts only from its own launcher, so your profile isn't applied. Pick settings in its launcher.` : "The game engine is using its own tuned settings, so your profile isn't applied. PROFILE > Use profiles at launch switches that.") : "";
     const lbl = profField.querySelector(".footer-lbl");
     if (lbl) lbl.textContent = native ? "PROFILE · ENGINE DEFAULTS" : "PROFILE";
     $("footerProfileSelect").disabled = false;
@@ -1625,7 +1630,7 @@ function renderNativeTruth() {
     const field = $(id)?.closest(".footer-stack-field");
     if (!field) return;
     field.classList.toggle("native-dim", native);
-    field.title = native ? NATIVE_TIP : "";
+    field.title = native ? nativeTip() : "";
     // In native mode the runtime ignores this setting, so the control is disabled rather than left as a placebo.
     const sel = $(id); if (sel) sel.disabled = native;
     const lbl = field.querySelector(".footer-lbl");
@@ -1882,7 +1887,7 @@ function renderTopHeroAndFooter() {
     pSel.appendChild(o);
   });
   const profActions = [["__save_profile", "+ Save as new profile..."], ["__manage_profiles", "Manage profiles in Settings..."]];
-  if (STATE?.active_launch_mode === "native") profActions.unshift(["__use_profiles", "Use my profile at launch instead of engine defaults"]);
+  if (STATE?.active_launch_mode === "native" && !STATE?.active_handoff) profActions.unshift(["__use_profiles", "Use my profile at launch instead of engine defaults"]);
   addMenuActions(pSel, profActions);
 
   // Multiplayer only does something when the runtime reads ViceDeck's multiplayer settings.
@@ -2622,8 +2627,8 @@ function markControlReach(reach) {
     holder.classList.toggle("reach-off", state === false);
     if (state !== false) { tag?.remove(); holder.removeAttribute("title"); return; }
     if (!tag) { tag = document.createElement("span"); tag.className = "news-tag reach-tag"; holder.appendChild(tag); }
-    tag.textContent = native ? "set by runtime" : "no effect here";
-    holder.title = native ? NATIVE_TIP : `${rt} does not read this setting, so it does nothing with this runtime. It still applies to runtimes that read it.`;
+    tag.textContent = native ? (STATE?.active_handoff ? "set in its launcher" : "set by runtime") : "no effect here";
+    holder.title = native ? nativeTip() : `${rt} does not read this setting, so it does nothing with this runtime. It still applies to runtimes that read it.`;
   });
   // ViceDeck applies these itself, except in native mode (the author's exact start: no priority or core pinning).
   ["settingProcessPriority", "settingPinPCores", "settingWindowSize", "settingDisplayMode"].forEach((id) => {
@@ -2634,8 +2639,8 @@ function markControlReach(reach) {
     let tag = holder.querySelector(".reach-tag");
     if (!native) { tag?.remove(); holder.removeAttribute("title"); return; }
     if (!tag) { tag = document.createElement("span"); tag.className = "news-tag reach-tag"; holder.appendChild(tag); }
-    tag.textContent = "off in native mode";
-    holder.title = "Native launch starts the runtime exactly as its author does, so ViceDeck does not change process priority, pin cores or move and resize the game window. Switch the launch mode to Custom to use this.";
+    tag.textContent = STATE?.active_handoff ? "set in its launcher" : "off in native mode";
+    holder.title = STATE?.active_handoff ? nativeTip() : "Native launch starts the runtime exactly as its author does, so ViceDeck does not change process priority, pin cores or move and resize the game window. Switch the launch mode to Custom to use this.";
   });
 }
 document.addEventListener("change", (e) => {
@@ -2722,6 +2727,9 @@ function modReachChip(m, lead = " · ", short = false) {
   if (!r.total) return `${lead}<span class="news-tag" title="This mod only stages files; it sets no runtime settings.">FILES ONLY</span>`;
   if (!r.known) return `${lead}<span class="news-tag" title="ViceDeck has no settings list for ${esc(rtName)} yet.">REACH UNKNOWN</span>`;
   const cls = r.used ? "" : " risk-tag";
+  if (STATE?.active_handoff) {
+    return `${lead}<span class="news-tag risk-tag" title="${esc(STATE.active_handoff)} starts only from its own launcher, so ViceDeck's mod settings and files do not reach it.">not used with ${esc(STATE.active_handoff)}</span>`;
+  }
   const mode = native && r.used ? " · Custom mode only" : "";
   const tip = native ? "Native launch uses the runtime's own settings, so mod settings apply only in Custom launch mode." : `Settings ${esc(rtName)} reads, from its source code.`;
   const text = short ? `${Number(r.used)}/${Number(r.total)} settings reach${native && r.used ? " · Custom only" : ""}` : `${Number(r.used)} of ${Number(r.total)} settings reach ${esc(rtName)}${mode}`;
