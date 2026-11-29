@@ -1882,15 +1882,16 @@
 
         <section id="gwPane1" class="gw-pane" aria-labelledby="gwH1">
           <h3 id="gwH1">Where is your game?</h3>
-          <p class="gw-explain">ViceDeck doesn't come with the game. Show it where the game is and it handles the rest.</p>
+          <p class="gw-explain">ViceDeck doesn't come with the game. Show it where the game is and it handles the rest. Picking the folder you extracted the game into is fine: ViceDeck finds the .exe inside it.</p>
           <div class="gw-big-actions">
             <button class="raised-btn raised-play-sm" id="gwFindExeBtn" type="button" title="Looks in the usual Steam, Xbox app, Epic, Downloads and Desktop folders. Read-only.">Find it for me</button>
             <button class="raised-btn raised-sm" id="gwBrowseExeBtn" type="button">Choose the file myself...</button>
+            <button class="raised-btn raised-sm" id="gwBrowseDirBtn" type="button" title="Pick the folder you extracted the game into. ViceDeck looks inside it, subfolders too, for the game's .exe.">Pick the folder instead...</button>
           </div>
           <div class="gw-status" id="gwExeStatus" role="status" aria-live="polite"></div>
           <div class="gw-sugs hidden" id="gwExeSuggest" aria-label="Copies of the game found"></div>
           <details class="gw-adv"><summary>Type the path instead, or change where ViceDeck keeps its files</summary>
-            <label for="gwGameExe">Game file (.exe)</label>
+            <label for="gwGameExe">Game file (.exe) or the game's folder</label>
             <input type="text" id="gwGameExe" class="grey-input rect-sm" placeholder="C:\Games\Miami Simulator\MiamiSimulator.exe" autocomplete="off" spellcheck="false" />
             <label for="gwWorkspaceDir">ViceDeck's files folder</label>
             <div class="path-browse-row">

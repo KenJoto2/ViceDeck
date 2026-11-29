@@ -5,6 +5,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for `launcher_version` (in `app/config.example.json`).
 Release tags (`vX.Y.Z`) trigger `.github/workflows/release.yml`.
 
+## [Unreleased] — Finding the game: folders, zips and missing .exe files
+
+### Fixed
+- **Picking the game folder works.** The Setup Wizard (new **Pick the folder instead...**), **+ Add game files...** and Settings accept the folder you extracted the game into. ViceDeck searches it and its subfolders (nested `Game (1)/Game/Game` extractions too) and uses the game's `.exe` when one stands out, or lists the candidates, biggest first. Before, only the top level of a folder was checked.
+- **Clear reasons instead of "not found".** A still-zipped download, a 0-byte `.exe`, a shortcut, a non-program file, an `.exe` copied away from its game files, and a game folder whose `.exe` Windows Security removed each get a plain-words message with the fix (Extract All, Protection history → Restore, put it back with the game files). A `.zip` or empty file can no longer be saved as the game.
+- **Find it for me** also finds renamed copies (*miami* or *scarlett* in the name), searches one level deeper, and reports zipped downloads and game folders with a missing `.exe`.
+- PLAY, preflight and the wizard reuse the same explanation when the saved `.exe` disappears later.
+- **"The game closed right away" in plain words.** When the game engine quits in its first seconds, the red panel now says what most likely happened and what to do, in order: problems ViceDeck sees with the game files, clues from the engine's last log lines (missing Visual C++ file, a file blocked by antivirus, a missing game file, an unrecognised .exe, a graphics driver failure), then a short checklist (game files, Visual C++, Windows Security, graphics driver, Safe Mode, share the Diagnostic ZIP). Exit codes 0xC000007B and 0xC0000142 are explained too.
+
 ## [Unreleased] — Removed: the web link pairing
 
 ### Removed

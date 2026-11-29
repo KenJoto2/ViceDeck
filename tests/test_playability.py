@@ -112,7 +112,8 @@ def test_diagnose_exit_code_known_code_from_negative_int():
 def test_diagnose_exit_code_rapid_and_unknown():
     rapid = pb.diagnose_exit_code(3, 2.0, [])
     assert rapid["suggest_safe_mode"] is True
-    assert "Rapid" in rapid["title"]
+    assert "closed right away" in rapid["title"]
+    assert any("Visual C++" in r for r in rapid["recommendations"])
     slow = pb.diagnose_exit_code(3, 600.0, [])
     assert slow["suggest_safe_mode"] is False
     assert slow["hex_code"] == "0x00000003"
@@ -123,3 +124,21 @@ def test_diagnose_dll_missing_rapid_forces_safe_mode():
     assert "Missing DLL" in res["title"]
     assert res["suggest_safe_mode"] is True
     assert res["recommendations"]
+
+
+def test_rapid_exit_names_the_likely_cause_first():
+    """A 0.9 s exit: the game-file problem and what the log gives away come before the generic checklist."""
+    res = pb.diagnose_exit_code(1, 0.9, ["[victory] loading title", "error: vcruntime140_1.dll was not found"])
+    assert "Visual C++" in res["likely_cause"] or "file" in res["likely_cause"]
+    assert "Visual C++" in res["recommendations"][0]
+    bad_game = {"ok": True, "level": "warn", "message": "Found game.exe, but no game files are next to it."}
+    res = pb.diagnose_exit_code(1, 0.9, [], bad_game)
+    assert "game files" in res["likely_cause"] and "+ Add game files" in res["recommendations"][0]
+    assert len(res["recommendations"]) == len(set(res["recommendations"]))
+    plain = pb.diagnose_exit_code(1, 0.9, [], {"ok": True, "level": "ok", "message": "Found game.exe (90 MB)."})
+    assert "Check them in order" in plain["likely_cause"]
+
+
+def test_bad_image_code_is_plain():
+    res = pb.diagnose_exit_code(0xC000007B, 0.5, [])
+    assert "Extract the game" in res["recommendations"][0]

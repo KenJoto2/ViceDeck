@@ -179,6 +179,7 @@
       actions: [{ label: "Run preflight", act: "settings:workspace" }],
       blocks: [
         { dl: [
+          ["ViceDeck can't find my game's .exe", "Pick the <strong>folder</strong> you extracted the game into (Setup Wizard &rarr; <em>Pick the folder instead...</em>, or <em>+ Add game files...</em>). ViceDeck searches it, subfolders too. Still <strong>zipped</strong>? Right-click the .zip &rarr; <em>Extract All...</em> first. Game files there but the .exe <strong>missing</strong> or 0 bytes? Windows Security probably removed it: Windows Security &rarr; Virus &amp; threat protection &rarr; Protection history &rarr; <em>Restore</em> (only if you trust the source). Keep the .exe with the rest of the game files. No .exe at the end of names? Windows hides extensions: look for Type <em>Application</em>."],
           ["Python 3.10 or newer was not found", "Install Python from python.org and tick <em>Add python.exe to PATH</em> (the <code>py</code> launcher also works). Close the window and run <code>Launch-ViceDeck.bat</code> again."],
           ["Windows protected your PC / SmartScreen / Defender", "Downloaded <code>.bat</code> files get flagged. Click <em>More info &rarr; Run anyway</em>, or before extracting: right-click the ZIP &rarr; Properties &rarr; <em>Unblock</em>. ViceDeck ships no .exe/.dll/.ps1; the .bat only starts Python."],
           ["Firewall prompt for Python", "That is the P2P listener (TCP 18430) and LAN discovery (UDP 18429). Allow <em>Private</em> networks to chat with friends; deny if you do not use P2P. The control panel stays on 127.0.0.1 either way."],
@@ -387,18 +388,20 @@
     if (!input.value.trim()) {
       WZ.exeOk = false;
       box.className = "gw-status";
-      box.innerHTML = `<span class="gw-ico" aria-hidden="true">•</span><span>Not set yet. Press <strong>Find it for me</strong>, or <strong>Browse...</strong> to the game's .exe (or its folder). You can also skip this and set it later.</span>`;
+      box.innerHTML = `<span class="gw-ico" aria-hidden="true">•</span><span>Not set yet. Press <strong>Find it for me</strong>, <strong>Choose the file myself...</strong> for the .exe, or <strong>Pick the folder instead...</strong>. You can also skip this and set it later.</span>`;
       sug?.classList.add("hidden");
       return;
     }
     const r = await api("/api/setup/check-exe", "POST", { path: input.value });
     WZ.exeOk = !!r?.ok;
+    // A picked folder resolves to the game .exe found inside it (subfolders too): show and save that file.
+    if (r?.ok && r.picked_from_folder && r.resolved) input.value = r.resolved;
     const level = r?.level || (r?.ok ? "ok" : "error");
     box.className = `gw-status gw-${level}`;
     box.innerHTML = `<span class="gw-ico" aria-hidden="true">${level === "ok" ? "✓" : level === "warn" ? "!" : "✕"}</span><span>${h(r?.message || r?.error || "Could not check this path.")}</span>`;
     if (sug) {
       const list = Array.isArray(r?.suggestions) ? r.suggestions : [];
-      sug.innerHTML = list.map((p) => `<button type="button" class="raised-btn raised-xs gw-sug" data-gw-sug="${h(p)}">${h(p.split(/[\\/]/).pop())}</button>`).join("");
+      sug.innerHTML = list.map((p) => `<button type="button" class="raised-btn raised-xs gw-sug" data-gw-sug="${h(p)}" title="${h(p)}">${h(p.split(/[\\/]/).pop())}</button>`).join("");
       sug.classList.toggle("hidden", !list.length);
     }
   }
@@ -662,6 +665,10 @@
       const r = await api("/api/dialog/pick-file", "POST", { title: "Select the game executable", filetypes: "exe" });
       if (r.ok && r.path) { byId("gwGameExe").value = r.path; checkExeNow(); } else if (r.error && !r.cancelled) toast(r.error);
     });
+    byId("gwBrowseDirBtn")?.addEventListener("click", async () => {
+      const r = await api("/api/dialog/pick-folder", "POST", { title: "Select the folder you extracted the game into" });
+      if (r.ok && r.path) { byId("gwGameExe").value = r.path; checkExeNow(); } else if (r.error && !r.cancelled) toast(r.error);
+    });
     byId("gwBrowseWsBtn").addEventListener("click", async () => {
       const r = await api("/api/dialog/pick-folder", "POST", { title: "Select the ViceDeck workspace folder" });
       if (r.ok && r.path) byId("gwWorkspaceDir").value = r.path; else if (r.error && !r.cancelled) toast(r.error);
@@ -686,6 +693,9 @@
           sug.classList.remove("hidden");
         }
         if (!list.length) {
+          // Nothing to pick, but maybe a zipped download or a game folder whose .exe antivirus removed: point there.
+          const near = (r?.missing_exe || [])[0] || ((r?.archives || [])[0] || "").replace(/[\\/][^\\/]*$/, "");
+          if (near && !byId("gwGameExe").value.trim()) byId("gwGameExe").value = near;
           const box = byId("gwExeStatus");
           if (box) { box.className = "gw-status gw-warn"; box.innerHTML = `<span class="gw-ico" aria-hidden="true">!</span><span>${h(r?.message || "Not found.")}</span>`; }
         }
@@ -706,7 +716,12 @@
       try {
         const saves = [];
         if (from === 1) {
-          const exe = byId("gwGameExe").value.trim();
+          let exe = byId("gwGameExe").value.trim();
+          if (exe && WZ.exeOk === false) {
+            // Never save a path PLAY can't start (a zip, an empty file, a folder with no game): say why and move on.
+            toast("The game isn't set yet. You can fix it later with + Add game files... at the bottom of the window.");
+            exe = "";
+          }
           saves.push(api("/api/paths", "POST", { ...(exe ? { game_exe: exe } : {}), workspace_dir: byId("gwWorkspaceDir").value.trim() || "./workspace" }));
         } else if (from === 2) {
           const dm = byId("gwDisplayModeSel").value;
@@ -956,7 +971,7 @@
       if (path === "/api/setup/gpu-hint") return { ok: false, error: "Preview only." };
       if (path === "/api/setup/check-exe") {
         const p = String(body?.path || "").trim();
-        if (!p) return { ok: false, level: "error", message: "Enter the path to the game's .exe (or use Browse...).", suggestions: [] };
+        if (!p) return { ok: false, level: "error", message: "Pick the game's .exe or the folder you extracted the game into.", suggestions: [] };
         const exe = /\.(exe|xex)$/i.test(p);
         return exe ? { ok: true, level: "ok", message: "Preview: path accepted (the real app checks the file exists and looks like the game).", suggestions: [] }
           : { ok: false, level: "error", message: "Preview: that does not end in .exe. The real app also checks the file exists.", suggestions: [] };
@@ -1012,7 +1027,16 @@
     });
   }
 
-  window.VDGuide = { openWizard, closeWizard, startTour, endTour, attachSSE, sections: GUIDE_SECTIONS, tourSeen: () => lsGet(TOUR_KEY) === "1" };
+  // "+ Add game files..." hands over a path it couldn't use, so step 1 shows the full reason and any suggestions.
+  async function openWizardWithPath(path) {
+    await openWizard(1);
+    if (!byId("gwGameExe")) return;
+    byId("gwGameExe").value = String(path || "");
+    byId("gwGameExe").closest("details")?.setAttribute("open", "");
+    await checkExeNow();
+  }
+
+  window.VDGuide = { openWizard, openWizardWithPath, closeWizard, startTour, endTour, attachSSE, sections: GUIDE_SECTIONS, tourSeen: () => lsGet(TOUR_KEY) === "1" };
 
   // The guide tab is rendered right away (before app.js binds its guide buttons on DOMContentLoaded).
   renderGuideTab();

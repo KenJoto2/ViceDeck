@@ -1823,6 +1823,28 @@ def _same_path(a: str, b: str) -> bool:
     return os.path.normcase(os.path.normpath(str(a or "").strip().strip('"'))) == os.path.normcase(os.path.normpath(str(b or "").strip().strip('"')))
 
 
+def _crash_game_check(uptime_s: float) -> dict[str, Any] | None:
+    """For an early exit: is the game .exe that was started actually usable? (zero bytes, alone, removed...)"""
+    if uptime_s >= 10.0:
+        return None
+    try:
+        raw = str((STATE.config.get("game") or {}).get("exe") or "")
+        return setup_guide.assess_game_exe(raw, ROOT) if raw else None
+    except Exception:
+        return None
+
+
+def _game_exe_problem(cfg: dict[str, Any]) -> str:
+    """Plain-words reason the configured game .exe can't be used (gone, zipped, emptied by antivirus...)."""
+    raw = str((cfg.get("game") or {}).get("exe") or "").strip()
+    if not raw:
+        return "Not set yet. Open the Setup Wizard (Game & Folders) and pick the game's .exe or the folder you extracted it into."
+    try:
+        return str(setup_guide.assess_game_exe(raw, ROOT).get("message") or "") or f"Not found: {raw}"
+    except Exception:
+        return f"Set path in Setup Wizard or Settings ({raw})"
+
+
 def _apply_game_exe(cfg: dict[str, Any], exe: str) -> None:
     g = cfg.setdefault("game", {})
     g["exe"] = exe
@@ -2683,7 +2705,7 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
         if not game_exe.is_file():
             # The game comes first: a runtime download can't help until ViceDeck knows where the game is.
             return {"ok": False, "needs_game": True, "runtime_id": rt.get("id"),
-                    "error": f"Miami Simulator executable not found at '{game_exe}'. Set it in the setup wizard (step 1) or Settings -> Workspace & Preflight."}
+                    "error": f"ViceDeck can't start the game: {setup_guide.assess_game_exe(str(game_exe), ROOT).get('message') or 'its .exe was not found.'} Fix it with + Add game files... or the Setup Wizard (step 1)."}
         if spec.get("needs_runtime"):
             STATE.append_log(f"[launcher] {spec.get('error')}")
             return {
@@ -2882,7 +2904,7 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
             if watch:
                 watch.stop(rc)
             uptime_s = max(0.0, time.time() - launch_start_ts)
-            crash_info = playability.diagnose_exit_code(rc, uptime_s, recent_lines) if rc != 0 else None
+            crash_info = playability.diagnose_exit_code(rc, uptime_s, recent_lines, _crash_game_check(uptime_s)) if rc != 0 else None
             end_note = _session_end_note(rc, proc.pid if proc else 0, recent_lines)
             if end_note:
                 crash_info = None  # stopped by the user, or closed without any error: not a crash
@@ -6785,7 +6807,7 @@ def run_preflight() -> dict[str, Any]:
             {"id": "python", "label": "Python 3.10+ Engine", "ok": sys.version_info >= (3, 10), "detail": f"Python {sys.version.split()[0]} active", "action_tab": "settings"},
             {"id": "git", "label": "Git CLI Available", "ok": has_git, "detail": "git detected on PATH" if has_git else "Install Git for repo cloning & self-updates", "action_tab": "discover"},
             {"id": "workspace", "label": "Portable Workspace Initialized", "ok": ws_dir.is_dir(), "detail": str(ws_dir) if ws_dir.is_dir() else "Click Initialize Workspace Folders", "action_tab": "settings"},
-            {"id": "game_exe", "label": "Miami Simulator Executable", "ok": game_exe.is_file(), "detail": str(game_exe) if game_exe.is_file() else f"Set path in Setup Wizard or Settings ({game_exe})", "action_tab": "settings"},
+            {"id": "game_exe", "label": "Miami Simulator Executable", "ok": game_exe.is_file(), "detail": str(game_exe) if game_exe.is_file() else _game_exe_problem(cfg), "action_tab": "settings"},
             {"id": "runtime_bin", "label": f"Runtime Binary ({rt.get('name', 'Active')})", "ok": rt_exe.is_file(), "detail": str(rt_exe) if rt_exe.is_file() else f"Clone/Build {rt.get('upstream', 'runtime')} (or launch directly via exe)", "action_tab": "repositories"},
             {"id": "cargo", "label": "Rust Cargo Toolchain (Optional Build)", "ok": has_cargo, "detail": "cargo ready for source builds" if has_cargo else "Install rustup only if compiling runtimes from source", "action_tab": "repositories"},
             {"id": "mods_overlay", "label": "Mods & Multiplayer Overlay", "ok": overlay_dir.is_dir() or len(active_mods) > 0, "detail": f"{len(active_mods)} active mod(s) · MP {'ON' if mp_enabled else 'OFF'}", "action_tab": "mods"},
@@ -10337,9 +10359,8 @@ class Handler(BaseHTTPRequestHandler):
                 STATE.save_config()
             return self._send_json(200, build_setup_guide())
         if path == "/api/setup/find-exe":
-            hits = setup_guide.find_game_exes(setup_guide.default_game_roots(extra=[ROOT.parent]))
-            return self._send_json(200, {"ok": True, "found": hits,
-                                         "message": f"Found {len(hits)} match(es)." if hits else "Not found next to ViceDeck or in the usual Steam, Xbox app, Epic, Downloads, Desktop or Documents folders. Use Browse... to pick the .exe or the game folder."})
+            res = setup_guide.find_game_candidates(setup_guide.default_game_roots(extra=[ROOT.parent]))
+            return self._send_json(200, {"ok": True, **res, "message": setup_guide.find_message(res)})
         if path == "/api/setup/check-exe":
             return self._send_json(200, setup_guide.assess_game_exe(str(body.get("path") or ""), ROOT))
         if path == "/api/paths":
@@ -10350,7 +10371,10 @@ class Handler(BaseHTTPRequestHandler):
                     STATE.config["tracker_url"] = str(body["tracker_url"]).strip()
                 g = STATE.config.setdefault("game", {})
                 if body.get("game_exe"):
-                    g["exe"] = str(body["game_exe"]).strip()
+                    g["exe"] = str(body["game_exe"]).strip().strip('"')
+                    chk = setup_guide.assess_game_exe(g["exe"], ROOT)
+                    if chk.get("ok") and chk.get("resolved"):
+                        g["exe"] = str(chk["resolved"])  # a picked folder becomes the .exe found inside it
                     g["game_dir"] = str(Path(g["exe"]).parent)
                     normalize_games(STATE.config)
                 if body.get("mods_dir"):

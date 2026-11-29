@@ -1154,6 +1154,24 @@ _KNOWN_CRASH_CODES: dict[int, tuple[str, str, list[str], bool]] = {
         ],
         False,
     ),
+    0xC000007B: (
+        "Bad program file (0xC000007B)",
+        "Windows couldn't load the program: a file is damaged, only partly extracted, or a 32-bit DLL is mixed in with 64-bit files.",
+        [
+            "Extract the game and the game engine again from the original download, into a fresh folder.",
+            "Install the Microsoft Visual C++ 2015-2022 Redistributable (x64), then restart your PC.",
+        ],
+        False,
+    ),
+    0xC0000142: (
+        "A DLL failed to start (0xC0000142)",
+        "A library the program needs failed to start, usually a missing or broken Visual C++ runtime or an overlay hooking in.",
+        [
+            "Install the Microsoft Visual C++ 2015-2022 Redistributable (x64), then restart your PC.",
+            "Close overlays (Discord, MSI Afterburner/RivaTuner, Steam) and try Launch Safe Mode.",
+        ],
+        True,
+    ),
     0xC00000FD: (
         "Stack Overflow (0xC00000FD)",
         "A thread exhausted its call stack, often due to recursive plugin hooks or corrupted runtime/overlay state.",
@@ -1166,12 +1184,59 @@ _KNOWN_CRASH_CODES: dict[int, tuple[str, str, list[str], bool]] = {
 }
 
 
+# What a runtime's last log lines say when it quits at startup -> (cause in plain words, what to do).
+_STARTUP_LOG_HINTS: list[tuple[tuple[str, ...], str, str]] = [
+    (("vcruntime", "msvcp", "vcomp", "api-ms-win-crt", "ucrtbase"),
+     "A Microsoft Visual C++ file is missing.",
+     "Install the Microsoft Visual C++ 2015-2022 Redistributable (x64) from aka.ms/vs/17/release/vc_redist.x64.exe, then restart your PC."),
+    (("contains a virus", "potentially unwanted", "winerror 225", "os error 225", "access is denied", "os error 5)", "permission denied"),
+     "Windows blocked a file (antivirus or permissions).",
+     "Open Windows Security > Virus & threat protection > Protection history. If a game or engine file is listed and you trust it, Restore it. Don't put the game in Program Files."),
+    (("no such file", "cannot find the file", "cannot find the path", "file not found", "failed to open", "os error 2)", "os error 3)"),
+     "The engine couldn't find a file it needs, usually part of the game files.",
+     "Keep the game's .exe in the folder with the rest of the game files, and make sure the extraction finished. Then pick the game again with + Add game files..."),
+    (("invalid pe", "not a valid", "bad image", "unsupported executable", "unsupported title", "invalid header", "unknown format"),
+     "The engine doesn't recognise that .exe as the game.",
+     "Pick the game's main .exe (the biggest one in the game folder), not a launcher, installer or a file from another game."),
+    (("vk_error", "vulkan error", "failed to create device", "createdevice failed", "dxgi_error", "no suitable gpu",
+      "no suitable adapter", "feature level", "device lost"),
+     "The graphics card or driver couldn't start the engine.",
+     "Update your graphics driver (NVIDIA, AMD or Intel), and plug the monitor into the graphics card, not the motherboard."),
+]
+
+
+def _startup_findings(log_tail: list[str], game_check: dict[str, Any] | None) -> list[tuple[str, str]]:
+    findings: list[tuple[str, str]] = []
+    if game_check and (not game_check.get("ok") or game_check.get("level") == "warn"):
+        findings.append(("There's a problem with the game files: " + str(game_check.get("message") or "the .exe can't be used."),
+                         "Fix the game files first (see above), then pick the game again with + Add game files..."))
+    text = "\n".join(log_tail or []).lower()
+    for needles, cause, fix in _STARTUP_LOG_HINTS:
+        if any(n in text for n in needles):
+            findings.append((cause, fix))
+    return findings
+
+
+RAPID_EXIT_CHECKLIST = [
+    "Game files: the .exe must be the full game, extracted (not still zipped) and in the same folder as the rest of the game files. Re-pick it with + Add game files...",
+    "Visual C++: install the Microsoft Visual C++ 2015-2022 Redistributable (x64), then restart your PC.",
+    "Antivirus: check Windows Security > Virus & threat protection > Protection history for game or engine files it removed.",
+    "Graphics driver: update it from NVIDIA, AMD or Intel.",
+    "Mods: press Launch Safe Mode (one run with mods off). If that works, a mod is the cause.",
+    "Still stuck? Press Export Diagnostic ZIP and share it in the ViceDeck Fluxer so someone can look.",
+]
+
+
 def diagnose_exit_code(
     rc: int,
     uptime_s: float,
     log_tail: list[str],
+    game_check: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
-    """Analyze a non-zero process exit code and return structured crash guidance."""
+    """Analyze a non-zero process exit code and return structured crash guidance in plain words.
+
+    *game_check* is ``setup_guide.assess_game_exe`` for the game that was started; a problem there (and anything
+    the last log lines give away) is listed first."""
     if rc == 0:
         return None
 
@@ -1180,23 +1245,21 @@ def diagnose_exit_code(
     tail = list(log_tail or [])[-25:]
     rapid_crash = float(uptime_s) < 10.0
 
+    findings = _startup_findings(tail, game_check) if rapid_crash else []
     if u32 in _KNOWN_CRASH_CODES:
         title, likely_cause, recs, safe_mode = _KNOWN_CRASH_CODES[u32]
         recommendations = list(recs)
         if rapid_crash:
-            likely_cause = f"{likely_cause} Process exited rapidly ({uptime_s:.1f}s)."
+            likely_cause = f"{likely_cause} It closed {uptime_s:.1f} seconds after starting."
             safe_mode = True
     elif rapid_crash:
-        title = f"Rapid Startup Crash ({hex_code})"
-        likely_cause = (
-            f"The process terminated after {uptime_s:.1f}s (< 10s), indicating a startup, "
-            "mod overlay, or missing dependency failure."
-        )
-        recommendations = [
-            "Retry in Safe Mode with mods/overlays disabled.",
-            "Inspect the log tail and run Preflight Diagnostics.",
-            "Verify executable paths and required Visual C++ / GPU drivers.",
-        ]
+        title = f"The game closed right away ({uptime_s:.1f} s)"
+        if findings:
+            likely_cause = "The game engine started and quit before the game could open. Most likely: " + findings[0][0]
+        else:
+            likely_cause = ("The game engine started and quit before the game could open. That almost always means one of the "
+                            "things below, roughly from most to least likely. Check them in order.")
+        recommendations = list(RAPID_EXIT_CHECKLIST)
         safe_mode = True
     else:
         title = f"Unexpected Exit ({hex_code})"
@@ -1207,6 +1270,9 @@ def diagnose_exit_code(
         ]
         safe_mode = False
 
+    if findings:
+        fixes = [fix for _, fix in findings]
+        recommendations = fixes + [r for r in recommendations if r not in fixes]
     return {
         "exit_code": int(rc),
         "hex_code": hex_code,

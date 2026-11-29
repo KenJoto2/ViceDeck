@@ -3515,7 +3515,9 @@ async function onFooterGameChange(sel) {
     const pick = await api("/api/dialog/pick-file", "POST", { title: "Select the game's .exe file", filetypes: "exe" });
     if (!pick?.ok || !pick.path) { if (pick?.error && !pick.cancelled) showToast(pick.error); return; }
     const r = await api("/api/games/add", "POST", { exe: pick.path });
-    if (r?.ok) { STATE = r.state; renderAll(); showToast(`Game files set: ${String(pick.path).split(/[\\/]/).pop()}. PLAY will start it.`); } else showToast(r?.error || "Could not use that file.");
+    if (r?.ok) { STATE = r.state; renderAll(); showToast(`Game files set: ${String(r.game?.exe || pick.path).split(/[\\/]/).pop()}. PLAY will start it.`); }
+    else if (window.VDGuide?.openWizardWithPath) window.VDGuide.openWizardWithPath(pick.path); // shows why, and what to do
+    else showToast(r?.error || "Could not use that file.");
     return;
   }
   const r = await api("/api/games/select", "POST", { id: v });

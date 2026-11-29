@@ -61,6 +61,35 @@ def test_add_game_rejects_missing_file(boot, tmp_path):
     assert not server.select_game("does_not_exist")["ok"]
 
 
+def test_add_game_accepts_the_extracted_folder(boot, tmp_path):
+    """+ Add game files... with a folder: the game .exe inside it (any subfolder) is what PLAY starts."""
+    exe = tmp_path / "MiamiSim (1)" / "MiamiSim" / "game_scarlett_master.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"MZ" * 10)
+    boot({"setup_completed": True, "game": {"exe": ""}})
+    res = server.add_game(str(tmp_path / "MiamiSim (1)"))
+    assert res["ok"] and server.STATE.config["game"]["exe"] == str(exe.resolve())
+    assert server.STATE.config["game"]["game_dir"] == str(exe.parent.resolve())
+
+
+def test_add_game_refuses_a_zip_with_a_plain_reason(boot, tmp_path):
+    z = tmp_path / "MiamiSim.zip"
+    z.write_bytes(b"PK")
+    boot({"setup_completed": True, "game": {"exe": ""}})
+    res = server.add_game(str(z))
+    assert not res["ok"] and "Extract All" in res["error"]
+    assert server.STATE.config["game"]["exe"] == ""
+
+
+def test_missing_game_exe_problem_is_explained(boot, tmp_path):
+    folder = tmp_path / "MS"
+    folder.mkdir()
+    (folder / "MicrosoftGame.config").write_text("<Game/>")
+    cfg = boot({"setup_completed": True, "game": {"exe": str(folder / "game_scarlett_master.exe")}})
+    assert "Protection history" in server._game_exe_problem(cfg)
+    assert "Not set yet" in server._game_exe_problem({"game": {"exe": ""}})
+
+
 def test_save_current_profile_copies_env(boot):
     boot({"setup_completed": True, "active_preset": "p1",
           "presets": {"p1": {"label": "Mine", "console": "series-s", "env": {"VICTORY_RENDER_SCALE": "0.5"}}}})
