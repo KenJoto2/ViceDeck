@@ -43,3 +43,11 @@
 .raised-play.play-setup { font-size: 18px; letter-spacing: 1.5px; gap: 10px; }
 .raised-play.play-setup span { transform: translateY(1px); margin-right: 0; }
 .raised-play.play-setup .play-ico { width: 16px; height: 16px; }
+
+/* Top bar only on Home. Other tabs keep just the window controls in the corner; Ctrl+K still opens search. */
+.main-col.topbar-min .topbar { left: auto; width: auto; height: auto; padding: 10px 12px 0 0; }
+.main-col.topbar-min .topbar .search-wrap, .main-col.topbar-min .topbar .mono-stat, .main-col.topbar-min .topbar .top-quick-group { display: none; }
+.main-col.topbar-min.search-open .topbar { left: 18px; }
+.main-col.topbar-min.search-open .topbar .search-wrap { display: flex; }
+.main-col.topbar-min .stage:not(.flush-stage) { padding-top: 16px; }
+.main-col.topbar-min .tab-pane.active > .pane-head, .main-col.topbar-min .tab-pane.active > .pt-head, .main-col.topbar-min .msg-hub-bar { padding-right: 140px; }

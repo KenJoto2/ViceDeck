@@ -1467,6 +1467,7 @@ function switchTab(tabId) {
   document.querySelectorAll(".tab-pane").forEach((el) => el.classList.toggle("active", el.id === `tab-${tabId}`));
   document.querySelector(".stage")?.classList.toggle("flush-stage", tabId === "messages");
   document.querySelector(".stage")?.classList.toggle("home-stage", tabId === "home");
+  document.querySelector(".main-col")?.classList.toggle("topbar-min", tabId !== "home");
   if (!PAGES_MODE) {
     if (tabId === "dev") { loadRsiRuns(); loadGitDetails(); api("/api/dev/embed-visibility", "POST", { visible: true }); }
     else api("/api/dev/embed-visibility", "POST", { visible: false });
@@ -4170,6 +4171,7 @@ function bindEvents() {
 
   $("masterModSwitch").addEventListener("change", async (e) => { const r = await api("/api/mods/toggle", "POST", { master: e.target.checked }); if (r.ok) { STATE = r.state; renderAll(); } });
   $("globalSearchInput").addEventListener("input", (e) => handleSearch(e.target.value));
+  $("globalSearchInput").addEventListener("blur", () => setTimeout(() => document.querySelector(".main-col")?.classList.remove("search-open"), 200));
   $("globalSearchInput").addEventListener("keydown", async (e) => {
     if (e.key === "Enter") {
       const val = e.target.value.trim();
@@ -4185,7 +4187,7 @@ function bindEvents() {
   });
   document.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-      e.preventDefault(); $("globalSearchInput")?.focus(); $("globalSearchInput")?.select();
+      e.preventDefault(); document.querySelector(".main-col")?.classList.add("search-open"); $("globalSearchInput")?.focus(); $("globalSearchInput")?.select();
     }
   });
   document.addEventListener("click", (e) => { if (!e.target.closest("#searchWrap")) $("searchResults").classList.add("hidden"); });
