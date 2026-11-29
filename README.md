@@ -30,6 +30,21 @@
 
 ---
 
+## What's new in this update
+
+- **The game starts again, honestly.** The NVIDIA engine's hidden "Download DLSS? [Y/n]" question no longer hangs the launch. The play bar says Starting, Playing or Not responding from the real process, and Stop no longer shows a crash card.
+- **Recommended settings per engine.** One click picks NVIDIA (RTX 20/30, RTX 40/50, laptop) or AMD settings built only from options each engine really reads, marked "for your GPU". Get DLSS / FSR 3 files buttons fetch NVIDIA's and AMD's own files when you ask.
+- **Play inside ViceDeck.** "In Dev Window" puts the game inside the ViceDeck window, with a readable log (Important / Problems / Everything).
+- **Claude, optional.** Connect Claude Desktop or Claude Code in Developer Dashboard > Claude Console. You approve every change it makes, and it can read and post in the P2P chat with an **AI** label.
+- **Port Tracker.** See the stages to 1:1, your PC's fps, VRAM and RAM, and a leaderboard where every number says who measured it.
+- **Messages.** Opens on the ViceDeck Fluxer community; the P2P chat is a side tab.
+- **Web link runs on your PC.** Connect to my PC on the website runs the real app.
+- Own taskbar icon, a 3-step setup, Simple / Advanced settings, and calmer Repositories and News pages.
+
+Full list: [CHANGELOG.md](CHANGELOG.md).
+
+---
+
 ## Feature Walkthrough
 
 ### 1. Zero-Warning First-Run Setup Wizard
@@ -57,11 +72,11 @@ Switch any hardware module on or off (`NVIDIA 8GB VRAM Guard`, `AMD RDNA Wave64`
 
 ---
 
-### 3. Project Mandy Spotlight, Repo Combinator, License Firewall & Local Vault
+### 3. Repositories, Repo Combinator, License Firewall & Local Vault
 
-Manage `25+` curated PortWatch repositories (checked live against GitHub, with dead repos retired) plus a community list of 45+ rising forks, led prominently by **Project Mandy (`ProjectLeonida/mandy`)** (`FEATURED · LEONIDA CONTINUED`, GPL-3.0 static recompilation + Vulkan SPIR-V pipeline for **Miami Simulator**) alongside `Marvisak/VIctory`, `trustno1-coder/VIctory-NVIDIA`, `PastiiJay/klbf-lab`, `R0Y00/Xbox2Windows`, `stellarr-studio/kelvaroq`, `ToLIManl/VIctory-Hydra`, and any custom repo you drop, paste, or clone locally:
+Manage `25+` curated PortWatch repositories (checked live against GitHub, with dead repos retired) plus a community list of 45+ rising forks, including `ProjectLeonida/mandy`, `Marvisak/VIctory`, `trustno1-coder/VIctory-NVIDIA`, `PastiiJay/klbf-lab`, `R0Y00/Xbox2Windows`, `stellarr-studio/kelvaroq`, `ToLIManl/VIctory-Hydra`, and any custom repo you drop, paste, or clone locally:
 
-- **Project Mandy Spotlight & 1-Click Runtime Activation:** Save `ProjectLeonida/mandy` locally into `./workspace/repos/`, inspect commits, or set `project_mandy` active directly from the featured Spotlight banner.
+- **1-Click Runtime Activation:** Save any listed repo locally into `./workspace/repos/`, inspect commits, or set it as the active game engine.
 - **Local Repo Vault (`./workspace/repos/`):** Clone any repository locally, initialize fresh local git projects (`+ New Local Repo`), configure `origin`/custom remotes, pull updates, commit all changes, push upstream using ephemeral session PAT headers, or export a clean source `.zip`.
 - **How the Repo Combinator works:** Choose a target runtime branch, select any `GPL-3.0` fork, load its recent commits, and either **Cherry-Pick** directly or submit commits to the **Approvals Queue** for teammates to review.
 - **Automatic License Firewall:** Runtimes with `GPL-2.0-only` parts (such as `xcl-dev/xcl`, whose `runtime/xcl/` folder is GPL-2.0-only while the rest is GPL-3.0-or-later) are tagged **ISOLATED** and blocked from whole-repo mixes into `GPL-3.0` builds.
@@ -88,7 +103,7 @@ Use **Discover Algo** (`/api/workshop/discover`) to score curated catalogs, live
 
 Run and inspect **Miami Simulator** directly inside ViceDeck without juggling separate console windows:
 
-- **Docked or Native Embed:** Click **`▶ Open Inside ViceDeck`** (or choose *In Dev Window* in the footer) to dock the game canvas inside the **Live Dev Viewport**, or use **`Embed Native`** / **`Pop Out`** / **`Snap`** to reparent, detach, or capture high-res window frames (`PrintWindow`).
+- **Inside the ViceDeck window:** Click **`▶ Open Inside ViceDeck`** (or choose *In Dev Window* in the footer) and the game window is placed inside ViceDeck over the **Live Dev Viewport**, following resizes. **`Pop Out`** gives it its own window again; **`Snap`** saves a frame.
 - **Real-Time Telemetry KPIs:** Track **LIVE FPS**, **FRAME TIME / DRAWS**, **GAME WINDOW** dimensions, and **UPTIME** alongside live streaming shader/PSO stdout logs (`Process Log`).
 - **One-Click Debug Bundles:** Filter process logs or export a structured Markdown telemetry summary via **Copy Prompt Bundle** for quick bug triage.
 
