@@ -177,8 +177,18 @@ def stage_ladder(locals_: list[dict[str, Any]], efforts: list[dict[str, Any]]) -
             current = s["n"]
         else:
             break
+    you_stage = max((runtime_stage(loc, None) for loc in locals_), default=0)
+    feed_stage = max((runtime_stage(None, e) for e in efforts if not e.get("removed") and community_tier(e) == "community"), default=0)
     return {"stages": stages, "current": current, "total": len(STAGES),
-            "current_label": stages[current - 1]["label"] if current else "Not started"}
+            "current_label": stages[current - 1]["label"] if current else "Not started",
+            "you_stage": you_stage, "community_stage": feed_stage}
+
+
+def recent_sessions(history: list[dict[str, Any]], n: int = 10) -> dict[str, Any]:
+    """Crash count over the newest sessions on this GPU (history is newest first)."""
+    rows = list(history or [])[:n]
+    crashes = [r for r in rows if r.get("ended") == "crash"]
+    return {"sessions": len(rows), "crashes": len(crashes), "last_crash": str((crashes[0] if crashes else {}).get("crash") or "")}
 
 
 def runtime_stage(loc: dict[str, Any] | None, eff: dict[str, Any] | None) -> int:

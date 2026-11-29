@@ -7869,10 +7869,12 @@ def port_tracker_overview(refresh: bool = False) -> dict[str, Any]:
         up = str(row.get("upstream") or "")
         names = ((caps or {}).get("runtimes") or {}).get(up) if up else None
         row["reads_settings"] = len(names) if isinstance(names, list) else None
-    return {"ok": True, "ladder": ladder, "pc": port_tracker.pc_summary(hw, hist[0] if hist else None, low_overhead),
+    pc = port_tracker.pc_summary(hw, hist[0] if hist else None, low_overhead)
+    pc["recent"] = port_tracker.recent_sessions(hist)
+    return {"ok": True, "ladder": ladder, "pc": pc,
             "board": board, "community": {"updated": cached.get("updated") or "", "fetched_at": cached.get("fetched_at") or cached.get("saved_at") or "",
                                           "source": feed_source,
-                                          "count": len(efforts), "refreshing": _PORTWATCH_FETCH["running"],
+                                          "count": len(efforts), "efforts": efforts, "refreshing": _PORTWATCH_FETCH["running"],
                                           "error": _PORTWATCH_FETCH["error"]},
             "constants": {"console_fps": port_tracker.CONSOLE_FPS, "plays_fps": runtime_bench.PLAYS_FPS,
                           "freeze_gap_s": benchmark.FREEZE_GAP_S, "freeze_fps": benchmark.FREEZE_FPS,

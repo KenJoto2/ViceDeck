@@ -112,3 +112,19 @@ def test_refresh_tool_builds_a_dated_snapshot(tmp_path, monkeypatch):
     bad = tmp_path / "bad.json"
     bad.write_text("{}", encoding="utf-8")
     assert rt.main(["--from", str(bad)]) == 1
+
+
+def test_ladder_reports_your_stage_and_community_stage():
+    e = feed()
+    you = pt.local_evidence("r", [{"duration_s": 300, "avg_fps": 12, "reached_game": True, "ended": "ok"}], [])
+    lad = pt.stage_ladder([you], e)
+    assert lad["you_stage"] == 3  # boots, menus, world; 12 fps is short of stage 4
+    assert lad["community_stage"] == 4  # VIctory-NVIDIA verified at 20 fps; the 30 fps claim never counts
+    assert pt.stage_ladder([], e)["you_stage"] == 0
+
+
+def test_recent_sessions_counts_crashes_newest_first():
+    hist = [{"ended": "crash", "crash": "0xC0000409"}, {"ended": "ok"}, {"ended": "crash", "crash": "old"}] + [{"ended": "ok"}] * 10
+    r = pt.recent_sessions(hist)
+    assert r == {"sessions": 10, "crashes": 2, "last_crash": "0xC0000409"}
+    assert pt.recent_sessions([]) == {"sessions": 0, "crashes": 0, "last_crash": ""}

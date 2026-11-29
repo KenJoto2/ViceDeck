@@ -38,7 +38,7 @@
   };
   const G = { pink: "linear-gradient(135deg,#e85d99,#7b5cf6)", green: "linear-gradient(135deg,#2fcf63,#16a37a)", blue: "linear-gradient(135deg,#4aa8ff,#5b5cf6)",
     amber: "linear-gradient(135deg,#ffb36b,#e8673d)", red: "linear-gradient(135deg,#ff7a7a,#b8325a)" };
-  const icon = (k, g) => `<div class="pt-ico" style="background:${G[g]}"><svg viewBox="0 0 26 26" width="24" height="24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg></div>`;
+  const icon = (k, g) => `<div class="pt-ico" style="background:${G[g]}"><svg viewBox="0 0 26 26" width="24" height="24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[k] || I2[k] || ""}</svg></div>`;
 
 
   /* ------------------------------------------------------------------ offline (web preview / server unreachable)
@@ -65,11 +65,12 @@
     for (const s of stages) { if (s.tier === "community") current = s.n; else break; }
     const stageOf = (e) => { let k = 0; for (const [id] of STAGES) { if (e.verified && feedPass(id, e)) k += 1; else break; } return k; };
     const board = eff.filter((e) => e.fps || e.boots).map((e) => ({ kind: "community", runtime_id: "", name: e.name || e.repo, family: "", vendor: (e.gpu || []).join("/"),
-      upstream: e.repo || "", verdict: "untested", verdict_label: "Run ViceDeck to test", verdict_why: "Your own results appear when ViceDeck runs on your PC.",
+      upstream: e.repo || "", verdict: "untested", verdict_label: "Not tested here", verdict_why: "Your own results appear when ViceDeck runs on your PC.",
       you: null, community: e, stage: stageOf(e), reads_settings: null }))
       .sort((a, b) => b.stage - a.stage || (b.community.verified - a.community.verified) || n(b.community.fps) - n(a.community.fps));
-    return { ok: true, offline: true, offline_why: why, ladder: { stages, current, total: 6, current_label: current ? stages[current - 1].label : "Not started" },
-      pc: { offline: true, notes: [] }, board, community: { updated: snap.updated, fetched_at: snap.saved_at, source: "snapshot", count: (snap.efforts || []).length } };
+    const commStage = Math.max(0, ...eff.map(stageOf));
+    return { ok: true, offline: true, offline_why: why, ladder: { stages, current, total: 6, current_label: current ? stages[current - 1].label : "Not started", you_stage: 0, community_stage: commStage },
+      pc: { offline: true, notes: [] }, board, community: { updated: snap.updated, fetched_at: snap.saved_at, source: "snapshot", count: (snap.efforts || []).length, efforts: snap.efforts || [] } };
   }
   async function loadSnapshot() {
     try { const r = await fetch("data/portwatch_snapshot.json", { cache: "no-cache" }); return r.ok ? await r.json() : null; } catch { return null; }
@@ -84,50 +85,270 @@
       root.innerHTML = `<div class="pt-card pt-empty">${h(DATA?.error || "Loading the tracker…")}</div>`;
       return;
     }
-    root.innerHTML = `${ladderCard()}${pcCard()}${boardCard()}`;
+    root.innerHTML = `${stageCard()}${bubbles()}${boardCard()}`;
   }
 
-  function ladderCard() {
-    const L = DATA.ladder;
-    const seg = (s) => `<div class="pt-step" title="${h(s.need)}"><div class="pt-bar pt-b-${s.tier}"></div>
-      <div class="pt-lb">${s.n} · ${h(s.label)}</div><div class="pt-st">${s.tier === "none" ? "not proven yet" : `${s.tier === "you" ? "✓ you" : s.tier === "community" ? "PortWatch" : "claimed"}: ${h(s.proof)}`}</div></div>`;
-    return `<div class="pt-card pt-ladder">
-      <div class="pt-ch"><h3>Overall port progress</h3><button class="pt-link" data-pt-calc="stages">What do these stages mean? ›</button></div>
-      <div class="pt-stage-row"><div class="pt-big"><span class="pt-sunset">Stage ${L.current}</span> <small>of ${L.total} · "${h(L.current_label)}"</small></div>
-        ${chip("claim", "No % score: stages are pass/fail checkpoints")}</div>
-      <div class="pt-steps">${L.stages.map(seg).join("")}</div>
-      <p class="pt-foot">Solid green = proven on this PC · striped blue = verified by PortWatch · dashed amber = only a README or forum claim</p></div>`;
-  }
-
-  function pcCard() {
-    const P = DATA.pc;
-    if (P.offline) {
-      return `<div class="pt-card pt-pc"><div class="pt-ch"><h3>Your PC</h3>${chip("none", "Needs ViceDeck on your PC")}</div>
-        <p class="pt-note">${h(DATA.offline_why || "")}</p>
-        <p class="pt-note">When ViceDeck runs on your PC, this card shows your last session's fps, VRAM and RAM peaks, and each runtime gets your own status badge and measured fps next to PortWatch's.</p>
-        <p class="pt-foot">Everything else on this page comes from the PortWatch snapshot shipped with ViceDeck.</p></div>`;
+  /* facts every view shares, read only from DATA (never invented) */
+  const efforts = () => (DATA.community?.efforts || []).filter((e) => !e.removed);
+  const verifiedFx = () => efforts().filter((e) => e.verified);
+  const bestVerified = () => verifiedFx().filter((e) => n(e.fps) > 0).sort((a, b) => n(b.fps) - n(a.fps))[0] || null;
+  const pct = (v) => (v === null || v === undefined ? null : Math.round(n(v) * 100));
+  const vendorOf = (gpu) => (/nvidia|geforce|rtx|gtx/i.test(gpu || "") ? "NVIDIA" : /amd|radeon|rx\s?\d/i.test(gpu || "") ? "AMD" : /intel|arc/i.test(gpu || "") ? "Intel" : "");
+  function myBest() {
+    let fair = null, rough = null;
+    for (const r of DATA.board || []) {
+      const y = r.you || {};
+      if (y.avg_fps && (!fair || y.avg_fps > fair.fps)) fair = { fps: y.avg_fps, name: r.name };
+      if (y.rough_fps && (!rough || y.rough_fps > rough.fps)) rough = { fps: y.rough_fps, name: r.name };
     }
-    const last = P.last || {};
-    const vt = P.vram_total_mb;
-    const rt = P.ram_total_gb;
-    const vp = last.vram_peak_mb;
-    const rp = last.ram_peak_gb;
-    const bar = (v, t) => {
-      if (!v || !t) return '<div class="pt-mini"><span style="width:0"></span></div>';
-      const pct = Math.min(100, (v / t) * 100);
-      return `<div class="pt-mini"><span style="width:${pct}%;background:${pct > 92 ? "var(--accent-red)" : pct > 70 ? "var(--accent-amber)" : "var(--accent-green)"}"></span></div>`;
+    return { fair, rough };
+  }
+  const textOf = (e) => [e.summary, ...(e.highlights || [])].join(" . ");
+  function memNeeds() {
+    const vram = [], ram = [];
+    for (const e of verifiedFx()) {
+      if (n(e.fps) < 20) continue;
+      const t = [textOf(e), ...(e.blockers || [])].join(" . ");
+      for (const m of t.matchAll(/(\d{1,3})\s*GB\s*(VRAM|system RAM|RAM)\b/gi)) (/vram/i.test(m[2]) ? vram : ram).push({ gb: +m[1], who: e.name });
+      for (const m of t.matchAll(/\b(?:RTX|RX|Arc)\s?[A-Z]?\d{3,4}[A-Z ]{0,4}?\s(\d{1,2})\s*GB\b/g)) vram.push({ gb: +m[1], who: e.name });
+    }
+    const span = (a) => (a.length ? { lo: Math.min(...a.map((x) => x.gb)), hi: Math.max(...a.map((x) => x.gb)), from: [...new Set(a.map((x) => x.who))] } : null);
+    return { vram: span(vram), ram: span(ram) };
+  }
+  const TRICKS = [
+    { id: "shaders", label: "Shader pre-build", why: "No stutter the first time a new effect appears.", re: /shader (?:cache|pre-?build|pre-?compil)|pipeline cache|pre-?compil/i },
+    { id: "mips", label: "Lower texture detail (mip drop)", why: "Fits big textures into less graphics memory.", re: /\bmip/i },
+    { id: "upscale", label: "Upscaling (DLSS / FSR)", why: "Draws fewer pixels, then sharpens them.", re: /dlss|fsr|upscal/i },
+    { id: "framegen", label: "Frame generation", why: "Adds in-between frames. Feels smoother, adds a little lag.", re: /frame gen/i },
+    { id: "submission", label: "Faster CPU submission", why: "Feeds the graphics card from more than one CPU core.", re: /submission|multi-?thread/i },
+  ];
+  function tricks() {
+    return TRICKS.map((t) => {
+      const done = verifiedFx().filter((e) => t.re.test(textOf(e))).map((e) => e.name);
+      const block = verifiedFx().filter((e) => (e.blockers || []).some((b) => t.re.test(b))).map((e) => e.name);
+      return { ...t, state: done.length ? "done" : block.length ? "blocker" : "unknown", done, block };
+    });
+  }
+  function rigRows() {
+    const out = [];
+    for (const v of ["NVIDIA", "AMD"]) {
+      const list = verifiedFx().filter((e) => (e.gpu || []).includes(v)).sort((a, b) => n(b.fps) - n(a.fps));
+      out.push({ vendor: v, best: list[0] || null, playable: list.some((e) => n(e.fps) >= 20 && n(e.playable) >= 1) });
+    }
+    const unknown = verifiedFx().filter((e) => !(e.gpu || []).length && n(e.fps) > 0).sort((a, b) => n(b.fps) - n(a.fps));
+    if (unknown.length) out.push({ vendor: "GPU not stated", best: unknown[0], playable: n(unknown[0].fps) >= 20 });
+    return out;
+  }
+
+  const I2 = {
+    power: '<path d="M13 4v8"/><path d="M8 7.5a7 7 0 1 0 10 0"/>', menu: '<rect x="5" y="6" width="16" height="14" rx="2"/><path d="M9 11h8M9 15h5"/>',
+    world: '<path d="M4 20l6-9 4 5 3-3 5 7z"/><circle cx="18" cy="7" r="2"/>', clock: '<circle cx="13" cy="14" r="8"/><path d="M13 9v5l3 2"/>',
+    star: '<path d="M13 4l2.6 5.6 6 .7-4.5 4.1 1.2 6L13 17.4 7.7 20.4l1.2-6L4.4 10.3l6-.7z"/>', rig: '<rect x="4" y="5" width="18" height="12" rx="2"/><path d="M9 21h8M13 17v4"/><path d="M9.5 11l2.5 2.5 4.5-4.5"/>',
+    sliders: '<path d="M5 8h16M5 18h16"/><circle cx="10" cy="8" r="2.4"/><circle cx="16" cy="18" r="2.4"/>', shield: '<path d="M13 3l8 3v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9.5 12.5l2.5 2.5 4.5-4.5"/>',
+    monitor: '<rect x="3" y="5" width="20" height="13" rx="2"/><path d="M9 22h8"/>', photo: '<path d="M4 20l6-8 4 5 3-3 5 6z"/><circle cx="18" cy="7" r="2"/>',
+  };
+  const svg = (k, sz = 16) => `<svg viewBox="0 0 26 26" width="${sz}" height="${sz}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I2[k] || ICONS[k] || ""}</svg>`;
+  const STAGE_ICON = ["power", "menu", "world", "speed", "clock", "star"];
+
+  function stageCard() {
+    const L = DATA.ladder;
+    const you = L.you_stage || 0;
+    const top = L.current || 0;
+    const next = L.stages[top] || null;
+    const bv = bestVerified();
+    const target = next ? (next.id === "fps20" ? 20 : next.id === "fps30" || next.id === "parity" ? (DATA.constants?.console_fps || 30) : null) : null;
+    const have = target && bv ? n(bv.fps) : null;
+    const seg = (s, i) => {
+      const cls = s.tier === "you" ? "done" : s.tier === "community" ? "comm" : next && s.id === next.id ? "next" : s.tier === "claim" ? "claim" : "";
+      const part = cls === "next" && have ? `<span class="pt-part" style="width:${Math.min(100, (have / target) * 100)}%"></span><b class="pt-pv">${fmt(have)} / ${target}</b>` : "";
+      const pins = `${i + 1 === you ? '<span class="pt-pin pt-pin-you">You</span>' : ""}${i + 1 === top && top !== you ? '<span class="pt-pin pt-pin-comm">Community</span>' : ""}`;
+      const tip = `${s.label}: ${s.need}${s.proof ? ` Proved by ${s.proof}${s.tier === "you" ? " on your PC" : s.tier === "community" ? " (PortWatch)" : " (claim only)"}.` : " Not proven yet."}`;
+      return `<div class="pt-seg ${cls}" title="${h(tip)}"><div class="pt-sbar">${part}${pins}</div><div class="pt-slab">${svg(STAGE_ICON[i])}${h(s.label)}</div></div>`;
     };
-    return `<div class="pt-card pt-pc">
-      <div class="pt-ch"><h3>Your PC, last session</h3>${chip("you", "Measured")}</div>
-      <div class="pt-meta">${h(P.gpu || "GPU not detected yet")}${last.runtime_name ? ` · ${h(last.runtime_name)} · ${Math.round((last.duration_s || 0) / 60)} min · ${h(last.when)}` : " · no sessions yet"}</div>
-      <div class="pt-gauges">
-        <div class="pt-gauge"><div class="pt-k">Avg fps</div><div class="pt-v">${fmt(last.avg_fps)}</div><div class="pt-s">1% low ${fmt(last.low1_fps)}</div></div>
-        <div class="pt-gauge"><div class="pt-k">VRAM peak</div><div class="pt-v">${vp ? gb(vp) : "–"}<small>${vt ? ` / ${gb(vt)} GB` : ""}</small></div>${bar(vp, vt)}</div>
-        <div class="pt-gauge"><div class="pt-k">RAM peak</div><div class="pt-v">${rp ? fmt(rp) : "–"}<small>${rt ? ` / ${fmt(rt, 0)} GB` : ""}</small></div>${bar(rp, rt)}</div>
+    const nextLine = !next ? "Every stage is proven. That's 1:1."
+      : have ? `<b>Next:</b> ${h(next.need)} Best verified is <b>${fmt(have)} fps</b> (${h(bv.name)}), so <b class="pt-pk">${fmt(Math.max(0, target - have))} fps to go</b>.`
+        : `<b>Next:</b> ${h(next.need)}`;
+    return `<div class="pt-card pt-stage">
+      <div class="pt-shead">
+        <div class="pt-bigrow"><span class="pt-bigst">Stage ${top}</span><span class="pt-of">of ${L.total}</span></div>
+        <div class="pt-rbox"><button type="button" class="pt-rigbtn" data-pt-rig>${svg("rig", 24)}Can my rig handle it?</button>
+          <div class="pt-who"><span><i style="background:var(--accent-green)"></i>Your PC: ${DATA.offline ? "not read here" : `stage ${you}`}</span><span><i style="background:#4aa8ff"></i>Best verified: stage ${L.community_stage ?? top}</span>${chip("claim", "No %")}</div></div>
       </div>
-      ${(P.notes || []).map((n) => `<div class="pt-note">⚠ ${h(n)}</div>`).join("")}
-      ${last.ended === "crash" ? `<div class="pt-note">Ended with a crash${last.crash ? `: ${h(last.crash)}` : ""}.</div>` : ""}
-      <button class="pt-link" data-pt-learn="memory">Why does VRAM matter? ›</button></div>`;
+      <div class="pt-segs">${L.stages.map(seg).join("")}</div>
+      <div class="pt-sfoot"><span>${nextLine}</span><button class="pt-link" data-pt-calc="stages">What do the stages mean? ›</button></div></div>`;
+  }
+
+  /* ------------------------------------------------------------------ six subsection bubbles */
+
+  function bubbleFacts() {
+    const bv = bestVerified();
+    const me = myBest();
+    const P = DATA.pc || {};
+    const last = P.last || {};
+    const mem = memNeeds();
+    const tr = tricks();
+    const rigs = rigRows();
+    const myVendor = vendorOf(P.gpu);
+    const rec = P.recent || { sessions: 0, crashes: 0 };
+    const pub = verifiedFx().filter((e) => !e.private && n(e.fps) > 0).sort((a, b) => n(b.fps) - n(a.fps))[0];
+    const cfps = DATA.constants?.console_fps || 30;
+    const vt = P.vram_total_mb ? P.vram_total_mb / 1024 : null;
+    return { bv, me, P, last, mem, tr, rigs, myVendor, rec, pub, cfps, vt };
+  }
+  const meter = (w, style, mark) => `<div class="pt-meter"><span style="width:${Math.max(0, Math.min(100, w))}%;${style}"></span>${mark !== undefined ? `<i style="left:${mark}%"></i>` : ""}</div>`;
+  const STRIPE_B = "background:repeating-linear-gradient(45deg,#4aa8ff 0 6px,#3b8fdb 6px 12px)";
+  const yourLine = (txt, go) => `<div class="pt-yours"><i></i><span>${txt}</span>${go ? ` <span class="pt-go">${go} ›</span>` : ""}</div>`;
+
+  const BUBBLES = [
+    { id: "fps", title: "Frame rate", icon: "speed", g: "pink",
+      card: (F) => ({ chip: chip("community", "PortWatch"), head: F.bv ? `${fmt(F.bv.fps)} of ${F.cfps} fps` : "No verified fps yet",
+        meter: meter(F.bv ? (n(F.bv.fps) / F.cfps) * 100 : 0, STRIPE_B, 100),
+        line: F.pub ? `Best public build: <b>${fmt(F.pub.fps)} fps</b> (${h(F.pub.name)}${F.pub.gpu?.length ? `, ${h(F.pub.gpu.join("/"))}` : ""})` : "No public build has a verified fps yet.",
+        you: DATA.offline ? "Your PC: open ViceDeck on your PC to compare" : F.me.fair ? `Your PC: <b>${fmt(F.me.fair.fps)} fps</b> fair run (${h(F.me.fair.name)})` : F.me.rough ? `Your PC: ~${fmt(F.me.rough.fps)} rough, no fair run yet` : "Your PC: no runs yet",
+        go: DATA.offline || F.me.fair ? "" : "Run a benchmark" }) },
+    { id: "memory", title: "Memory", icon: "disk", g: "red",
+      card: (F) => ({ chip: chip("community", "PortWatch + you"), head: F.mem.vram ? `Playable PCs had ${F.mem.vram.lo === F.mem.vram.hi ? F.mem.vram.lo : `${F.mem.vram.lo}–${F.mem.vram.hi}`} GB VRAM` : "VRAM needs not reported",
+        meter: F.vt && F.mem.vram ? meter((F.vt / F.mem.vram.hi) * 100, `background:${F.vt >= F.mem.vram.lo ? "var(--accent-green)" : "linear-gradient(90deg,#ff7a7a,#f5a642)"}`, (F.mem.vram.lo / F.mem.vram.hi) * 100) : meter(0, ""),
+        line: `${F.mem.ram ? `System RAM on those PCs: <b>${F.mem.ram.lo === F.mem.ram.hi ? F.mem.ram.lo : `${F.mem.ram.lo}–${F.mem.ram.hi}`} GB</b>. ` : ""}Memory is the most common blocker in PortWatch notes.`,
+        you: DATA.offline ? "Your PC: open ViceDeck on your PC to read your memory" : `Your PC: VRAM ${F.last.vram_peak_mb ? gb(F.last.vram_peak_mb) + " of " : ""}${F.vt ? fmt(F.vt) + " GB" : "unknown"} · RAM ${F.last.ram_peak_gb ? fmt(F.last.ram_peak_gb) + " of " : ""}${F.P.ram_total_gb ? fmt(F.P.ram_total_gb, 0) + " GB" : "unknown"}`,
+        go: "Why" }) },
+    { id: "rigs", title: "Rig coverage", icon: "monitor", g: "blue",
+      card: (F) => { const ok = F.rigs.filter((r) => r.playable && r.vendor !== "GPU not stated").length; return { chip: chip("community", "PortWatch"),
+        head: `${ok} of 2 GPU brands playable`, meter: meter((ok / 2) * 100, STRIPE_B),
+        line: F.rigs.map((r) => `${r.playable ? "✓" : "✕"} ${h(r.vendor)}${r.best ? ` (${fmt(r.best.fps)} fps)` : ""}`).join(" · "),
+        you: DATA.offline ? "Your rig: use “Can my rig handle it?”" : `Your rig: <b>${h(F.P.gpu || "GPU not detected")}</b>`, go: "Check my rig" }; } },
+    { id: "optim", title: "Optimization", icon: "sliders", g: "green",
+      card: (F) => { const d = F.tr.filter((t) => t.state === "done").length; return { chip: chip("community", "PortWatch notes"),
+        head: `${d} of ${F.tr.length} known tricks in verified builds`, meter: meter((d / F.tr.length) * 100, "background:linear-gradient(90deg,#2fcf63,#5df08e)"),
+        line: F.tr.map((t) => `${t.state === "done" ? "✓" : t.state === "blocker" ? "✕" : "·"} ${h(t.label)}`).join(" · "), you: "", go: "" }; } },
+    { id: "picture", title: "Picture & story", icon: "photo", g: "amber",
+      card: (F) => ({ chip: F.bv ? chip("community", "PortWatch rating") : chip("none"), head: F.bv ? `Picture ${pct(F.bv.render) ?? "–"}% · Story ${pct(F.bv.story) ?? "–"}%` : "Not rated yet",
+        meter: meter(F.bv ? Math.min(pct(F.bv.render) || 0, pct(F.bv.story) || 0) : 0, "background:repeating-linear-gradient(45deg,#ffb36b 0 6px,#e8673d 6px 12px)", 95),
+        line: F.bv ? `How close the picture looks and how far the story goes in ${h(F.bv.name)}. 1:1 needs 95% on both.` : "", you: "Your PC: can't be measured automatically yet", go: "" }) },
+    { id: "stability", title: "Stability", icon: "shield", g: "pink",
+      card: (F) => ({ chip: chip("community", "PortWatch + you"), head: F.bv && F.bv.stability !== null ? `${pct(F.bv.stability)}% stable (best build)` : "Stability not rated",
+        meter: meter(F.bv ? pct(F.bv.stability) || 0 : 0, STRIPE_B, 95), line: F.bv ? `${h(F.bv.name)} in PortWatch's test.` : "",
+        you: DATA.offline ? "Your PC: open ViceDeck on your PC to count crashes" : F.rec.sessions ? `Your PC: <b>${F.rec.crashes} of ${F.rec.sessions}</b> recent sessions crashed${F.rec.last_crash ? ` (last: ${h(F.rec.last_crash.slice(0, 40))})` : ""}` : "Your PC: no sessions yet", go: F.rec.crashes ? "Why" : "" }) },
+  ];
+
+  function bubbles() {
+    const F = bubbleFacts();
+    return `<div class="pt-subs">${BUBBLES.map((b) => { const c = b.card(F); return `<button type="button" class="pt-card pt-bub" data-pt-bubble="${b.id}">${icon(b.icon, b.g)}<div class="pt-subb">
+      <div class="pt-subt"><b>${h(b.title)}</b>${c.chip}</div><div class="pt-subh">${c.head}</div>${c.meter}<div class="pt-subl">${c.line}</div>${c.you ? yourLine(c.you, c.go) : ""}</div></button>`; }).join("")}</div>`;
+  }
+
+  /* ------------------------------------------------------------------ bubble pop-outs (lay-person first) */
+
+  const step = (i, b, t, tier, label) => `<div class="pt-stp"><span class="pt-n">${i}</span><div><b>${b}</b> ${t}</div>${chip(tier, label)}</div>`;
+  const bars = (rows, max, unit) => rows.map((r) => `<div class="pt-vb"><span>${h(r.name)}</span><div class="pt-vtr"><span style="width:${Math.min(100, (n(r.v) / max) * 100)}%;${r.style || STRIPE_B}"></span>${r.mark !== undefined ? `<i style="left:${(r.mark / max) * 100}%"></i>` : ""}</div><em>${r.label ?? `${fmt(r.v)}${unit}`}</em></div>`).join("");
+
+  const EXPLAIN = {
+    fps: (F) => ({ title: "How smooth the game runs", diff: 4,
+      lead: "A video game is a flip-book. <b>Frames per second (fps)</b> is how many pages flip each second. The console aims for <b>30</b>. Below about 20 it feels choppy; above 30 it feels like the real thing.",
+      visual: `<div class="pt-vh">Verified builds vs. the console's 30</div>${bars([...verifiedFx().filter((e) => n(e.fps) > 0).sort((a, b) => n(b.fps) - n(a.fps)).slice(0, 5).map((e) => ({ name: e.name, v: e.fps, mark: F.cfps })),
+        ...(F.me.fair ? [{ name: "Your PC", v: F.me.fair.fps, mark: F.cfps, style: "background:var(--accent-green)" }] : [])], 40, " fps")}<div class="pt-lg"><i class="a"></i>PortWatch verified <i class="b"></i>your PC <i class="c"></i>30 fps line</div>`,
+      how: [step(1, "The game counts its own frames.", "ViceDeck reads the fps lines the runtime prints while you play.", "you", "measured"),
+        step(2, "Fair runs only.", "Short or patchy runs are thrown out, and the first run of a new build never counts.", "you", "rule"),
+        step(3, "Community runs.", "PortWatch testers verify fps on their own PCs, with the GPU named.", "community", "PortWatch")],
+      hard: "Every frame, the console's graphics commands have to be translated for your graphics card, and the game's work has to be fed to it fast enough. Today that feeding mostly runs on one CPU core, which caps fps.",
+      helps: ["Run a built-in benchmark so your number is fair and comparable.", "Turn on upscaling (DLSS / FSR) where the runtime supports it.", "Close other apps and plug laptops in."] }),
+    memory: (F) => ({ title: "Does the game fit in your PC's memory?", diff: 4,
+      lead: "Think of memory as the game's <b>desk space</b>. Everything it's using right now (the city, cars, textures) has to sit on the desk. When the desk is too small, the game keeps fetching things from the drawer (your disk), and that's when it stutters or crashes.",
+      visual: `<div class="pt-memvis"><div><div class="pt-vh">Console</div><div class="pt-box pt-uni"><b>16 GB</b><span>one shared desk</span></div><div class="pt-cap">Graphics and game logic share one pool.</div></div><div class="pt-arrow">→</div>
+        <div><div class="pt-vh">Your PC</div><div class="pt-split"><div class="pt-box pt-vram"><b>${F.vt ? fmt(F.vt) + " GB" : "?"}</b><span>graphics (VRAM)</span></div><div class="pt-box pt-ram"><b>${F.P.ram_total_gb ? fmt(F.P.ram_total_gb, 0) + " GB" : "?"}</b><span>system (RAM)</span></div></div><div class="pt-cap">Two separate desks${DATA.offline ? " (read when ViceDeck runs on your PC)" : ""}.</div></div>
+        <div><div class="pt-vh">PCs that reached playable</div>${bars([F.mem.vram && { name: "VRAM", v: F.mem.vram.hi, label: `${F.mem.vram.lo}–${F.mem.vram.hi} GB` }, F.mem.ram && { name: "RAM", v: F.mem.ram.hi, label: `${F.mem.ram.lo}–${F.mem.ram.hi} GB` }].filter(Boolean), 64, " GB") || '<p class="pt-dim">Not reported yet.</p>'}
+        ${F.mem.vram ? `<div class="pt-cap">From PortWatch notes on ${h(F.mem.vram.from.join(", "))}.</div>` : ""}</div></div>`,
+      how: [step(1, "Your PC, while you play.", "ViceDeck records the highest graphics and system memory use in each session.", "you", "measured"),
+        step(2, "Other people's PCs.", "PortWatch notes say how much memory the PCs that reached playable had.", "community", "PortWatch"),
+        step(3, "Compare.", "If your desk is smaller than theirs, the meter shows how far short you are.", "claim", "simple math")],
+      hard: "Console games assume one shared pool, so on PC a lot of data ends up stored twice. Fixing that means changing how the game loads and frees memory, which is deep engine work.",
+      helps: ["Mip drop (lower texture detail) saves graphics memory, slightly blurrier textures.", "Close browsers and launchers before playing.", "Let Windows manage the page file."], notes: F.P.notes }),
+    rigs: (F) => ({ title: "Which PCs can play it today?", diff: 3,
+      lead: "Not every PC gets the same result. The graphics card brand matters most right now, because each runtime is tuned for the drivers its author owns.",
+      visual: `<div class="pt-rigs">${F.rigs.map((r) => `<div class="pt-rigrow${r.vendor === F.myVendor ? " me" : ""}"><b>${h(r.vendor)}${r.vendor === F.myVendor ? ' <span class="pt-youtag">YOU</span>' : ""}</b><span>${r.best ? h(r.best.name) : "No verified run"}</span><span class="pt-rigfps">${r.best ? fmt(r.best.fps) + " fps" : "–"}</span><span>${r.playable ? '<span class="pt-pill plays">Playable</span>' : r.best ? '<span class="pt-pill ingame">In world</span>' : '<span class="pt-pill untested">Untested</span>'}</span></div>`).join("")}</div>`,
+      how: [step(1, "Group verified builds by GPU brand.", "Each PortWatch result names the graphics card it ran on.", "community", "PortWatch"),
+        step(2, "Pick the best one per brand.", "Highest verified fps wins. Claims never count.", "community", "rule"),
+        step(3, "Empty groups say \"untested\".", "We never guess a result for a PC nobody tried.", "none", "honest")],
+      hard: "NVIDIA and AMD drivers behave differently with the same translated graphics commands, so a fix for one can break the other. Most testers own NVIDIA cards today.",
+      helps: ["Use “Can my rig handle it?” for a check against your exact PC.", "Pick a runtime built for your GPU brand on the leaderboard."] }),
+    optim: (F) => ({ title: "Tricks that make it run faster", diff: 3,
+      lead: "Port makers have a toolbox of tricks to squeeze out speed. Each one helps a different problem. This list shows which ones verified builds already use.",
+      visual: `<div class="pt-tricks">${F.tr.map((t) => `<div class="pt-trick"><span class="pt-ck ${t.state}">${t.state === "done" ? "✓" : t.state === "blocker" ? "✕" : ""}</span><div><b>${h(t.label)}</b><div class="pt-dim">${h(t.why)}</div></div><span class="pt-dim">${t.state === "done" ? `in ${h(t.done.slice(0, 2).join(", "))}` : t.state === "blocker" ? "listed as a blocker" : "not mentioned yet"}</span></div>`).join("")}</div>`,
+      how: [step(1, "Read PortWatch notes.", "Highlights and blockers for every verified build.", "community", "PortWatch"),
+        step(2, "Look for each trick by name.", "Mentioned in highlights = in use. Mentioned in blockers = still missing.", "claim", "text match"),
+        step(3, "No speed numbers are made up.", "We show which tricks exist, not a guessed fps gain.", "none", "honest")],
+      hard: "The biggest remaining gain, feeding the graphics card from many CPU cores, means re-plumbing how the runtime talks to the GPU. The easier tricks are mostly done.",
+      helps: ["Turn on shader pre-build so first-time stutters happen before you play.", "Use mip drop on 8 GB graphics cards."] }),
+    picture: (F) => ({ title: "Does it look and play like the console?", diff: 4,
+      lead: "Running fast isn't enough. <b>Picture</b> is how close the image looks to the console (lighting, water, shadows). <b>Story</b> is how far you can actually play through the campaign.",
+      visual: `<div class="pt-vh">PortWatch ratings, verified builds</div>${bars(verifiedFx().filter((e) => e.render !== null || e.story !== null).slice(0, 5).flatMap((e) => [{ name: `${e.name} · picture`, v: pct(e.render) || 0, mark: 95, label: `${pct(e.render) ?? "–"}%`, style: "background:#ffb36b" }, { name: `${e.name} · story`, v: pct(e.story) || 0, mark: 95, label: `${pct(e.story) ?? "–"}%`, style: "background:#e8673d" }]), 100, "%")}`,
+      how: [step(1, "PortWatch rates each build.", "Testers score picture and story progress from 0 to 100%.", "community", "PortWatch"),
+        step(2, "Unverified builds are owner ratings.", "Those show as claims and never fill a stage.", "claim", "claim"),
+        step(3, "Your PC can't be scored yet.", "There's no reliable way to measure this automatically.", "none", "honest")],
+      hard: "Effects like reflections and volumetric light use console-only graphics features that need custom translation, and story progress breaks wherever one game system isn't emulated yet.",
+      helps: ["Check a build's blockers in its Details before a long play session."] }),
+    stability: (F) => ({ title: "Does it keep running?", diff: 3,
+      lead: "A port that crashes every ten minutes isn't really playable. <b>Stability</b> is how reliably a build keeps going without crashing.",
+      visual: `<div class="pt-vh">Stability, verified builds</div>${bars(verifiedFx().filter((e) => e.stability !== null).sort((a, b) => n(b.stability) - n(a.stability)).slice(0, 5).map((e) => ({ name: e.name, v: pct(e.stability), mark: 95, label: `${pct(e.stability)}%` })), 100, "%")}
+        ${!DATA.offline && F.rec.sessions ? `<div class="pt-vh" style="margin-top:12px">Your last ${F.rec.sessions} sessions</div><div class="pt-dots">${Array.from({ length: F.rec.sessions }, (_, i) => `<i class="${i < F.rec.crashes ? "bad" : ""}"></i>`).join("")}<span>${F.rec.crashes} crashed</span></div>` : ""}`,
+      how: [step(1, "Your sessions.", "ViceDeck notes how each session ended and the crash name if it crashed.", "you", "measured"),
+        step(2, "PortWatch's test.", "Testers rate how stable each build was in their run.", "community", "PortWatch"),
+        step(3, "Three crashes in a row.", "Marks a runtime as Crashes on your PC until it starts again.", "you", "rule")],
+      hard: "Crashes come from game requests the runtime doesn't answer correctly yet. Each one has to be found, understood and handled separately.",
+      helps: ["Open Diagnose after a crash to see what failed.", "Roll back to the previous build of a runtime if a new one crashes more."] }),
+  };
+
+  function bubbleBody(id) {
+    const F = bubbleFacts();
+    const B = BUBBLES.find((b) => b.id === id) || BUBBLES[0];
+    const X = EXPLAIN[B.id](F);
+    return `<div class="pt-ph">${icon(B.icon, B.g)}<div style="flex:1"><div class="pt-pk2">${h(B.title)}</div><div class="pt-pt">${h(X.title)}</div></div><button class="pt-x" data-pt-close>✕</button></div>
+      <p class="pt-lead">${X.lead}</p>
+      <div class="pt-vis">${X.visual}</div>
+      <div class="pt-two"><div><div class="pt-sh">How we work it out</div>${X.how.join("")}</div>
+        <div><div class="pt-sh">Why it's hard to fix</div><p class="pt-p">${h(X.hard)}</p>
+          <div class="pt-sh" style="margin-top:12px">What helps</div><ul class="pt-tips">${X.helps.map((x) => `<li>${h(x)}</li>`).join("")}</ul>
+          ${(X.notes || []).map((x) => `<div class="pt-note">⚠ ${h(x)}</div>`).join("")}</div></div>
+      <div class="pt-pf"><span class="pt-dd">Difficulty ${diffDots(X.diff)}</span><div class="pt-jump">${BUBBLES.map((b) => `<button type="button" class="${b.id === B.id ? "on" : ""}" data-pt-bubble="${b.id}">${h(b.title)}</button>`).join("")}</div></div>`;
+  }
+
+  /* ------------------------------------------------------------------ "Can my rig handle it?" */
+
+  function rigBody() {
+    const F = bubbleFacts();
+    const L = DATA.ladder;
+    const vendor = F.myVendor;
+    const rig = F.rigs.find((r) => r.vendor === vendor);
+    const ramGb = F.P.ram_total_gb ? n(F.P.ram_total_gb) : null;
+    const checks = [];
+    if (!DATA.offline) {
+      if (F.vt && F.mem.vram) checks.push({ ok: F.vt >= F.mem.vram.lo, t: "Graphics memory", d: `You have ${fmt(F.vt)} GB. PCs that reached playable had ${F.mem.vram.lo}–${F.mem.vram.hi} GB.`, tier: "you", l: "measured" });
+      else checks.push({ ok: null, t: "Graphics memory", d: F.vt ? `You have ${fmt(F.vt)} GB. PortWatch hasn't reported what playable PCs had.` : "Couldn't read your graphics memory.", tier: "none", l: "unknown" });
+      if (ramGb && F.mem.ram) checks.push({ ok: ramGb >= F.mem.ram.lo, t: "System memory", d: `You have ${fmt(ramGb, 0)} GB. PCs that reached playable had ${F.mem.ram.lo}–${F.mem.ram.hi} GB.${F.last.ram_peak_gb && F.last.ram_peak_gb > 0.92 * ramGb ? " Your last session nearly filled it." : ""}`, tier: "you", l: "measured" });
+      checks.push({ ok: rig ? rig.playable : null, t: "Graphics card brand", d: vendor ? (rig?.playable ? `${vendor}. A verified build is playable on ${vendor}.` : `${vendor}. No verified playable build on ${vendor} yet.`) : "Couldn't tell your graphics card brand.", tier: "community", l: "PortWatch" });
+      checks.push({ ok: F.me.fair ? F.me.fair.fps >= 20 : null, t: "Your own runs", d: F.me.fair ? `Best fair run: ${fmt(F.me.fair.fps)} fps on ${F.me.fair.name}.` : F.me.rough ? `~${fmt(F.me.rough.fps)} fps rough, no fair run yet.` : "No runs on this PC yet.", tier: "you", l: F.me.fair ? "measured" : "none yet" });
+    }
+    const measured = !DATA.offline && (L.you_stage || 0) > 0;
+    let est = rig && rig.best ? (rig.playable ? 4 : 3) : 0;
+    if (checks.some((c) => c.ok === false && /memory/.test(c.t))) est = Math.min(est, 3);
+    const stage = measured ? L.you_stage : est;
+    const word = ["Not proven to start yet", "It starts", "It reaches the menus", "It runs and reaches the world, but isn't playable yet", "Playable at 20+ fps", "30 fps for 10 minutes", "1:1 with the console"][stage] || "";
+    const blocker = checks.find((c) => c.ok === false);
+    const fits = (DATA.board || []).filter((r) => !vendor || `${r.vendor} ${(r.community?.gpu || []).join(" ")}`.includes(vendor));
+    const order = (a, b) => n(b.you?.avg_fps) - n(a.you?.avg_fps) || b.stage - a.stage || n(b.community?.fps) - n(a.community?.fps);
+    const bestRow = fits.filter((r) => r.kind === "runtime").sort(order)[0] || fits.sort(order)[0];
+    const rigName = DATA.offline ? "Your PC" : [F.P.gpu || "GPU not detected", F.vt ? `${fmt(F.vt)} GB graphics` : "", ramGb ? `${fmt(ramGb, 0)} GB RAM` : ""].filter(Boolean).join(" · ");
+    return `<div class="pt-ph">${icon("rig", "pink")}<div style="flex:1"><div class="pt-pk2">Can my rig handle it?</div><div class="pt-pt">${h(rigName)}</div></div><button class="pt-x" data-pt-close>✕</button></div>
+      ${DATA.offline ? `<div class="pt-verd"><div class="pt-vt">ViceDeck needs to run on your PC to check it.</div><div class="pt-vsub">${h(DATA.offline_why || "")} Here's what the PCs that reached playable had, so you can compare by hand: ${F.mem.vram ? `${F.mem.vram.lo}–${F.mem.vram.hi} GB graphics memory` : "graphics memory not reported"}${F.mem.ram ? `, ${F.mem.ram.lo}–${F.mem.ram.hi} GB system RAM` : ""}, ${F.rigs.filter((r) => r.playable).map((r) => r.vendor).join(" or ") || "no"} graphics card.</div></div>`
+        : `<div class="pt-verd"><div class="pt-vbig"><span class="pt-vs3">${stage}</span><span class="pt-vof">of 6</span></div><div><div class="pt-vt">${h(word)}.</div>
+          <div class="pt-vsub">${measured ? `Measured on <b>your own sessions</b>.` : `<b>Estimate</b> from PortWatch results on ${h(vendor || "similar")} PCs; you haven't proven a stage here yet.`}${blocker ? ` What holds it back: <b>${h(blocker.t.toLowerCase())}</b>.` : ""} ${measured ? chip("you", "measured") : chip("claim", "estimate")}</div></div></div>
+        <div class="pt-checks">${checks.map((c) => `<div class="pt-ck2 ${c.ok === true ? "ok" : c.ok === false ? "bad" : "unk"}"><span class="pt-ci">${c.ok === true ? "✓" : c.ok === false ? "✕" : "?"}</span><div><b>${h(c.t)}</b><div class="pt-cs">${h(c.d)}</div></div>${chip(c.tier, c.l)}</div>`).join("")}</div>`}
+      <div class="pt-two">
+        <div class="pt-tip2"><div class="pt-sh">Best runtime for you</div><p class="pt-p">${bestRow ? `<b>${h(bestRow.name)}</b>${bestRow.kind === "runtime" ? "" : " (not in ViceDeck yet)"}, stage ${bestRow.stage} of 6${bestRow.community?.fps ? ` (${bestRow.community.verified ? "verified" : "claimed"} ${fmt(bestRow.community.fps)} fps)` : ""}.` : "No runtime has a result for your GPU brand yet."}${vendor && F.vt && F.vt < 12 ? " On 8 GB graphics cards, turn on mip drop." : ""}</p></div>
+        <div class="pt-tip2"><div class="pt-sh">What would get you further</div><p class="pt-p">${blocker && /Graphics memory/.test(blocker.t) && F.mem.vram ? `A graphics card with <b>${F.mem.vram.lo} GB</b> or more, or a build that uses less memory.` : blocker && /System memory/.test(blocker.t) && F.mem.ram ? `<b>${F.mem.ram.lo} GB</b> or more system RAM, or a build that uses less.` : blocker && /brand/.test(blocker.t) ? "A runtime tuned for your graphics card brand. Watch the leaderboard." : "A fair benchmark run, so the estimate becomes a measured result."}</p></div>
+      </div>
+      <div class="pt-pf"><span class="pt-dim">Want a sure answer? A benchmark replaces the estimates with real numbers.</span>
+        ${DATA.offline ? "" : '<button type="button" class="pt-rigbtn pt-rigbtn-sm" data-pt-bench>Run a benchmark</button>'}</div>`;
   }
 
   function fpsCell(r) {
@@ -313,6 +534,16 @@
     if (calc) return showLayer(calcBody(calc.dataset.ptCalc), "pt-modal");
     const learn = t.closest("[data-pt-learn]");
     if (learn) return showLayer(`<div class="pt-dh"><div><span class="pt-kicker">Port Tracker › Learn</span><h2>Why is porting <span class="pt-va">hard?</span></h2></div><button class="pt-x" data-pt-close>✕</button></div>${learnCards(learn.dataset.ptLearn)}`, "pt-drawer");
+    const bub = t.closest("[data-pt-bubble]");
+    if (bub) return showLayer(bubbleBody(bub.dataset.ptBubble), "pt-pop");
+    if (t.closest("[data-pt-rig]")) return showLayer(rigBody(), "pt-pop");
+    if (t.closest("[data-pt-bench]")) {
+      closeLayer();
+      if (typeof switchTab === "function") switchTab("settings");
+      if (typeof switchSettingsSubTab === "function") switchSettingsSubTab("workspace");
+      setTimeout(() => $("benchCard")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+      return;
+    }
     const f = t.closest("[data-pt-filter]");
     if (f) { FILTER = f.dataset.ptFilter; return render(); }
     const row = t.closest("[data-pt-row]");
@@ -321,5 +552,5 @@
   document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") closeLayer(); });
   window.addEventListener("hashchange", () => { if (location.hash === "#tracker") load(false); });
   if (location.hash === "#tracker") setTimeout(() => load(false), 600);
-  window.ViceDeckPortTracker = { load, openCalc: () => showLayer(calcBody(""), "pt-modal") };
+  window.ViceDeckPortTracker = { load, openCalc: () => showLayer(calcBody(""), "pt-modal"), openRig: () => showLayer(rigBody(), "pt-pop") };
 })();
