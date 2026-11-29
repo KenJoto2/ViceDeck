@@ -10,6 +10,8 @@
   <meta name="theme-color" content="#18191e" />
   <link rel="apple-touch-icon" href="assets/icon-192.png" />
   <link id="mainCss" rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="fluxer-feed.css" />
+  <link rel="stylesheet" href="messages-hub.css" />
   <link rel="stylesheet" href="update-flow.css" />
   <link rel="stylesheet" href="guide.css" />
   <link rel="stylesheet" href="agent-kit.css" />
@@ -611,6 +613,15 @@
 
         <!-- MESSAGES -->
         <section class="tab-pane" id="tab-messages">
+          <div class="msg-hub-bar">
+            <div class="msg-hub-switch" id="msgHubSwitch" role="tablist">
+              <button data-msgview="fluxer" class="active"><span class="msg-hub-dot"></span>Community</button>
+              <button data-msgview="p2p">⇄ P2P &amp; Servers <span class="msg-hub-count hidden" id="msgP2pCount">0</span></button>
+            </div>
+            <div class="msg-hub-promo"><span>The official <strong>ViceDeck Fluxer</strong>: releases, builds, mods, help</span><button class="raised-btn" id="msgHubJoin">Join on Fluxer ↗</button></div>
+          </div>
+          <div class="msg-pane active" id="msgFluxerPane"><div id="fluxerMount"></div></div>
+          <div class="msg-pane" id="msgP2pPane">
           <div class="chat-builtin">
             <aside class="chat-rail-left">
               <div class="chat-rail-head">
@@ -682,6 +693,7 @@
               </div>
               <div class="chat-peer-list" id="chatPeerList"></div>
             </aside>
+          </div>
           </div>
         </section>
 
@@ -2002,6 +2014,9 @@
   <div class="toast hidden" id="toastBox"></div>
   <script src="hosted-bridge.js"></script>
   <script src="app.js"></script>
+  <script src="fluxer-feed.config.js"></script>
+  <script src="fluxer-feed.js"></script>
+  <script src="messages-hub.js"></script>
   <script src="living-megafork.js"></script>
   <script src="update-flow.js"></script>
   <script src="guide.js"></script>

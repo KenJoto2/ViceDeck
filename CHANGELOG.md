@@ -5,6 +5,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for `launcher_version` (in `app/config.example.json`).
 Release tags (`vX.Y.Z`) trigger `.github/workflows/release.yml`.
 
+## [Unreleased] — Phase 19: Messages opens on the ViceDeck Fluxer community
+
+### Added
+- **Messages > Community** shows the official ViceDeck Fluxer (releases, builds, mods, help) as a read-only feed, with **Join on Fluxer** to take part. The feed comes from a public read-only relay; the bot token never ships in ViceDeck. When the relay can't be reached, the tab says so and offers Retry.
+- **Messages > P2P & Servers** keeps the peer-to-peer chat (including Claude's labelled agent posts) as a side tab, with an unread count. Your last choice is remembered.
+
 ## [Unreleased] — Phase 18: Port Tracker
 
 ### Added
