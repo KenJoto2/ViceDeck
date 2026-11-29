@@ -49,6 +49,7 @@ import shader_prebuild  # noqa: E402
 import benchmark  # noqa: E402
 import runtime_caps  # noqa: E402
 import runtime_adapters  # noqa: E402
+import input_controls  # noqa: E402
 import gpu_features  # noqa: E402
 import user_data  # noqa: E402
 import session_flow  # noqa: E402
@@ -1600,6 +1601,9 @@ class LauncherState:
                 "active_launch_mode": runtime_adapters.launch_mode(active_rt, self.config) if active_rt else "custom",
                 "active_handoff": (runtime_adapters.own_launcher(runtime_adapters.adapter_for(active_rt)) or {}).get("label", "") if active_rt else "",
                 "mod_reach": _mod_reach(self.config.get("mods") or [], active_rt),
+                "input_controls": input_controls.summary(
+                    active_rt, input_controls.enabled(self.config),
+                    (runtime_adapters.own_launcher(runtime_adapters.adapter_for(active_rt)) or {}).get("label", "") if active_rt else ""),
                 "mp_reach": _mp_reach(active_rt, self.config),
                 "launch_timeline": getattr(self, "launch_timeline", None),
                 "home_bg": home_bg_info(),
@@ -2623,6 +2627,9 @@ def build_launch_spec(opts: dict[str, Any] | None = None, stage_files: bool = Fa
             # no display flags. Only supported overrides, learned pipeline skips and enabled mods are added.
             overrides = {} if safe_mode else dict((STATE.config.get("runtime_overrides") or {}).get(str(rt.get("id")), {}) or {})
             wanted = _native_wanted_env(rt)
+            if not safe_mode and input_controls.enabled(STATE.config):
+                # Auto Controls: the runtime's own switch for keyboard + mouse alongside a controller, if it has one.
+                wanted.update(input_controls.auto_env(rt))
             wanted.update(runtime_adapters.override_env(adapter, overrides))
             wanted.update({str(k): str(v) for k, v in (opts.get("extra_env") or {}).items()})  # e.g. a runtime's own bench mode
             ffx = _ffx_state()
@@ -2657,6 +2664,10 @@ def build_launch_spec(opts: dict[str, Any] | None = None, stage_files: bool = Fa
             tmpl = ["{runtime_exe}", "run", "--console", "{console_profile}", "--execute", "{game_exe}"]
         if not native and not own:
             proc_env.update({str(k): str(v) for k, v in (opts.get("extra_env") or {}).items()})
+            if not safe_mode and input_controls.enabled(STATE.config):
+                for k, v in input_controls.auto_env(rt).items():
+                    proc_env.setdefault(k, v)
+                    eff_env.setdefault(k, v)
             ffx = _ffx_state()
             if ffx["ok"]:
                 for name in ("VICTORY_FFX_DIR", "VICTORY_FIDELITYFX_DIR"):

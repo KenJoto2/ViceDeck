@@ -5,6 +5,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for `launcher_version` (in `app/config.example.json`).
 Release tags (`vX.Y.Z`) trigger `.github/workflows/release.yml`.
 
+## [Unreleased] — Auto Controls: keyboard, mouse and controller together
+
+### Added
+- **Auto Controls mod, on by default.** Play with keyboard, mouse or a controller and switch any time; the game follows whichever you touch. Its card says what it does on your engine, read from each engine's source: most VIctory forks (VIctory-NVIDIA, fxceless, MiniVI, cool_fox, Vice-Tay, the megafork) already merge the keyboard and every controller into one pad; xcl and Project Mandy also add mouse look by default; on **Hydra** ViceDeck turns on its GTA-style keyboard and mouse look (`VICTORY_KBM_GTA`: WASD, mouse look locked with F2 or ~, Esc frees it, left/right click for the triggers) with the controller still live. Upstream VIctory and KLBF Lab turn the keyboard off while a controller is plugged in and have no setting for it, and the card says so; KLBF Lab opens its own launcher, so ViceDeck can't change it there.
+- **Engine settings > Controls:** VIctory-NVIDIA's *Mouse and keyboard mode* (mouse look and `bindings.ini` keys; the controller is ignored while it is on), and Hydra's mouse look speed and invert.
+
+### Changed
+- The old **KBM + Mouse Camera** mod set `VICTORY_MOUSE_CAMERA`, which no engine reads. Unedited copies become Auto Controls on the next start; a copy you edited is left as it is.
+
 ## [Unreleased] — Finding the game: folders, zips and missing .exe files
 
 ### Fixed

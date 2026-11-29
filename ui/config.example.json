@@ -544,37 +544,20 @@
     },
     {
       "id": "kbm_mouse_camera",
-      "name": "KBM + Mouse Camera",
+      "builtin": "auto_controls",
+      "name": "Auto Controls: Keyboard, Mouse + Controller",
       "game_label": "Miami Simulator",
-      "version": "v1.4",
+      "version": "v2.0",
       "rating": 4.8,
       "author": "ViceDeck Input",
       "enabled": true,
       "icon": "assets/mod-controls.png",
-      "description": "Routes foreground mouse look cleanly with WASD / Enter keybindings while preventing spin when unfocused or alt-tabbed. No current runtime reads its setting(s); kept for forks that add them.",
-      "update_note": "Up to date",
+      "description": "Play with keyboard, mouse or a controller and switch any time: the game follows whichever you touch. Most engines already do this; where an engine has its own switch for it (Hydra's GTA-style keys and mouse look), ViceDeck turns it on. The line below says what it does on your engine.",
+      "update_note": "Reads each engine's own input settings",
       "has_update": false,
-      "env_overrides": {
-        "VD_MOUSE_CAMERA": "1",
-        "VD_SHOW_AFTER": "1"
-      },
-      "config_fields": [
-        {
-          "key": "VD_MOUSE_CAMERA",
-          "label": "Foreground Mouse Capture",
-          "type": "select",
-          "options": ["1", "0"],
-          "value": "1"
-        },
-        {
-          "key": "VD_SHOW_AFTER",
-          "label": "Auto-Show Game Window",
-          "type": "select",
-          "options": ["1", "0"],
-          "value": "1"
-        }
-      ],
-      "runtime_support": "none_known"
+      "env_overrides": {},
+      "config_fields": [],
+      "runtime_support": "builtin"
     },
     {
       "id": "async_pipeline_boost",

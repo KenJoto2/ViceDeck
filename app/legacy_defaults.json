@@ -123,8 +123,60 @@
    ]
   },
   "kbm_mouse_camera": {
-   "description": "Routes foreground mouse look cleanly with WASD / Enter keybindings while preventing spin when unfocused or alt-tabbed.",
-   "runtime_support": null
+   "builtin": null,
+   "name": "KBM + Mouse Camera",
+   "version": "v1.4",
+   "description": {
+    "__one_of__": [
+     "Routes foreground mouse look cleanly with WASD / Enter keybindings while preventing spin when unfocused or alt-tabbed.",
+     "Routes foreground mouse look cleanly with WASD / Enter keybindings while preventing spin when unfocused or alt-tabbed. No current runtime reads its setting(s); kept for forks that add them."
+    ]
+   },
+   "update_note": "Up to date",
+   "env_overrides": {
+    "__one_of__": [
+     {
+      "VD_MOUSE_CAMERA": "1",
+      "VD_SHOW_AFTER": "1"
+     },
+     {
+      "VD_MOUSE_CAMERA": "1"
+     }
+    ]
+   },
+   "config_fields": {
+    "__one_of__": [
+     [
+      {
+       "key": "VD_MOUSE_CAMERA",
+       "label": "Foreground Mouse Capture",
+       "type": "select",
+       "options": [
+        "1",
+        "0"
+       ],
+       "value": "1"
+      },
+      {
+       "key": "VD_SHOW_AFTER",
+       "label": "Auto-Show Game Window",
+       "type": "select",
+       "options": [
+        "1",
+        "0"
+       ],
+       "value": "1"
+      }
+     ],
+     []
+    ]
+   },
+   "runtime_support": {
+    "__one_of__": [
+     null,
+     "none_known"
+    ]
+   }
   },
   "living_overlay_pack": {
    "env_overrides": {

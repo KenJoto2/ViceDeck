@@ -58,6 +58,12 @@
           "max": 32768,
           "label": "Texture budget in MB (empty: runtime default)",
           "group": "vram"
+        },
+        "mnk": {
+          "env": "VICTORY_MNK",
+          "type": "bool",
+          "label": "Mouse and keyboard mode: mouse look and bindings.ini keys (the controller is ignored while on)",
+          "group": "controls"
         }
       },
       "ffx_env": "VICTORY_FIDELITYFX_DIR",
@@ -408,6 +414,18 @@
           "max": 32768,
           "label": "Texture budget in MB (empty: runtime default)",
           "group": "vram"
+        },
+        "mouse_sens": {
+          "env": "VICTORY_MOUSE_SENS",
+          "choices": ["0.5", "0.75", "1.0", "1.5", "2.0", "3.0"],
+          "label": "Mouse look speed (Auto Controls; author default 1.0)",
+          "group": "controls"
+        },
+        "mouse_invert_y": {
+          "env": "VICTORY_MOUSE_INVERT_Y",
+          "type": "bool",
+          "label": "Invert mouse look up/down (Auto Controls)",
+          "group": "controls"
         }
       },
       "bench": {
@@ -504,6 +522,7 @@
     "picture": "Picture & profile",
     "upscaler": "Upscaling",
     "framegen": "Frame generation",
-    "vram": "Video memory"
+    "vram": "Video memory",
+    "controls": "Controls"
   }
 }

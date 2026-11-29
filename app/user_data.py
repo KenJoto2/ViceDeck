@@ -216,11 +216,13 @@ def migrate_shipped_content(cfg: dict[str, Any], example: dict[str, Any], legacy
             if not isinstance(item, dict) or not isinstance(ex_item, dict) or not isinstance(old, dict):
                 continue
             for field, old_val in old.items():
-                if old_val is None and field not in item and field in ex_item:
-                    # Field added in a later release (None = "not shipped before").
+                # {"__one_of__": [...]}: the field shipped with several values over time; None = "not shipped before".
+                olds = old_val["__one_of__"] if isinstance(old_val, dict) and isinstance(old_val.get("__one_of__"), list) else [old_val]
+                if None in olds and field not in item and field in ex_item:
+                    # Field added in a later release.
                     item[field] = json.loads(json.dumps(ex_item[field]))
                     changed = True
-                elif field in item and item[field] == old_val and field in ex_item and item[field] != ex_item[field]:
+                elif field in item and item[field] in olds and field in ex_item and item[field] != ex_item[field]:
                     item[field] = json.loads(json.dumps(ex_item[field]))
                     changed = True
     return changed

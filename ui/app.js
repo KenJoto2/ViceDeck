@@ -195,7 +195,7 @@ function defaultStaticConfig() {
     mods: [
       { id: "nvidia_vram_guard", name: "NVIDIA 8GB VRAM Guard", version: "v2.0", author: "ViceDeck Community", enabled: true, icon: "assets/mod-nvidia.png", description: "VRAM reclamation & 1024px mip guard.", env_overrides: { VD_LEVELS_MAX_DIM: "1024" }, config_fields: [] },
       { id: "visuals_ambient_fix", name: "Visuals & Ambient Stabilizer", version: "v1.8", author: "ViceDeck Community", enabled: true, icon: "assets/mod-visuals.png", description: "Clean temporal scaling & light balance.", env_overrides: { VD_NAN_SCRUB: "1" }, config_fields: [] },
-      { id: "kbm_mouse_camera", name: "KBM + Mouse Camera", version: "v1.4", author: "ViceDeck Input", enabled: true, icon: "assets/mod-controls.png", description: "Responsive mouse look with WASD bindings.", env_overrides: { VD_MOUSE_CAMERA: "1" }, config_fields: [] },
+      { id: "kbm_mouse_camera", builtin: "auto_controls", name: "Auto Controls: Keyboard, Mouse + Controller", version: "v2.0", author: "ViceDeck Input", enabled: true, icon: "assets/mod-controls.png", description: "Play with keyboard, mouse or a controller and switch any time: the game follows whichever you touch.", env_overrides: {}, config_fields: [] },
       { id: "async_pipeline_boost", name: "Async Pipeline & Frame Pacing", version: "v2.2", author: "ViceDeck Performance", enabled: true, icon: "assets/mod-fps.png", description: "Skips redundant readbacks & smooths frame pacing.", env_overrides: { VD_ASYNC_TEXBACK: "1" }, config_fields: [] },
       { id: "amd_rdna_wave64", name: "AMD RDNA Wave64 & Upscaler", version: "v1.5", author: "ViceDeck AMD Team", enabled: false, icon: "assets/mod-fps.png", description: "Wave64 compute dispatch tuning for Radeon GPUs.", env_overrides: { VD_AMD_WAVE64: "1" }, config_fields: [] },
     ],
@@ -2706,6 +2706,7 @@ function renderModsFull() {
     card.innerHTML = `
       <div class="rt-top"><div style="display:flex;gap:10px;align-items:center;"><img src="${modIcon}" style="width:40px;height:40px;border-radius:6px;" /><div><div class="rt-name">${esc(m.name)}${catPill}</div><div class="rt-meta">Load order #${Number(idx + 1)}${modReachChip(m)}</div></div></div><label class="grey-switch"><input type="checkbox" ${m.enabled ? "checked" : ""} data-toggle-id="${esc(m.id)}" /><span class="slider"></span></label></div>
       <div class="rt-meta">${esc(m.description)}${m.runtime_support === "none_known" && !STATE?.mod_reach?.[m.id] ? ` <span class="news-tag risk-tag" title="No current runtime reads this mod's settings">NO RUNTIME READS IT</span>` : ""}</div>
+      ${m.builtin === "auto_controls" && STATE?.input_controls?.text ? `<div class="rt-meta" data-input-controls>On your engine: ${esc(STATE.input_controls.text)}</div>` : ""}
       ${conflictPills ? `<div style="display:flex;flex-wrap:wrap;gap:5px;">${conflictPills}</div>` : ""}
       <div class="rt-btns">
         <button class="raised-btn raised-xs" data-move-mod-up="${esc(m.id)}" ${idx === 0 ? "disabled" : ""} title="Move Earlier in Load Order">↑</button>
@@ -2720,6 +2721,13 @@ function renderModsFull() {
 
 // "2 of 3 settings reach KLBF Lab · Custom mode only": what a mod's settings really do on the active runtime.
 function modReachChip(m, lead = " · ", short = false) {
+  if (m.builtin === "auto_controls") {
+    // Auto Controls (app/input_controls.py): what it really does on the active engine, read from its source.
+    const ic = STATE?.input_controls;
+    if (!ic) return "";
+    const cls = ic.status === "adds" || ic.status === "default" ? "" : " risk-tag";
+    return `${lead}<span class="news-tag${cls}" title="${esc(ic.text)}">${esc(ic.chip)}</span>`;
+  }
   const r = STATE?.mod_reach?.[m.id];
   const rtName = String(STATE?.active_runtime_info?.name || "this runtime").split(" (")[0];
   const native = STATE?.active_launch_mode === "native";
