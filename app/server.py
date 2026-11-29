@@ -54,6 +54,7 @@ import user_data  # noqa: E402
 import session_flow  # noqa: E402
 import runtime_versions  # noqa: E402
 import runtime_bench  # noqa: E402
+import port_tracker  # noqa: E402
 import updater  # noqa: E402
 import p2p_mesh  # noqa: E402
 import setup_guide  # noqa: E402
@@ -1342,6 +1343,14 @@ class LauncherState:
             )
             with self.lock:
                 self.hw_stats = stats
+                meta_pk = getattr(self, "session_meta", None)
+                if running and isinstance(meta_pk, dict):  # Port Tracker: peak memory per session
+                    ram = float(stats.get("ram_used_gb") or 0)
+                    if ram > float(meta_pk.get("ram_peak_gb") or 0):
+                        meta_pk["ram_peak_gb"] = round(ram, 1)
+                    vram = int(stats.get("vram_used_mb") or 0)
+                    if not low_overhead and vram > int(meta_pk.get("vram_peak_mb") or 0):
+                        meta_pk["vram_peak_mb"] = vram
                 if self.started_at and self.game_proc and self.game_proc.poll() is None:
                     self.telemetry["uptime_s"] = int(time.time() - self.started_at)
                 payload = {
@@ -7767,6 +7776,92 @@ def compat_verdicts() -> dict[str, Any]:
     return out
 
 
+PORTWATCH_CACHE_PATH = CACHE_DIR / "portwatch_tracker.json"
+PORTWATCH_MAX_AGE_S = 6 * 3600
+_PORTWATCH_FETCH = {"running": False, "error": ""}
+
+
+def _portwatch_cached() -> dict[str, Any]:
+    try:
+        data = json.loads(PORTWATCH_CACHE_PATH.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _portwatch_refresh() -> None:
+    """Background: download PortWatch's tracker.json, keep only the normalised fields (port_tracker.normalize_portwatch)."""
+    try:
+        url = str(STATE.config.get("tracker_url") or "https://portwatch-vi.xyz/data/tracker.json").strip()
+        if not url.startswith("https://"):
+            url = "https://portwatch-vi.xyz/data/tracker.json"
+        req = urllib.request.Request(url, headers={"User-Agent": "ViceDeck/2.1"})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            raw = json.loads(resp.read(8 * 1024 * 1024).decode("utf-8"))
+        data = port_tracker.normalize_portwatch(raw)
+        data["fetched_ts"] = time.time()
+        data["fetched_at"] = time.strftime("%Y-%m-%d %H:%M")
+        tmp = PORTWATCH_CACHE_PATH.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
+        tmp.replace(PORTWATCH_CACHE_PATH)
+        _PORTWATCH_FETCH["error"] = ""
+    except Exception as exc:  # offline, blocked, or the feed changed shape
+        _PORTWATCH_FETCH["error"] = str(exc)[:160]
+    finally:
+        _PORTWATCH_FETCH["running"] = False
+
+
+def port_tracker_overview(refresh: bool = False) -> dict[str, Any]:
+    """Port Tracker tab: stage ladder, your PC, leaderboard. Every value is tagged you / community / claim."""
+    cached = _portwatch_cached()
+    stale = time.time() - float(cached.get("fetched_ts") or 0) > PORTWATCH_MAX_AGE_S
+    if (refresh or stale) and not _PORTWATCH_FETCH["running"]:
+        _PORTWATCH_FETCH["running"] = True
+        threading.Thread(target=_portwatch_refresh, daemon=True, name="portwatch").start()
+    efforts = list(cached.get("efforts") or [])
+    with STATE.lock:
+        hw = dict(STATE.hw_stats or {})
+        runtimes = [dict(r) for r in STATE.config.get("runtimes", [])]
+        low_overhead = bool((STATE.config.get("app_prefs") or {}).get("low_overhead_game_mode", True))
+    gpu = str(hw.get("gpu_name") or "")
+    if gpu.strip().lower() in ("unknown", "unknown gpu", "n/a"):
+        gpu = ""
+    same = lambda g: not gpu or not g or str(g).strip().lower() == gpu.strip().lower()  # noqa: E731
+    hist = [r for r in session_flow.load_history(SESSION_HISTORY_PATH) if same(r.get("gpu"))]
+    rows = [r for r in reversed(_bench_load()) if same(r.get("gpu"))]
+    known = {str(r.get("id")) for r in runtimes}
+    for r in hist + rows:  # local folders and removed runtimes still have results worth showing
+        rid = str(r.get("runtime_id") or "")
+        if rid and rid not in known:
+            known.add(rid)
+            runtimes.append({"id": rid, "name": r.get("runtime_name") or rid, "family": r.get("family") or "", "installed": False})
+    locals_by_id: dict[str, dict[str, Any]] = {}
+    for rt in runtimes:
+        rid = str(rt.get("id"))
+        h = [r for r in hist if r.get("runtime_id") == rid]
+        b = [r for r in rows if r.get("runtime_id") == rid]
+        if h or b:
+            ev = port_tracker.local_evidence(rid, h, b)
+            ev["name"] = rt.get("name") or rid
+            ev["history"] = benchmark.history_for(b, rid, 8)
+            locals_by_id[rid] = ev
+    board = port_tracker.leaderboard(runtimes, locals_by_id, compat_verdicts(), efforts)
+    ladder = port_tracker.stage_ladder(list(locals_by_id.values()), efforts)
+    caps = runtime_caps.load()
+    for row in board:
+        up = str(row.get("upstream") or "")
+        names = ((caps or {}).get("runtimes") or {}).get(up) if up else None
+        row["reads_settings"] = len(names) if isinstance(names, list) else None
+    return {"ok": True, "ladder": ladder, "pc": port_tracker.pc_summary(hw, hist[0] if hist else None, low_overhead),
+            "board": board, "community": {"updated": cached.get("updated") or "", "fetched_at": cached.get("fetched_at") or "",
+                                          "count": len(efforts), "refreshing": _PORTWATCH_FETCH["running"],
+                                          "error": _PORTWATCH_FETCH["error"]},
+            "constants": {"console_fps": port_tracker.CONSOLE_FPS, "plays_fps": runtime_bench.PLAYS_FPS,
+                          "freeze_gap_s": benchmark.FREEZE_GAP_S, "freeze_fps": benchmark.FREEZE_FPS,
+                          "min_samples": benchmark.MIN_SAMPLES},
+            "low_overhead": low_overhead}
+
+
 def cancel_benchmark() -> dict[str, Any]:
     bench = getattr(STATE, "bench", None)
     if not bench or bench.get("state") != "running":
@@ -10193,6 +10288,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json(200, res)
         if path == "/api/sessions/history":
             return self._send_json(200, session_history())
+        if path == "/api/port-tracker":
+            return self._send_json(200, port_tracker_overview(bool(body.get("refresh"))))
         if path == "/api/sessions/replay":
             try:
                 idx = int(body.get("index") or 0)

@@ -175,6 +175,20 @@
         "Setup wizard stops reopening once a real game exe is set",
         "Tests: tests/test_window_host.py, tests/test_first_run.py"
       ]
+    },
+    {
+      "id": "p18_port_tracker",
+      "title": "Phase 18: Port Tracker",
+      "status": "ready",
+      "branch": "main",
+      "phase": 18,
+      "description": "A Port Tracker tab: six pass/fail stages to 1:1, your PC's fps/VRAM/RAM, and a leaderboard where every number says who measured it (you, PortWatch, or a claim).",
+      "checks": [
+        "Stages filled only by your runs or PortWatch-verified results",
+        "Session history keeps VRAM/RAM peaks",
+        "'How is it calculated?' pop-out matches app/benchmark.py and app/runtime_bench.py",
+        "Tests: tests/test_port_tracker.py"
+      ]
     }
   ]
 }

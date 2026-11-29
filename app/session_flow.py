@@ -92,6 +92,8 @@ def history_row(meta: dict[str, Any], summary: dict[str, Any] | None, exit_code:
         "exit_code": int(exit_code),
         "ended": "ok" if exit_code == 0 else "crash",
         "crash": str((crash or {}).get("title") or "") if exit_code else "",
+        "vram_peak_mb": int(meta.get("vram_peak_mb") or 0) or None,
+        "ram_peak_gb": float(meta.get("ram_peak_gb") or 0) or None,
     }
 
 

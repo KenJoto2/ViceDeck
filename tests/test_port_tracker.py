@@ -1,0 +1,87 @@
+"""Port Tracker (app/port_tracker.py): evidence tiers, stage ladder, leaderboard, PortWatch normalisation."""
+from __future__ import annotations
+
+import port_tracker as pt
+
+FEED = {
+    "updated": "2026-11-29T01:27:21Z",
+    "efforts": [
+        {"id": "victory-nvidia", "name": "VIctory-NVIDIA", "repo": "trustno1-coder/VIctory-NVIDIA", "verification": "portwatch",
+         "gpu": ["NVIDIA"], "gta": {"loads": 1, "boots": 1, "menu": 1, "world": 1, "playable": 1, "story": 0.8, "render": 0.75,
+                                    "fps": 20, "stability": 1},
+         "summary": "An NVIDIA fork. PortWatch verified GTA VI at 20 fps <script>x</script>", "highlights": ["RTX 5070"]},
+        {"name": "Kelvaroq", "repo": "stellarr-studio/kelvaroq", "verification": "", "gta": {"world": 1, "playable": 1, "fps": 10, "stability": 0.8}},
+        {"name": "Gone", "repo": "x/gone", "verification": "portwatch", "nuked": True, "gta": {"fps": 22, "playable": 1, "world": 1}},
+        {"name": "Claim30", "repo": "y/claim30", "verification": "self-reported", "gta": {"boots": 1, "world": 1, "playable": 1, "fps": 30, "stability": 0.95}},
+        {"name": "MiniVI", "repo": "Androtim/MiniVI", "verification": "self-reported", "gta": {"boots": 1, "stability": "unknown"}},
+    ],
+}
+
+
+def feed():
+    return pt.normalize_portwatch(FEED)["efforts"]
+
+
+def test_normalize_tiers_and_sanitises_text():
+    e = feed()
+    assert e[0]["verified"] and pt.community_tier(e[0]) == "community"
+    assert pt.community_tier(e[1]) == "claim" and e[1]["verification"] == "self-reported"
+    assert e[2]["removed"] is True
+    assert e[4]["stability"] is None  # "unknown" is not a number
+    assert "<" not in e[0]["summary"] and "GTA" not in e[0]["summary"] and "Miami Simulator" in e[0]["summary"]
+
+
+def test_match_by_upstream_then_name():
+    e = feed()
+    assert pt.match_effort({"id": "nvidia_rtx_prebuilt", "upstream": "trustno1-coder/VIctory-NVIDIA"}, e)["name"] == "VIctory-NVIDIA"
+    assert pt.match_effort({"id": "local_lm_minivi_local", "name": "LM MiniVI (local)"}, e)["repo"] == "Androtim/MiniVI"
+    assert pt.match_effort({"id": "x", "upstream": "x/gone"}, e) is None  # removed repos never match
+
+
+def _bench(avg, kind="bench", valid=True, **kw):
+    return {"kind": kind, "runtime_id": "r", "score": avg * 0.8,
+            "summary": {"valid": valid, "avg_fps": avg, "low1_fps": avg / 2, "freezes": 1, "duration_s": 300, **kw}}
+
+
+def test_local_evidence_prefers_benchmarks_and_tracks_peaks():
+    sessions = [{"duration_s": 700, "avg_fps": 31, "reached_game": True, "ended": "ok", "vram_peak_mb": 7800, "ram_peak_gb": 15.2},
+                {"duration_s": 30, "avg_fps": None, "ended": "crash"}]
+    ev = pt.local_evidence("r", sessions, [_bench(40, "session"), _bench(12)])
+    assert ev["avg_fps"] == 12 and ev["best_kind"] == "bench"  # a benchmark beats a faster session
+    assert ev["long30"] and ev["reached_game"] and ev["vram_peak_mb"] == 7800 and ev["ram_peak_gb"] == 15.2
+    empty = pt.local_evidence("r", [{"duration_s": 3, "ended": "crash"}], [])
+    assert empty["avg_fps"] is None and not empty["started"] and not empty["reached_game"]
+    rough = pt.local_evidence("r", [{"duration_s": 170, "avg_fps": 12.44, "reached_game": True, "ended": "crash"}], [])
+    assert rough["avg_fps"] is None and rough["rough_fps"] == 12.4  # shown, but never counted as a fair run
+
+
+def test_ladder_uses_best_tier_and_claims_never_count():
+    you = pt.local_evidence("r", [{"duration_s": 300, "avg_fps": 12, "reached_game": True, "ended": "ok"}], [_bench(12)])
+    you["name"] = "Mine"
+    lad = pt.stage_ladder([you], feed())
+    tiers = {s["id"]: s["tier"] for s in lad["stages"]}
+    assert tiers["boots"] == tiers["world"] == "you"
+    assert tiers["fps20"] == "community"  # trustno1 at 20 fps, verified
+    assert tiers["fps30"] == "claim"      # only a self-reported 30
+    assert tiers["parity"] == "none"
+    assert lad["current"] == 4 and lad["current_label"] == "20+ fps"
+
+
+def test_leaderboard_orders_your_runs_first_and_adds_unmatched_feed_rows():
+    e = feed()
+    runtimes = [{"id": "nvidia_rtx_prebuilt", "name": "trustno1", "upstream": "trustno1-coder/VIctory-NVIDIA"},
+                {"id": "klbf", "name": "KLBF", "upstream": "PastiiJay/klbf-lab"}]
+    loc = pt.local_evidence("klbf", [], [_bench(12)])
+    rows = pt.leaderboard(runtimes, {"klbf": loc}, {"klbf": {"verdict": "in_game", "label": "In game"}}, e)
+    assert rows[0]["runtime_id"] == "klbf"
+    t1 = next(r for r in rows if r["runtime_id"] == "nvidia_rtx_prebuilt")
+    assert t1["community"]["fps"] == 20 and t1["stage"] == 4 and t1["verdict"] == "untested"
+    names = [r["name"] for r in rows]
+    assert "Kelvaroq" in names and "Gone" not in names and "MiniVI" not in names  # no fps -> not listed
+
+
+def test_pc_summary_explains_missing_vram():
+    s = pt.pc_summary({"gpu_name": "NVIDIA GeForce RTX 3070 Laptop GPU", "vram_total_mb": 8192}, {"avg_fps": 12}, True)
+    assert "Low-overhead" in s["notes"][0]
+    full = pt.pc_summary({"gpu_name": "NVIDIA", "vram_total_mb": 8192}, {"vram_peak_mb": 7900}, False)
+    assert any("nearly full" in n for n in full["notes"])

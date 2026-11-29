@@ -5,6 +5,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for `launcher_version` (in `app/config.example.json`).
 Release tags (`vX.Y.Z`) trigger `.github/workflows/release.yml`.
 
+## [Unreleased] — Phase 18: Port Tracker
+
+### Added
+- **Port Tracker tab** (sidebar, under Home): "How close are we to 1:1 for any PC?" A six-stage progress ladder (Boots, Menus, In world, 20+ fps, 30 fps for 10 min, 1:1) instead of a made-up percentage, your PC's last session (fps, VRAM and RAM peaks), and a runtime leaderboard that puts your measured fps next to PortWatch's number. Every number is tagged **Measured on your PC**, **Verified by PortWatch** or **Claim**; claims are shown but never fill a stage or win a ranking. Server: `app/port_tracker.py`, `/api/port-tracker`; UI: `ui/port-tracker.js`, `ui/port-tracker.css`.
+- **Runtime drill-down**: click a row for its best fair run, recent results, PortWatch's highlights and blockers, how many settings its source really reads, and plain-language "Why is porting hard?" cards (game code, system calls, GPU translation, shaders, memory) with difficulty ratings.
+- **"How is it calculated?"** pop-out: nine illustrated cards, each with a simple line and the exact rule from the code (fps, 1% low, freezes, fair-run rules, KLBF/Hydra benchmarks, score formula, badges, VRAM/RAM, stages), plus what can't be measured yet.
+- **Peak VRAM and RAM per session** are now kept in session history (`vram_peak_mb`, `ram_peak_gb`). VRAM is NVIDIA-only and is skipped while Low-overhead game mode is on; the tracker says so instead of guessing.
+- PortWatch's `tracker.json` is cached for 6 hours in `workspace/cache/portwatch_tracker.json` (only the fields shown; text sanitised). Removed or taken-down repos never count.
+
 ## [Unreleased] — Phase 17: the web link runs ViceDeck on your PC
 
 ### Added

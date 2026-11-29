@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="guide.css" />
   <link rel="stylesheet" href="agent-kit.css" />
   <link rel="stylesheet" href="claude-console.css" />
+  <link rel="stylesheet" href="port-tracker.css" />
 </head>
 <body>
   <div class="app-shell">
@@ -27,6 +28,10 @@
         <button class="nav-item active" data-tab="home">
           <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.2 12 4.5l8 6.7V19a1.5 1.5 0 0 1-1.5 1.5H15v-5.5H9v5.5H5.5A1.5 1.5 0 0 1 4 19z"/></svg></span>
           <span>Home</span>
+        </button>
+        <button class="nav-item" data-tab="tracker">
+          <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5h16"/><rect x="5" y="12" width="3.2" height="5" rx="1"/><rect x="10.4" y="8.5" width="3.2" height="8.5" rx="1"/><rect x="15.8" y="4.5" width="3.2" height="12.5" rx="1"/></svg></span>
+          <span>Port Tracker</span>
         </button>
         <button class="nav-item" data-tab="mods">
           <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2.2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2.2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2.2"/><circle cx="17" cy="17" r="3.6"/></svg></span>
@@ -221,6 +226,23 @@
         </section>
 
         <!-- MODS & MODS WAREHOUSE -->
+        <!-- PORT TRACKER (ui/port-tracker.js + app/port_tracker.py): how close each runtime is to 1:1, every number tagged by who measured it -->
+        <section class="tab-pane" id="tab-tracker">
+          <div class="pt-head">
+            <div>
+              <span class="pt-kicker">Port Tracker · Miami Simulator</span>
+              <h2 class="pt-h1">How close are we to <span class="pt-va">1:1</span> for any PC?</h2>
+              <p class="pt-sub"><button type="button" class="pt-info" data-pt-calc=""><svg viewBox="0 0 16 16" width="14" height="14"><circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="7.2" y="7" width="1.6" height="4.6" rx=".8" fill="currentColor"/><circle cx="8" cy="4.8" r="1" fill="currentColor"/></svg>How is it calculated?</button>
+                Every number tells you where it came from: your PC, PortWatch, or a claim.</p>
+            </div>
+            <div class="pt-legend">
+              <span class="pt-chip pt-t-you"><i></i>Measured on your PC</span><span class="pt-chip pt-t-comm"><i></i>Verified by PortWatch</span><span class="pt-chip pt-t-claim"><i></i>Claim</span>
+              <button type="button" class="raised-btn raised-sm" id="ptRefreshBtn">Refresh</button>
+            </div>
+          </div>
+          <div id="ptRoot"><div class="pt-card pt-empty">Loading the tracker…</div></div>
+        </section>
+
         <section class="tab-pane" id="tab-mods">
           <div class="pane-head">
             <div>
@@ -1991,5 +2013,6 @@
   <script src="sessions.js"></script>
   <script src="home-bg.js"></script>
   <script src="claude-console.js"></script>
+  <script src="port-tracker.js"></script>
 </body>
 </html>
