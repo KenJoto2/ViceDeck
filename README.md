@@ -190,7 +190,9 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs these on Window
 
 ## GitHub Pages Interactive Preview & Direct ZIP Download
 
-ViceDeck runs interactively right in your browser (`PAGES PREVIEW`) backed by `localStorage` and includes one-click **`⬇ Download This Launcher`** buttons in the topbar and Hero:
+**New in Phase 17:** if ViceDeck is on your PC, press **Connect to my PC** on the Pages site and allow it in the ViceDeck window. The web link then runs the real app on your PC (it can even start ViceDeck for you). See [GUIDE.md](GUIDE.md#1-quick-start-from-zip-to-play).
+
+Without that, ViceDeck runs interactively right in your browser (`PAGES PREVIEW`) backed by `localStorage` and includes one-click **`⬇ Download This Launcher`** buttons in the topbar and Hero:
 
 1. Enable **Settings → Pages** using **GitHub Actions** ([`.github/workflows/pages.yml`](.github/workflows/pages.yml)) or **Deploy from branch** (`main` / `/`, where [`index.html`](index.html) redirects cleanly to `./ui/`).
 2. During deployment, GitHub Actions automatically bundles the standalone `ViceDeck-Standalone.zip` package into `./downloads/` so visitors can click **`⬇ Download This Launcher`** right on the Pages screen, follow the 3-step launch guide (`Extract ZIP` → `Launch-ViceDeck.bat` → `Setup Wizard & PLAY`), and explore **Mods Warehouse**, **Discovery Algo**, **MegaFork Studio**, **X / Twitter Sentiment**, and **6-Tab Settings** live beforehand.

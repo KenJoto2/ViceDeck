@@ -18,6 +18,8 @@ ui/pages-meta.json
 
 # --- ViceDeck session / updater internals (app/updater.py) ---
 .vicedeck.session
+.vicedeck.pairings.json
+.vicedeck.pairings.json.tmp
 .update_pending.json
 .update_status.json
 .update_manifest.json

@@ -59,6 +59,7 @@ import p2p_mesh  # noqa: E402
 import setup_guide  # noqa: E402
 import mcp_bridge  # noqa: E402
 import launch_watch  # noqa: E402
+import hosted_bridge  # noqa: E402
 
 ROOT = APP_DIR.parent
 CONFIG_PATH = ROOT / "config.json"
@@ -100,6 +101,7 @@ MIME_TYPES = {
     ".svg": "image/svg+xml",
     ".ico": "image/x-icon",
     ".webp": "image/webp",
+    ".webmanifest": "application/manifest+json",
 }
 
 _FALLBACK_GPU_INFO: dict[str, Any] | None = None
@@ -9757,6 +9759,11 @@ def get_session_token() -> str:
     return tok or init_session_token()
 
 
+# Web link pairing (app/hosted_bridge.py): the GitHub Pages site may drive this service once the person approves it.
+PAIRING_HEADER_NAME = "X-ViceDeck-Pair"
+PAIRING = hosted_bridge.PairingStore(ROOT / ".vicedeck.pairings.json", lambda: dict(STATE.config or {}))
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -9786,7 +9793,9 @@ class Handler(BaseHTTPRequestHandler):
         return {f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"}
 
     def _check_host_origin(self) -> bool:
-        """Block DNS rebinding (foreign Host) and cross-site requests (foreign Origin)."""
+        """Block DNS rebinding (foreign Host) and cross-site requests (foreign Origin, unless it is the paired web link)."""
+        self._vd_hosted = ""
+        self._vd_pair_token = ""
         allowed = self._allowed_hosts()
         host = str(self.headers.get("Host") or "").strip().lower()
         if host not in allowed:
@@ -9794,9 +9803,50 @@ class Handler(BaseHTTPRequestHandler):
             return False
         origin = self.headers.get("Origin")
         if origin is not None and origin.strip().lower() not in {f"http://{h}" for h in allowed}:
+            if PAIRING.is_allowed(origin):
+                self._vd_hosted = hosted_bridge.normalize_origin(origin)
+                return True
             self._reject(403, "Cross-origin requests are not allowed.")
             return False
         return True
+
+    def end_headers(self) -> None:
+        hosted = getattr(self, "_vd_hosted", "")
+        if hosted:
+            self.send_header("Access-Control-Allow-Origin", hosted)
+            self.send_header("Vary", "Origin")
+        super().end_headers()
+
+    def _hosted_gate(self, method: str, parsed: Any) -> bool:
+        """Auth for requests from the web link. Sends the error reply and returns False when refused."""
+        path = parsed.path
+        if (method, path) in hosted_bridge.HOSTED_PUBLIC:
+            return True
+        if path.startswith(hosted_bridge.LOCAL_ONLY_PREFIX) and not (method == "POST" and path == "/api/pair/forget"):
+            self._reject(403, "Only the ViceDeck window on this PC can manage pairing.")
+            return False
+        tok = str(self.headers.get(PAIRING_HEADER_NAME) or "").strip()
+        if not tok and method == "GET" and path == "/api/events":
+            tok = (parse_qs(parsed.query).get("pair") or [""])[0]  # EventSource can't send headers
+        if not PAIRING.verify(self._vd_hosted, tok):
+            self._reject(401, "This page isn't paired with ViceDeck on this PC. Press Connect to my PC.")
+            return False
+        self._vd_pair_token = tok
+        return True
+
+    def do_OPTIONS(self) -> None:
+        if not self._check_host_origin():
+            return
+        if not self._vd_hosted:
+            return self._reject(403, "Cross-origin requests are not allowed.")
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Methods", "GET, POST")
+        self.send_header("Access-Control-Allow-Headers", f"Content-Type, {PAIRING_HEADER_NAME}")
+        self.send_header("Access-Control-Max-Age", "600")
+        if str(self.headers.get("Access-Control-Request-Private-Network") or "").lower() == "true":
+            self.send_header("Access-Control-Allow-Private-Network", "true")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def _has_session(self) -> bool:
         token = get_session_token()
@@ -9886,8 +9936,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         if not self._check_host_origin():
             return
-        path = urlparse(self.path).path
-        if path.startswith("/api/") and path != "/api/health" and not self._has_session():
+        parsed = urlparse(self.path)
+        path = parsed.path
+        if self._vd_hosted:
+            if not self._hosted_gate("GET", parsed):
+                return
+        elif path.startswith("/api/") and path not in ("/api/health", "/api/hello") and not self._has_session():
             return self._reject(401, "Missing or invalid ViceDeck session token.")
         self._dispatch(self._route_get)
 
@@ -9897,7 +9951,10 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if not path.startswith("/api/"):
             return self._reject(404, f"Unknown endpoint {path}")
-        if not self._has_session():
+        if self._vd_hosted:
+            if not self._hosted_gate("POST", urlparse(self.path)):
+                return
+        elif not self._has_session():
             return self._reject(401, "Missing or invalid ViceDeck session token.")
         if not self._load_request_body():
             return
@@ -9910,6 +9967,21 @@ class Handler(BaseHTTPRequestHandler):
             res = claude_bridge().handle("GET", path, parse_qs(parsed.query))
             if res is not None:
                 return self._send_json(*res)
+        if path == "/api/hello":
+            hosted = self._vd_hosted
+            return self._send_json(200, {
+                "ok": True, "vicedeck": True, "version": installed_launcher_version(), "pairing": True,
+                "hosted_allowed": bool(hosted) or None,
+                "paired": bool(hosted) and PAIRING.verify(hosted, str(self.headers.get(PAIRING_HEADER_NAME) or "").strip()),
+            })
+        if path == "/api/pair/claim":
+            if not self._vd_hosted:
+                return self._send_json(400, {"ok": False, "error": "Pairing is for the web link only."})
+            return self._send_json(200, PAIRING.claim(self._vd_hosted, (parse_qs(parsed.query).get("nonce") or [""])[0]))
+        if path == "/api/pair/pending":
+            return self._send_json(200, {"ok": True, "pending": PAIRING.pending()})
+        if path == "/api/pair/list":
+            return self._send_json(200, {"ok": True, "pairs": PAIRING.list_pairs(), "allowed_origins": sorted(PAIRING.allowed_origins())})
         if path == "/api/health":
             return self._send_json(200, {"ok": True, "status": STATE.status, "tray_active": STATE.tray_active, "dev_mode": DEV_MODE, "version": installed_launcher_version(), "boot_id": BOOT_ID, "update_phase": updater.read_update_status(ROOT).get("phase", "")})
         if path == "/api/milestones":
@@ -10076,9 +10148,36 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Set-Cookie", self._session_cookie_header())
         self.end_headers(); self.wfile.write(data)
 
+    def _route_pairing(self, path: str, body: dict[str, Any]) -> None:
+        if path == "/api/pair/request":
+            if not self._vd_hosted:
+                return self._send_json(400, {"ok": False, "error": "Pairing is for the web link only."})
+            res = PAIRING.request(self._vd_hosted, body.get("nonce"), body.get("label"))
+            if res.pop("new", False):
+                STATE.append_log(f"[web link] {self._vd_hosted} asks to pair (code {res['code']}). Approve it in the ViceDeck window.")
+                STATE.broadcast("pair_request", {"origin": self._vd_hosted})
+                threading.Thread(target=TRAY._open_launcher_ui, daemon=True).start()
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/pair/forget":
+            if not self._vd_hosted:
+                return self._send_json(400, {"ok": False, "error": "Use Unpair all in Settings."})
+            return self._send_json(200, {"ok": PAIRING.forget(self._vd_hosted, self._vd_pair_token)})
+        if path == "/api/pair/decide":
+            res = PAIRING.decide(body.get("id"), bool(body.get("allow")))
+            if res.get("state") == "granted":
+                STATE.append_log(f"[web link] Paired {res.get('origin')}.")
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/pair/revoke":
+            n = PAIRING.revoke()
+            STATE.append_log(f"[web link] Unpaired {n} website(s).")
+            return self._send_json(200, {"ok": True, "removed": n})
+        return self._send_json(404, {"ok": False, "error": f"Unknown endpoint {path}"})
+
     def _route_post(self) -> None:
         path = urlparse(self.path).path
         body = self._read_json()
+        if path.startswith("/api/pair/"):
+            return self._route_pairing(path, body)
         if path.startswith(("/api/mcp/", "/api/console/")):
             res = claude_bridge().handle("POST", path, None, body)
             if res is not None:
@@ -11160,6 +11259,14 @@ def main() -> None:
     init_update_status_on_boot()
     TRAY.start()
     UPDATE_SENSOR.start()
+    if os.name == "nt" and STATE.config.get("register_protocol", True) is not False:
+        def _reg_protocol() -> None:
+            res = hosted_bridge.register_protocol(ROOT, sys.executable)
+            if res.get("changed"):
+                STATE.append_log("[web link] Registered vicedeck:// so the ViceDeck web page can start ViceDeck.")
+            elif not res.get("ok"):
+                STATE.append_log(f"[web link] Could not register vicedeck:// ({res.get('error')}). Start ViceDeck yourself before connecting.")
+        threading.Thread(target=_reg_protocol, name="ViceDeck-Protocol", daemon=True).start()
     threading.Thread(target=STATE._ui_watch_loop, daemon=True).start()
     ThreadingHTTPServer.allow_reuse_address = True
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)

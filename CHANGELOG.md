@@ -5,6 +5,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for `launcher_version` (in `app/config.example.json`).
 Release tags (`vX.Y.Z`) trigger `.github/workflows/release.yml`.
 
+## [Unreleased] — Phase 17: the web link runs ViceDeck on your PC
+
+### Added
+- **Run ViceDeck from the web link.** On [kenjoto2.github.io/ViceDeck](https://kenjoto2.github.io/ViceDeck/), press **Connect to my PC**. The page finds ViceDeck on `127.0.0.1:18420` (or starts it with a `vicedeck://` link), the ViceDeck window shows a 4-letter code with **Allow / Deny**, and once you allow it the page is the full app: PLAY, settings, engines, mods and logs all act on your PC. Without ViceDeck the page stays the preview, with **Get ViceDeck** steps. Server: `app/hosted_bridge.py`; page: `ui/hosted-bridge.js` (routes the UI's `/api` calls, no other UI changes).
+- **`vicedeck://` link.** ViceDeck registers it for your Windows user on start (no admin; turn off with `"register_protocol": false`). It can only start ViceDeck: the rest of the link is ignored.
+- **Install the web link as an app** (Chrome/Edge install button): `ui/manifest.webmanifest`.
+- **Settings > Simple > Web link** lists paired websites with **Unpair all**; the web page has **Disconnect this browser**.
+
+### Security
+- Only allowlisted HTTPS origins may connect: the official Pages site, the Pages site of your configured `launcher_upstream` (forks), and `hosted_origins` in `config.json`. `"hosted_bridge_enabled": false` turns the bridge off. Host header checks (DNS rebinding) are unchanged.
+- Until you press **Allow** in the ViceDeck window, the site only reaches `/api/hello` and the pairing calls. Approving, listing and unpairing only work from the local window. Pairing tokens are per site, handed over once, stored only as SHA-256 hashes in gitignored `.vicedeck.pairings.json`, and expire after 30 days without use.
+- CORS answers only allowlisted origins, including Chrome's Private Network Access preflight.
+
 ## [Unreleased] — Phase 16: Developer Dashboard that tells the truth, and Claude in ViceDeck
 
 ### Added

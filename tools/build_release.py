@@ -70,6 +70,7 @@ EXCLUDED_NAMES = {
     "config.json",
     ".vicedeck.local.json",
     ".vicedeck.session",
+    ".vicedeck.pairings.json",
     "chat_store.json",
     "approvals.json",
     "update_state.json",
