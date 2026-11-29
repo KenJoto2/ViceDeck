@@ -132,8 +132,8 @@
         <td><span class="pt-stagen">${r.stage}<span class="pt-dim">/6</span></span></td>
         <td class="pt-src">${sourceCell(r)}</td>
         <td><button class="pt-link">Details ›</button></td></tr>`).join("") || `<tr><td colspan="7" class="pt-dim">Nothing matches this filter.</td></tr>`}</tbody></table>
-      <div class="pt-foot">${C.count ? `PortWatch feed: ${C.count} efforts, updated ${h((C.updated || "").replace("T", " ").slice(0, 16))} UTC.` : "PortWatch feed not loaded yet."}
-        ${C.refreshing ? " Refreshing…" : ""}${C.error && !C.count ? ` Could not reach PortWatch (${h(C.error)}).` : ""}
+      <div class="pt-foot">${C.count ? `${C.source === "snapshot" ? "PortWatch snapshot shipped with ViceDeck" : "PortWatch live feed"}: ${C.count} efforts, data from ${h((C.updated || "").replace("T", " ").slice(0, 16))} UTC.` : "PortWatch feed not loaded yet."}
+        ${C.refreshing ? " Refreshing…" : ""}${C.error ? ` Live refresh failed (${h(C.error.slice(0, 80))}), so the newest copy we have is shown.` : ""}
         Your numbers come from your own sessions and benchmarks on this GPU.</div></div>`;
   }
 
@@ -250,7 +250,8 @@
       return render();
     }
     const r = await api("/api/port-tracker", "POST", { refresh });
-    DATA = r && r.ok ? r : { ok: false, error: r?.error || "Could not load the tracker." };
+    const stale = r && !r.ok && /HTTP 404|Unknown|not found/i.test(String(r.error || ""));
+    DATA = r && r.ok ? r : { ok: false, error: stale ? "Restart ViceDeck to load the Port Tracker: the ViceDeck server that is running is older than this tab." : (r?.error || "Could not load the tracker.") };
     render();
     clearTimeout(pollTimer);
     if (DATA.community?.refreshing) pollTimer = setTimeout(() => load(false), 4000);

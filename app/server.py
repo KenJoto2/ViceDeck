@@ -7809,10 +7809,29 @@ def _portwatch_refresh() -> None:
         _PORTWATCH_FETCH["running"] = False
 
 
+PORTWATCH_SNAPSHOT_PATH = APP_DIR / "portwatch_snapshot.json"
+
+
+def _portwatch_best() -> tuple[dict[str, Any], str]:
+    """Newer of the live cache and the snapshot shipped in the repo (tools/refresh_port_tracker.py updates it)."""
+    cached = _portwatch_cached()
+    try:
+        snap = json.loads(PORTWATCH_SNAPSHOT_PATH.read_text(encoding="utf-8"))
+        snap = snap if isinstance(snap, dict) else {}
+    except Exception:
+        snap = {}
+    if cached.get("efforts") and str(cached.get("updated") or "") >= str(snap.get("updated") or ""):
+        return cached, "live"
+    if snap.get("efforts"):
+        return snap, "snapshot"
+    return cached, "live"
+
+
 def port_tracker_overview(refresh: bool = False) -> dict[str, Any]:
     """Port Tracker tab: stage ladder, your PC, leaderboard. Every value is tagged you / community / claim."""
-    cached = _portwatch_cached()
-    stale = time.time() - float(cached.get("fetched_ts") or 0) > PORTWATCH_MAX_AGE_S
+    live_cache = _portwatch_cached()
+    cached, feed_source = _portwatch_best()
+    stale = time.time() - float(live_cache.get("fetched_ts") or 0) > PORTWATCH_MAX_AGE_S
     if (refresh or stale) and not _PORTWATCH_FETCH["running"]:
         _PORTWATCH_FETCH["running"] = True
         threading.Thread(target=_portwatch_refresh, daemon=True, name="portwatch").start()
@@ -7851,7 +7870,8 @@ def port_tracker_overview(refresh: bool = False) -> dict[str, Any]:
         names = ((caps or {}).get("runtimes") or {}).get(up) if up else None
         row["reads_settings"] = len(names) if isinstance(names, list) else None
     return {"ok": True, "ladder": ladder, "pc": port_tracker.pc_summary(hw, hist[0] if hist else None, low_overhead),
-            "board": board, "community": {"updated": cached.get("updated") or "", "fetched_at": cached.get("fetched_at") or "",
+            "board": board, "community": {"updated": cached.get("updated") or "", "fetched_at": cached.get("fetched_at") or cached.get("saved_at") or "",
+                                          "source": feed_source,
                                           "count": len(efforts), "refreshing": _PORTWATCH_FETCH["running"],
                                           "error": _PORTWATCH_FETCH["error"]},
             "constants": {"console_fps": port_tracker.CONSOLE_FPS, "plays_fps": runtime_bench.PLAYS_FPS,

@@ -85,3 +85,30 @@ def test_pc_summary_explains_missing_vram():
     assert "Low-overhead" in s["notes"][0]
     full = pt.pc_summary({"gpu_name": "NVIDIA", "vram_total_mb": 8192}, {"vram_peak_mb": 7900}, False)
     assert any("nearly full" in n for n in full["notes"])
+
+
+def test_bundled_snapshot_is_valid_and_dated():
+    import json
+    from pathlib import Path
+    snap = json.loads((Path(__file__).resolve().parent.parent / "app" / "portwatch_snapshot.json").read_text(encoding="utf-8"))
+    assert snap["updated"] and snap["saved_at"] and len(snap["efforts"]) >= 5
+    assert all(set(e) >= {"name", "verified", "fps", "removed"} for e in snap["efforts"])
+    text = json.dumps(snap)
+    assert "GTA" not in text and "<" not in text
+    lad = pt.stage_ladder([], snap["efforts"])
+    assert lad["current"] >= 3  # real community data: the tab is never empty on first open
+
+
+def test_refresh_tool_builds_a_dated_snapshot(tmp_path, monkeypatch):
+    import json
+    import refresh_port_tracker as rt
+    src = tmp_path / "tracker.json"
+    src.write_text(json.dumps(FEED), encoding="utf-8")
+    out = tmp_path / "snap.json"
+    monkeypatch.setattr(rt, "SNAPSHOT", out)
+    assert rt.main(["--from", str(src)]) == 0
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert data["saved_at"] and data["source"] == "saved tracker.json" and len(data["efforts"]) == 5
+    bad = tmp_path / "bad.json"
+    bad.write_text("{}", encoding="utf-8")
+    assert rt.main(["--from", str(bad)]) == 1

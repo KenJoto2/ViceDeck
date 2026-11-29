@@ -1,0 +1,626 @@
+{
+ "updated": "2026-11-29T01:27:21.391Z",
+ "efforts": [
+  {
+   "id": "kelvaroq",
+   "name": "Kelvaroq",
+   "repo": "stellarr-studio/kelvaroq",
+   "verified": false,
+   "verification": "self-reported",
+   "removed": false,
+   "private": false,
+   "gpu": [
+    "NVIDIA"
+   ],
+   "fps": 10.0,
+   "loads": 1.0,
+   "boots": 1.0,
+   "menu": 1.0,
+   "world": 1.0,
+   "playable": 1.0,
+   "story": 0.25,
+   "render": 0.25,
+   "stability": 0.8,
+   "assessed_at": "2026-11-26",
+   "summary": "Kelvaroq is a public Rust runtime built on VIctory and victory-fork. It adds rendering patches and measured submission improvements, and runs the game through the prologue and first mission.",
+   "highlights": [
+    "Public source under GPL-3.0, with pinned upstream revisions and a documented patch series",
+    "The prologue is playable at about 10 fps, with 7-8 fps in heavier views"
+   ],
+   "blockers": [
+    "CPU submission and synchronization remain the main bottleneck",
+    "Missing shader pipelines, 7% dropped draws and VRAM pressure remain"
+   ]
+  },
+  {
+   "id": "victory-nvidia",
+   "name": "VIctory-NVIDIA",
+   "repo": "trustno1-coder/VIctory-NVIDIA",
+   "verified": true,
+   "verification": "portwatch",
+   "removed": false,
+   "private": false,
+   "gpu": [
+    "NVIDIA"
+   ],
+   "fps": 20.0,
+   "loads": 1.0,
+   "boots": 1.0,
+   "menu": 1.0,
+   "world": 1.0,
+   "playable": 1.0,
+   "story": 0.8,
+   "render": 0.75,
+   "stability": 1.0,
+   "assessed_at": "2026-11-27",
+   "summary": "An NVIDIA fork of VIctory on readmet3xt-lab's foxhound, with DLSS, frame generation and an in-game settings menu. PortWatch has verified it: about as playable as the leaders, at 20 fps without frame generation.",
+   "highlights": [
+    "Platform in its README: GeForce RTX 5070 12 GB, Ryzen 7 9800X3D, 64 GB RAM, Windows 11",
+    "20 fps without frame generation, no crashes, verified by PortWatch. README: 26-30 fps in the opening"
+   ],
+   "blockers": [
+    "No ray tracing by default; switching it on gives about 3 fps and a broken picture",
+    "Stutters, worst on a first run while shaders compile; frame generation needs an RTX 40 or later"
+   ]
+  },
+  {
+   "id": "belobug",
+   "name": "Belobug",
+   "repo": "",
+   "verified": true,
+   "verification": "portwatch",
+   "removed": true,
+   "private": true,
+   "gpu": [
+    "AMD"
+   ],
+   "fps": 22.0,
+   "loads": 1.0,
+   "boots": 1.0,
+   "menu": 1.0,
+   "world": 1.0,
+   "playable": 1.0,
+   "story": 0.8,
+   "render": 0.8,
+   "stability": 1.0,
+   "assessed_at": "2026-11-27",
+   "summary": "",
+   "highlights": [],
+   "blockers": []
+  },
+  {
+   "id": "dexnom",
+   "name": "DexNom",
+   "repo": "DexNom/VIctory",
+   "verified": true,
+   "verification": "portwatch",
+   "removed": false,
+   "private": false,
+   "gpu": [
+    "AMD"
+   ],
+   "fps": 3.0,
+   "loads": 1.0,
+   "boots": 1.0,
+   "menu": 1.0,
+   "world": 1.0,
+   "playable": 1.0,
+   "story": 0.5,
+   "render": 0.85,
+   "stability": 0.7,
+   "assessed_at": "2026-11-25",
+   "summary": "DexNom Runtime, a fork of VIctory for AMD Radeon, tested on a Radeon RX 7900 XTX, with its own fixes for shaders, texture streaming and GPU memory.",
+   "highlights": [
+    "Platform: AMD Radeon RX 7900 XTX, Windows x64",
+    "Ray-traced lighting working, seen by PortWatch: the first AMD build on its board to get it"
+   ],
+   "blockers": [
+    "About 1 fps with ray-traced lighting on; 3.5-4 fps indoors without it (its test report)",
+    "Interior lighting still wrong (overexposed doorways, dark objects)"
+   ]
+  },
+  {
+   "id": "zettrox",
+   "name": "ZETTROX",
+   "repo": "Zettrox/ztrx",
+   "verified": false,
+   "verification": "self-reported",
+   "removed": true,
+   "private": false,
+   "gpu": [
+    "NVIDIA"
+   ],
+   "fps": 2.0,
+   "loads": 1.0,
+   "boots": 1.0,
+   "menu": 1.0,
+   "world": 1.0,
+   "playable": 1.0,
+   "story": 0.1,
+   "render": 0.3,
+   "stability": 0.8,
+   "assessed_at": "2026-11-25",
+   "summary": "",
+   "highlights": [],
+   "blockers": []
+  },
+  {
+   "id": "vitoriabr",
+   "name": "Uilian",
+   "repo": "uiliannn/VItoriaBr",
+   "verified": false,
+   "verification": "self-reported",
+   "removed": false,
+   "private": false,
+   "gpu": [
+    "NVIDIA"
+   ],
+   "fps": 4.0,
+   "loads": 1.0,
+   "boots": 1.0,
+   "menu": 1.0,
+   "world": 1.0,
+   "playable": 1.0,
+   "story": 0.1,
+   "render": 0.2,
+   "stability": 0.4,
+   "assessed_at": "2026-11-25",
+   "summary": "Uilian's VItoriaBr, built on hyphennn's victory-fork with his own NVIDIA work and streamed live. On stream it reaches the first mission with poor rendering, up to 4 fps.",
+   "highlights": [
+    "Reaches the first mission on his live streams",
+    "Few crashes on stream"
+   ],
+   "blockers": [
+    "Rendering is poor; shadowed areas are dark",
+    "Up to 4 fps"
+   ]
+  },
+  {
+   "id": "avatarmanz",
+   "name": "AvatarManz",
+   "repo": "",
+   "verified": true,
+   "verification": "portwatch",
+   "removed": true,
+   "private": true,
+   "gpu": [
+    "AMD"
+   ],
+   "fps": 16.0,
+   "loads": 1.0,
+   "boots": 1.0,
+   "menu": 1.0,
+   "world": 1.0,
+   "playable": 1.0,
+   "story": 0.5,
+   "render": 0.7,
+   "stability": 0.9,
+   "assessed_at": "2026-11-27",
+   "summary": "",
+   "highlights": [],
+   "blockers": []
+  },
+  {
+   "id": "notnozy",
+   "name": "NotNozy",
+   "repo": "",
+   "verified": false,
+   "verification": "self-reported",
+   "removed": false,
+   "private": true,
+   "gpu": [
+    "AMD"
+   ],
+   "fps": 16.0,
+   "loads": 1.0,
+   "boots": 1.0,
+   "menu": 1.0,
+   "world": 1.0,
+   "playable": 1.0,
+   "story": 0.8,
+   "render": 0.7,
+   "stability": 0.9,
+   "assessed_at": "2026-11-26",
+   "summary": "A private build shown on a Rumble stream. No measured frame rate, crash record or test PC given. Code not public.",
+   "highlights": [
+    "Owner rates story progress at 80%",
+    "Runs on an AMD card"
+   ],
+   "blockers": [
+    "No measured frame rate or test PC: its values copy another build it looks like",
+    "Code is private, so nobody outside can test or reproduce it"
+   ]
+  },
+  {
+   "id": "doomsday",
+   "name": "Doomsday",
+   "repo": "",
+   "verified": true,
+   "verification": "portwatch",
+   "removed": false,
+   "private": true,
+   "gpu": [
+    "AMD",
+    "NVIDIA"
+   ],
+   "fps": 4.0,
+   "loads": 1.0,
+   "boots": 1.0,
+   "menu": 1.0,
+   "world": 1.0,
+   "playable": 1.0,
+   "story": 0.8,
+   "render": 0.7,
+   "stability": 0.8,
+   "assessed_at": "2026-11-26",
+   "summary": "A private group's build on JoshuuDev's victory-amd fork of VIctory, verified by PortWatch: ray-traced lighting at about 3-5 fps, almost never crashes.",
+   "highlights": [
+    "Ray-traced lighting at about 3-5 fps, verified by PortWatch",
+    "Almost never crashes; owner rates story progress at 80%"
+   ],
+   "blockers": [
+    "About 3-5 fps",
+    "Code is private, so nobody outside can test or reproduce it"
+   ]
+  },
+  {
+   "id": "darkworldhm",
+   "name": "darkworldhm",
+   "repo": "",
+   "verified": false,
+   "verification": "self-reported",
+   "removed": false,
+   "private": true,
+   "gpu": [
+    "NVIDIA"
+   ],
+   "fps": 15.0,
+   "loads": 1.0,
+   "boots": 1.0,
+   "menu": 1.0,
+   "world": 1.0,
+   "playable": 1.0,
+   "story": 0.8,
+   "render": 0.7,
+   "stability": 0.7,
+   "assessed_at": "2026-11-26",
+   "summary": "A build shown on a Rumble stream on 25 Nov, running free roam at about 12-15 fps, swinging between 5 and 24.",
+   "highlights": [
+    "About 12-15 fps in free roam, up to 24",
+    "No crashes seen so far"
+   ],
+   "blockers": [
+    "Frame rate swings between about 5 and 24 fps",
+    "Code is private, so nobody outside can test or reproduce it"
+   ]
+  },
+  {
+   "id": "suri",
+   "name": "suri",
+   "repo": "",
+   "verified": false,
+   "verification": "self-reported",
+   "removed": false,
+   "private": true,
+   "gpu": [],
+   "fps": 3.0,
+   "loads": 1.0,
+   "boots": 1.0,
+   "menu": 1.0,
+   "world": 1.0,
+   "playable": 1.0,
+   "story": 0.8,
+   "render": 0.7,
+   "stability": null,
+   "assessed_at": "2026-11-26",
+   "summary": "A private build on hyphennn's victory-fork. PortWatch confirmed a player moving around the prologue at about 3 fps. Code is not public.",
+   "highlights": [
+    "PortWatch confirmed a player moving around, at about 3 fps"
+   ],
+   "blockers": [
+    "Runs at about 3 fps",
+    "Code is private"
+   ]
+  },
+  {
+   "id": "omonkey",
+   "name": "omonkey",
+   "repo": "",
+   "verified": false,
+   "verification": "self-reported",
+   "removed": true,
+   "private": true,
+   "gpu": [],
+   "fps": 5.0,
+   "loads": 1.0,
+   "boots": 1.0,
+   "menu": 1.0,
+   "world": 1.0,
+   "playable": 1.0,
+   "story": 0.0,
+   "render": 0.5,
+   "stability": null,
+   "assessed_at": "2026-11-24",
+   "summary": "",
+   "highlights": [],
+   "blockers": []
+  },
+  {
+   "id": "cgbj",
+   "name": "CGBJ",
+   "repo": "",
+   "verified": true,
+   "verification": "portwatch",
+   "removed": false,
+   "private": true,
+   "gpu": [],
+   "fps": 25.0,
+   "loads": 1.0,
+   "boots": 1.0,
+   "menu": 1.0,
+   "world": 1.0,
+   "playable": 1.0,
+   "story": 0.8,
+   "render": 0.7,
+   "stability": 0.85,
+   "assessed_at": "2026-11-26",
+   "summary": "Private VIctory/XCL build, PortWatch-verified. It averages 25 fps with 8 GB system RAM and 16 GB VRAM. Its code was public briefly and is offline now.",
+   "highlights": [
+    "Owner ratings: 80% story, rendering 0.7, stability 0.85",
+    "25 fps gameplay average"
+   ],
+   "blockers": [
+    "Gameplay does not sustain 30 fps; 25 fps is the reported average",
+    "Code is private, so nobody outside the group can test or reproduce it"
+   ]
+  },
+  {
+   "id": "victory-Miami Simulator",
+   "name": "hyphennn",
+   "repo": "fxceless/victory-fork",
+   "verified": false,
+   "verification": "self-reported",
+   "removed": false,
+   "private": false,
+   "gpu": [
+    "NVIDIA"
+   ],
+   "fps": 3.0,
+   "loads": 1.0,
+   "boots": 1.0,
+   "menu": 1.0,
+   "world": 1.0,
+   "playable": 1.0,
+   "story": 0.0,
+   "render": 0.7,
+   "stability": null,
+   "assessed_at": "2026-11-24",
+   "summary": "hyphennn's fork of VIctory with his own rendering and speed fixes. On streams the prologue plays with ray-traced lighting at about 3 fps.",
+   "highlights": [
+    "Streams show the prologue with ray-traced lighting, detailed textures and hair",
+    "README: HUD, pause menu and pad input working"
+   ],
+   "blockers": [
+    "About 3 fps on the streams; README measures 8-10 fps in the first rooms",
+    "Tested on one PC (RTX 4070); not reproduced by others yet"
+   ]
+  },
+  {
+   "id": "marvis",
+   "name": "VIctory",
+   "repo": "Marvisak/VIctory",
+   "verified": false,
+   "verification": "self-reported",
+   "removed": false,
+   "private": false,
+   "gpu": [
+    "AMD"
+   ],
+   "fps": 1.0,
+   "loads": 1.0,
+   "boots": 1.0,
+   "menu": 1.0,
+   "world": 1.0,
+   "playable": 1.0,
+   "story": 0.0,
+   "render": 0.0,
+   "stability": null,
+   "assessed_at": "2026-11-26",
+   "summary": "Marvis's Rust layer runs the game natively. The README still says it is not playable and reports about 1 fps in the world.",
+   "highlights": [
+    "Boot screens, intro video, start screen and saves at 30 fps (README)",
+    "Intro cutscene drawn textured and lit"
+   ],
+   "blockers": [
+    "About 1 fps; ray-traced shadows and indirect light are missing",
+    "Tested on one machine (AMD RX 6700 XT)"
+   ]
+  },
+  {
+   "id": "xcl",
+   "name": "XCL",
+   "repo": "xcl-dev/xcl",
+   "verified": false,
+   "verification": "self-reported",
+   "removed": false,
+   "private": false,
+   "gpu": [
+    "AMD",
+    "NVIDIA"
+   ],
+   "fps": 0.0,
+   "loads": 1.0,
+   "boots": 1.0,
+   "menu": 1.0,
+   "world": 0.5,
+   "playable": 0.0,
+   "story": 0.0,
+   "render": 0.0,
+   "stability": null,
+   "assessed_at": "2026-11-24",
+   "summary": "Wine-style layer running game code natively. Testers get past the menus into the world, but the screen stays on a loading spinner and a GPU watchdog ends the run.",
+   "highlights": [
+    "Menus at 30 fps; the intro video plays and the world streams in",
+    "All 26,698 shader programs become HLSL; samples compile to DXIL"
+   ],
+   "blockers": [
+    "The game's GPU watchdog ends each run 3 to 14 minutes in",
+    "Compressed textures aren't decoded yet"
+   ]
+  },
+  {
+   "id": "tuxbox",
+   "name": "TuxBox",
+   "repo": "brcly/TuxBox",
+   "verified": false,
+   "verification": "self-reported",
+   "removed": false,
+   "private": false,
+   "gpu": [
+    "NVIDIA"
+   ],
+   "fps": 0.0,
+   "loads": 1.0,
+   "boots": 1.0,
+   "menu": 0.0,
+   "world": 0.0,
+   "playable": 0.0,
+   "story": 0.0,
+   "render": 0.0,
+   "stability": null,
+   "assessed_at": "2026-11-25",
+   "summary": "",
+   "highlights": [],
+   "blockers": []
+  },
+  {
+   "id": "xbox2windows",
+   "name": "Xbox2Windows",
+   "repo": "R0Y00/Xbox2Windows",
+   "verified": false,
+   "verification": "self-reported",
+   "removed": false,
+   "private": false,
+   "gpu": [
+    "NVIDIA",
+    "AMD",
+    "Intel"
+   ],
+   "fps": 0.0,
+   "loads": 1.0,
+   "boots": 1.0,
+   "menu": 0.5,
+   "world": 0.0,
+   "playable": 0.0,
+   "story": 0.0,
+   "render": 0.0,
+   "stability": null,
+   "assessed_at": "2026-11-24",
+   "summary": "Static recompilation research turning Xbox Series code and shaders into Windows C++ and DXIL. Shared footage shows the menus, unstable.",
+   "highlights": [
+    "Footage shows the menus on PC, though runs are unstable",
+    "Reaches D3D12 pipeline creation in diagnostic runs"
+   ],
+   "blockers": [
+    "Only 865 of 26,503 shaders verified by its own tests so far",
+    "The original exe is unverified"
+   ]
+  },
+  {
+   "id": "keylime",
+   "name": "keylime",
+   "repo": "ethan00013/keylime",
+   "verified": false,
+   "verification": "self-reported",
+   "removed": false,
+   "private": false,
+   "gpu": [],
+   "fps": 0.0,
+   "loads": 1.0,
+   "boots": 1.0,
+   "menu": 1.0,
+   "world": 0.0,
+   "playable": 0.0,
+   "story": 0.0,
+   "render": 0.0,
+   "stability": null,
+   "assessed_at": "2026-11-25",
+   "summary": "",
+   "highlights": [],
+   "blockers": []
+  },
+  {
+   "id": "port-of-the-americas",
+   "name": "Port of the Americas",
+   "repo": "Steinkoloss/port-of-the-americas",
+   "verified": false,
+   "verification": "self-reported",
+   "removed": false,
+   "private": false,
+   "gpu": [
+    "AMD"
+   ],
+   "fps": 0.0,
+   "loads": 1.0,
+   "boots": 1.0,
+   "menu": 0.5,
+   "world": 0.0,
+   "playable": 0.0,
+   "story": 0.0,
+   "render": 0.0,
+   "stability": null,
+   "assessed_at": "2026-11-25",
+   "summary": "",
+   "highlights": [],
+   "blockers": []
+  },
+  {
+   "id": "five-star-recomp",
+   "name": "Five Star Recomp",
+   "repo": "ThatRecompDev/five-star-recomp",
+   "verified": false,
+   "verification": "self-reported",
+   "removed": false,
+   "private": false,
+   "gpu": [],
+   "fps": 0.0,
+   "loads": 1.0,
+   "boots": 1.0,
+   "menu": 1.0,
+   "world": 0.0,
+   "playable": 0.0,
+   "story": 0.0,
+   "render": 0.0,
+   "stability": null,
+   "assessed_at": "2026-11-25",
+   "summary": "",
+   "highlights": [],
+   "blockers": []
+  },
+  {
+   "id": "leonida",
+   "name": "Leonida",
+   "repo": "ItsNotRexed/Leonida",
+   "verified": false,
+   "verification": "self-reported",
+   "removed": true,
+   "private": false,
+   "gpu": [],
+   "fps": 0.0,
+   "loads": 1.0,
+   "boots": 0.0,
+   "menu": 0.0,
+   "world": 0.0,
+   "playable": 0.0,
+   "story": 0.0,
+   "render": 0.0,
+   "stability": null,
+   "assessed_at": "2026-11-23",
+   "summary": "",
+   "highlights": [],
+   "blockers": []
+  }
+ ],
+ "source": "https://portwatch-vi.xyz/data/tracker.json (copied via browser; efforts with progress only)",
+ "saved_at": "2026-11-29 02:20 UTC"
+}
