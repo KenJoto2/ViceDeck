@@ -38,7 +38,6 @@
 - **Claude, optional.** Connect Claude Desktop or Claude Code in Developer Dashboard > Claude Console. You approve every change it makes, and it can read and post in the P2P chat with an **AI** label.
 - **Port Tracker.** See the stages to 1:1, your PC's fps, VRAM and RAM, and a leaderboard where every number says who measured it.
 - **Messages.** Opens on the ViceDeck Fluxer community; the P2P chat is a side tab.
-- **Web link runs on your PC.** Connect to my PC on the website runs the real app.
 - Own taskbar icon, a 3-step setup, Simple / Advanced settings, and calmer Repositories and News pages.
 
 Full list: [CHANGELOG.md](CHANGELOG.md).
@@ -205,9 +204,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs these on Window
 
 ## GitHub Pages Interactive Preview & Direct ZIP Download
 
-**New in Phase 17:** if ViceDeck is on your PC, press **Connect to my PC** on the Pages site and allow it in the ViceDeck window. The web link then runs the real app on your PC (it can even start ViceDeck for you). See [GUIDE.md](GUIDE.md#1-quick-start-from-zip-to-play).
-
-Without that, ViceDeck runs interactively right in your browser (`PAGES PREVIEW`) backed by `localStorage` and includes one-click **`⬇ Download This Launcher`** buttons in the topbar and Hero:
+ViceDeck runs interactively right in your browser (`PAGES PREVIEW`) backed by `localStorage` and includes one-click **`⬇ Download This Launcher`** buttons in the topbar and Hero:
 
 1. Enable **Settings → Pages** using **GitHub Actions** ([`.github/workflows/pages.yml`](.github/workflows/pages.yml)) or **Deploy from branch** (`main` / `/`, where [`index.html`](index.html) redirects cleanly to `./ui/`).
 2. During deployment, GitHub Actions automatically bundles the standalone `ViceDeck-Standalone.zip` package into `./downloads/` so visitors can click **`⬇ Download This Launcher`** right on the Pages screen, follow the 3-step launch guide (`Extract ZIP` → `Launch-ViceDeck.bat` → `Setup Wizard & PLAY`), and explore **Mods Warehouse**, **Discovery Algo**, **MegaFork Studio**, **X / Twitter Sentiment**, and **6-Tab Settings** live beforehand.

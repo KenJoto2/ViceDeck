@@ -36,8 +36,6 @@ The in-app **Guide** tab shows a condensed version of this file (Guide → searc
 3. **Start it:** double-click `Launch-ViceDeck.bat` (Linux/macOS: `bash app/launch.sh`). The first run creates `config.json` (from `app/config.example.json`), `workspace/` and `logs/`. No user state ships in either ZIP. ViceDeck opens in **its own window** after a few seconds: the frameless pywebview window if installed, otherwise an Edge/Chrome app window (no install needed on Windows 10/11). The small black console window that stays open is ViceDeck's log; closing the ViceDeck window stops it.
 4. **Follow the setup wizard** (next section). It ends on a **Play** button.
 
-**Use ViceDeck from the web link.** After the first start, you can run ViceDeck from [kenjoto2.github.io/ViceDeck](https://kenjoto2.github.io/ViceDeck/): press **Connect to my PC**, let your browser reach your local network if it asks, and press **Allow** in the ViceDeck window when it shows the same 4-letter code. If ViceDeck isn't running, the page starts it for you (your browser asks to open **ViceDeck**). The page is then the full app on your PC. Unpair in Settings > Simple > Web link. Chrome and Edge can also install the page as an app.
-
 Launcher options (both `.bat` and `launch.sh`): `--port N` (control port, default 18420), `--browser` (open in your browser instead of the app window), `--dev` (live reload), `--install-extras` (installs optional `pywebview` for a frameless window; not required, the Edge app window is used otherwise), `--help`. `launch.sh` also has `--check`.
 
 ---
@@ -210,7 +208,6 @@ Full walkthrough: [`docs/AGENT_GUIDE.md`](docs/AGENT_GUIDE.md). All prompts: [`d
 ## 11. Security model
 
 - **Control API** (`127.0.0.1:18420`) is loopback-only. Every `/api` call except `/api/health` needs the per-boot **session token**: the launcher sets it as an HttpOnly `vd_session` cookie when it serves the UI; local scripts read it from `.vicedeck.session` and send `X-ViceDeck-Token`. Foreign `Host` headers (DNS rebinding), foreign `Origin` headers, and non-JSON POST bodies are rejected, so other websites in your browser cannot drive ViceDeck. After a restart the UI reloads once to pick up the new token.
-- **Web link pairing** (`app/hosted_bridge.py`): only allowlisted HTTPS origins (the official Pages site, your `launcher_upstream`'s Pages site, `hosted_origins` in `config.json`) get CORS answers. Before you press **Allow** in the ViceDeck window (both sides show the same code), they can only call `/api/hello` and the pairing endpoints. Afterwards they send a per-site pairing token (`X-ViceDeck-Pair`), stored only as a hash in `.vicedeck.pairings.json` and expiring after 30 days unused. Pairing management is local-only. The `vicedeck://` link can only start ViceDeck. Off switch: `"hosted_bridge_enabled": false`.
 - **P2P listener** can only receive chat (§6). It cannot change settings, launch anything or install updates.
 - **Secrets** (GitHub token, agent API keys, mesh passphrase) are kept in gitignored `.vicedeck.local.json` (a legacy passphrase in `config.json` is migrated out automatically) and never included in release ZIPs, edition bundles or diagnostic ZIPs.
 - **Downloads:** release ZIPs ship no `.exe`, `.dll` or `.ps1`; the `.bat` only finds Python and starts `app/`.

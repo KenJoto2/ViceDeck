@@ -5,6 +5,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for `launcher_version` (in `app/config.example.json`).
 Release tags (`vX.Y.Z`) trigger `.github/workflows/release.yml`.
 
+## [Unreleased] — Removed: the web link pairing
+
+### Removed
+- **"Connect to my PC" from the website** (the Preview banner with Connect to my PC / Get ViceDeck), the `vicedeck://` link handler, the pairing endpoints and their CORS rules, the Settings > Web link card and the install-as-app manifest. ViceDeck runs only from its own window again. The `vicedeck://` entry an earlier build added for your Windows user is removed the next time ViceDeck starts.
+
 ## [Unreleased] — Phase 19: Messages opens on the ViceDeck Fluxer community
 
 ### Added
@@ -19,19 +24,6 @@ Release tags (`vX.Y.Z`) trigger `.github/workflows/release.yml`.
 - **"How is it calculated?"** pop-out: nine illustrated cards, each with a simple line and the exact rule from the code (fps, 1% low, freezes, fair-run rules, KLBF/Hydra benchmarks, score formula, badges, VRAM/RAM, stages), plus what can't be measured yet.
 - **Peak VRAM and RAM per session** are now kept in session history (`vram_peak_mb`, `ram_peak_gb`). VRAM is NVIDIA-only and is skipped while Low-overhead game mode is on; the tracker says so instead of guessing.
 - PortWatch's `tracker.json` is cached for 6 hours in `workspace/cache/portwatch_tracker.json` (only the fields shown; text sanitised). Removed or taken-down repos never count.
-
-## [Unreleased] — Phase 17: the web link runs ViceDeck on your PC
-
-### Added
-- **Run ViceDeck from the web link.** On [kenjoto2.github.io/ViceDeck](https://kenjoto2.github.io/ViceDeck/), press **Connect to my PC**. The page finds ViceDeck on `127.0.0.1:18420` (or starts it with a `vicedeck://` link), the ViceDeck window shows a 4-letter code with **Allow / Deny**, and once you allow it the page is the full app: PLAY, settings, engines, mods and logs all act on your PC. Without ViceDeck the page stays the preview, with **Get ViceDeck** steps. Server: `app/hosted_bridge.py`; page: `ui/hosted-bridge.js` (routes the UI's `/api` calls, no other UI changes).
-- **`vicedeck://` link.** ViceDeck registers it for your Windows user on start (no admin; turn off with `"register_protocol": false`). It can only start ViceDeck: the rest of the link is ignored.
-- **Install the web link as an app** (Chrome/Edge install button): `ui/manifest.webmanifest`.
-- **Settings > Simple > Web link** lists paired websites with **Unpair all**; the web page has **Disconnect this browser**.
-
-### Security
-- Only allowlisted HTTPS origins may connect: the official Pages site, the Pages site of your configured `launcher_upstream` (forks), and `hosted_origins` in `config.json`. `"hosted_bridge_enabled": false` turns the bridge off. Host header checks (DNS rebinding) are unchanged.
-- Until you press **Allow** in the ViceDeck window, the site only reaches `/api/hello` and the pairing calls. Approving, listing and unpairing only work from the local window. Pairing tokens are per site, handed over once, stored only as SHA-256 hashes in gitignored `.vicedeck.pairings.json`, and expire after 30 days without use.
-- CORS answers only allowlisted origins, including Chrome's Private Network Access preflight.
 
 ## [Unreleased] — Phase 16: Developer Dashboard that tells the truth, and Claude in ViceDeck
 
