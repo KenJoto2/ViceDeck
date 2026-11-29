@@ -7809,7 +7809,7 @@ def _portwatch_refresh() -> None:
         _PORTWATCH_FETCH["running"] = False
 
 
-PORTWATCH_SNAPSHOT_PATH = APP_DIR / "portwatch_snapshot.json"
+PORTWATCH_SNAPSHOT_PATH = ROOT / "ui" / "data" / "portwatch_snapshot.json"  # also served to the web preview
 
 
 def _portwatch_best() -> tuple[dict[str, Any], str]:

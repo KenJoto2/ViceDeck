@@ -40,6 +40,41 @@
     amber: "linear-gradient(135deg,#ffb36b,#e8673d)", red: "linear-gradient(135deg,#ff7a7a,#b8325a)" };
   const icon = (k, g) => `<div class="pt-ico" style="background:${G[g]}"><svg viewBox="0 0 26 26" width="24" height="24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg></div>`;
 
+
+  /* ------------------------------------------------------------------ offline (web preview / server unreachable)
+   * Same rules as app/port_tracker.py, community side only: claims never fill a stage, removed repos never count. */
+  const STAGES = [["boots", "Boots", "The runtime starts the game without crashing at once."], ["menu", "Menus", "The game reaches its menus."],
+    ["world", "In world", "The open world is on screen."], ["fps20", "20+ fps", "20 fps or more on average in a fair run."],
+    ["fps30", "30 fps, 10 min", "30 fps for 10+ minutes."], ["parity", "1:1", "Console frame rate held, picture matches, story finishable, no crashes."]];
+  const n = (x) => (typeof x === "number" ? x : Number(x) || 0);
+  function feedPass(id, e) {
+    const fps = n(e.fps), stab = e.stability;
+    return { boots: n(e.boots) >= 1, menu: n(e.menu) >= 1, world: n(e.world) >= 1, fps20: fps >= 20 && n(e.playable) >= 1,
+      fps30: fps >= 30 && stab !== null && stab >= 0.9, parity: fps >= 30 && Math.min(n(e.story), n(e.render), n(stab)) >= 0.95 }[id];
+  }
+  function offlineData(snap, why) {
+    const eff = (snap.efforts || []).filter((e) => !e.removed);
+    const stages = STAGES.map(([id, label, need], i) => {
+      for (const tier of ["community", "claim"]) {
+        const hits = eff.filter((e) => (e.verified ? "community" : "claim") === tier && feedPass(id, e));
+        if (hits.length) { const top = hits.sort((a, b) => n(b.fps) - n(a.fps))[0]; return { id, n: i + 1, label, need, tier, proof: `${top.name || top.repo}${top.fps ? ` · ${top.fps} fps` : ""}` }; }
+      }
+      return { id, n: i + 1, label, need, tier: "none", proof: "" };
+    });
+    let current = 0;
+    for (const s of stages) { if (s.tier === "community") current = s.n; else break; }
+    const stageOf = (e) => { let k = 0; for (const [id] of STAGES) { if (e.verified && feedPass(id, e)) k += 1; else break; } return k; };
+    const board = eff.filter((e) => e.fps || e.boots).map((e) => ({ kind: "community", runtime_id: "", name: e.name || e.repo, family: "", vendor: (e.gpu || []).join("/"),
+      upstream: e.repo || "", verdict: "untested", verdict_label: "Run ViceDeck to test", verdict_why: "Your own results appear when ViceDeck runs on your PC.",
+      you: null, community: e, stage: stageOf(e), reads_settings: null }))
+      .sort((a, b) => b.stage - a.stage || (b.community.verified - a.community.verified) || n(b.community.fps) - n(a.community.fps));
+    return { ok: true, offline: true, offline_why: why, ladder: { stages, current, total: 6, current_label: current ? stages[current - 1].label : "Not started" },
+      pc: { offline: true, notes: [] }, board, community: { updated: snap.updated, fetched_at: snap.saved_at, source: "snapshot", count: (snap.efforts || []).length } };
+  }
+  async function loadSnapshot() {
+    try { const r = await fetch("data/portwatch_snapshot.json", { cache: "no-cache" }); return r.ok ? await r.json() : null; } catch { return null; }
+  }
+
   /* ------------------------------------------------------------------ overview */
 
   function render() {
@@ -66,6 +101,12 @@
 
   function pcCard() {
     const P = DATA.pc;
+    if (P.offline) {
+      return `<div class="pt-card pt-pc"><div class="pt-ch"><h3>Your PC</h3>${chip("none", "Needs ViceDeck on your PC")}</div>
+        <p class="pt-note">${h(DATA.offline_why || "")}</p>
+        <p class="pt-note">When ViceDeck runs on your PC, this card shows your last session's fps, VRAM and RAM peaks, and each runtime gets your own status badge and measured fps next to PortWatch's.</p>
+        <p class="pt-foot">Everything else on this page comes from the PortWatch snapshot shipped with ViceDeck.</p></div>`;
+    }
     const last = P.last || {};
     const vt = P.vram_total_mb;
     const rt = P.ram_total_gb;
@@ -245,13 +286,18 @@
 
   async function load(refresh = false) {
     if (typeof api !== "function") return;
-    if (typeof PAGES_MODE !== "undefined" && PAGES_MODE) {
-      DATA = { ok: false, error: "The Port Tracker reads your own runs, so it needs ViceDeck running on your PC." };
-      return render();
+    const pages = typeof PAGES_MODE !== "undefined" && PAGES_MODE;
+    const r = pages ? null : await api("/api/port-tracker", "POST", { refresh });
+    if (r && r.ok) {
+      DATA = r;
+    } else {
+      const stale = r && /HTTP 404|Unknown|not found/i.test(String(r.error || ""));
+      const why = pages ? "This is the web preview, so it can't read your own runs."
+        : stale ? "Restart ViceDeck to see your own runs here: the ViceDeck that is running is older than this tab."
+          : `ViceDeck's local service didn't answer (${r?.error || "no reply"}), so your own runs can't be shown.`;
+      const snap = await loadSnapshot();
+      DATA = snap && snap.efforts ? offlineData(snap, why) : { ok: false, error: `${why} The PortWatch snapshot could not be loaded either.` };
     }
-    const r = await api("/api/port-tracker", "POST", { refresh });
-    const stale = r && !r.ok && /HTTP 404|Unknown|not found/i.test(String(r.error || ""));
-    DATA = r && r.ok ? r : { ok: false, error: stale ? "Restart ViceDeck to load the Port Tracker: the ViceDeck server that is running is older than this tab." : (r?.error || "Could not load the tracker.") };
     render();
     clearTimeout(pollTimer);
     if (DATA.community?.refreshing) pollTimer = setTimeout(() => load(false), 4000);

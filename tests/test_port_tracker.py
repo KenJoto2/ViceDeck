@@ -90,7 +90,7 @@ def test_pc_summary_explains_missing_vram():
 def test_bundled_snapshot_is_valid_and_dated():
     import json
     from pathlib import Path
-    snap = json.loads((Path(__file__).resolve().parent.parent / "app" / "portwatch_snapshot.json").read_text(encoding="utf-8"))
+    snap = json.loads((Path(__file__).resolve().parent.parent / "ui" / "data" / "portwatch_snapshot.json").read_text(encoding="utf-8"))
     assert snap["updated"] and snap["saved_at"] and len(snap["efforts"]) >= 5
     assert all(set(e) >= {"name", "verified", "fps", "removed"} for e in snap["efforts"])
     text = json.dumps(snap)

@@ -1,4 +1,4 @@
-"""Refresh the Port Tracker's bundled PortWatch snapshot (app/portwatch_snapshot.json).
+"""Refresh the Port Tracker's bundled PortWatch snapshot (ui/data/portwatch_snapshot.json, also used by the web preview).
 
 ViceDeck ships this snapshot so the Port Tracker tab shows real community data on first open, even offline.
 The app still downloads the live feed in the background (cached 6 h in workspace/cache/portwatch_tracker.json)
@@ -10,7 +10,7 @@ Usage:
     python tools/refresh_port_tracker.py --check         # print what the snapshot holds, change nothing
 
 Only the fields the tracker shows are kept (port_tracker.normalize_portwatch: sanitised text, no avatars or links).
-Commit the updated app/portwatch_snapshot.json afterwards.
+Commit the updated ui/data/portwatch_snapshot.json afterwards.
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "app"))
 import port_tracker  # noqa: E402
 
-SNAPSHOT = ROOT / "app" / "portwatch_snapshot.json"
+SNAPSHOT = ROOT / "ui" / "data" / "portwatch_snapshot.json"
 URL = "https://portwatch-vi.xyz/data/tracker.json"
 
 
