@@ -2737,6 +2737,25 @@ def build_launch_spec(opts: dict[str, Any] | None = None, stage_files: bool = Fa
         }
 
 
+def _hand_off_to_own_launcher(spec: dict[str, Any]) -> dict[str, Any]:
+    """Open a runtime's own launcher (KLBF Lab.exe) and step aside. It is a stub that starts the real launcher and
+    exits at once, so it is not tracked as a game session: no timeline, crash panel, fps stats or session history."""
+    rt = spec["runtime"]
+    label = (runtime_adapters.own_launcher(runtime_adapters.adapter_for(rt)) or {}).get("label") or rt.get("name", rt.get("id"))
+    try:
+        subprocess.Popen(spec["cmd"], cwd=spec["cwd"], env=spec["proc_env"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, creationflags=(subprocess.DETACHED_PROCESS if os.name == "nt" else 0),
+                         start_new_session=(os.name != "nt"), close_fds=True)
+    except Exception as exc:
+        err = f"Could not open {spec.get('launched_name')}: {exc}"
+        STATE.append_log(f"[launcher] {err}")
+        return {"ok": False, "error": err}
+    msg = f"Opened {label}'s own launcher. Pick your game folder and settings there, then press its Play."
+    STATE.append_log(f"[launcher] {spec.get('launch_mode_note')}")
+    STATE.append_log(f"[launcher] {msg}")
+    return {"ok": True, "handoff": True, "pid": None, "launch_mode": "native", "message": msg}
+
+
 def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
     opts = opts or {}
     with STATE.lock:
@@ -2758,6 +2777,8 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
                 "runtime_id": rt.get("id"),
                 "game_exe_exists": spec.get("game_exe_exists", False),
             }
+        if spec.get("handoff"):
+            return _hand_off_to_own_launcher(spec)
 
         tl = session_flow.new_timeline(True)
         STATE.launch_timeline = tl

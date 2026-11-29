@@ -118,3 +118,15 @@ def test_setup_wizard_marks_it_as_opening_its_own_launcher():
     rts = [{"id": "klbf_lab_amd", "vendor": "amd", "own_launcher": "KLBF Lab.exe"}, {"id": "nv", "vendor": "nvidia"}]
     flat = {r["id"]: r for f in setup_guide.runtime_choices(rts)["families"] for r in f["runtimes"]}
     assert flat["klbf_lab_amd"]["own_launcher"] == "KLBF Lab.exe" and flat["nv"]["own_launcher"] == ""
+
+
+def test_play_hands_off_without_tracking_a_session(klbf, monkeypatch):
+    # KLBF Lab.exe starts PowerShell and exits at once: a tracked session would end in a 1 s "crash" or history row.
+    (klbf / "KLBF Lab.exe").write_bytes(b"MZ")
+    started = []
+    monkeypatch.setattr(server.subprocess, "Popen", lambda cmd, **kw: started.append((cmd, kw)))
+    monkeypatch.setattr(server, "backup_saves_before_play", lambda: (_ for _ in ()).throw(AssertionError("no session")))
+    res = server.launch_game({})
+    assert res["ok"] and res["handoff"] and "own launcher" in res["message"]
+    assert started and started[0][0] == [str(klbf / "KLBF Lab.exe")] and Path(started[0][1]["cwd"]) == klbf
+    assert server.STATE.game_proc is None or server.STATE.game_proc.poll() is not None

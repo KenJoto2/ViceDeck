@@ -3688,6 +3688,7 @@ function bindEvents() {
       if (res.needs_game) { if (window.VDGuide?.openWizard) window.VDGuide.openWizard(1); else switchTab("settings"); }
       else if (res.needs_runtime) { switchTab("repositories"); }
     }
+    else if (res.handoff) { showToast(res.message || "Opened the engine's own launcher."); await refreshState(); }
     else { showToast(insideDev ? "Opening inside Developer Dashboard..." : "Launching Miami Simulator..."); if (insideDev) { switchTab("dev"); switchDevSubTab("viewport"); } await refreshState(); }
   };
   const doStop = async () => { await api("/api/stop", "POST", {}); await refreshState(); showToast("Stopped session cleanly."); };
