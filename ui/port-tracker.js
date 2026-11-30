@@ -130,16 +130,34 @@
       return { ...t, state: done.length ? "done" : block.length ? "blocker" : "unknown", done, block };
     });
   }
+  /* GPU lanes: every tracked build placed on its brand's lane by fps. Verified builds are solid, claims hollow; removed builds never show. */
+  const BRANDS = [["NVIDIA", "#76b900"], ["AMD", "#ff5a4f"], ["Intel", "#3fa0ff"]];
+  const FPS_MAX = 40;
+  const stageOfFx = (e) => { let k = 0; for (const [id] of STAGES) { if (feedPass(id, e)) k += 1; else break; } return k; };
+  function lane(vendor, color, list) {
+    const byFps = (a, b) => n(b.fps) - n(a.fps);
+    const ver = list.filter((e) => e.verified).sort(byFps), cl = list.filter((e) => !e.verified).sort(byFps);
+    return { vendor, color, ver, cl, best: ver.find((e) => n(e.fps) > 0) || null, bestClaim: cl.find((e) => n(e.fps) > 0) || null,
+      stage: Math.max(0, ...ver.map(stageOfFx)), claimStage: Math.max(0, ...cl.map(stageOfFx)),
+      playable: ver.some((e) => n(e.fps) >= 20 && n(e.playable) >= 1) };
+  }
   function rigRows() {
-    const out = [];
-    for (const v of ["NVIDIA", "AMD"]) {
-      const list = verifiedFx().filter((e) => (e.gpu || []).includes(v)).sort((a, b) => n(b.fps) - n(a.fps));
-      out.push({ vendor: v, best: list[0] || null, playable: list.some((e) => n(e.fps) >= 20 && n(e.playable) >= 1) });
-    }
-    const unknown = verifiedFx().filter((e) => !(e.gpu || []).length && n(e.fps) > 0).sort((a, b) => n(b.fps) - n(a.fps));
-    if (unknown.length) out.push({ vendor: "GPU not stated", best: unknown[0], playable: n(unknown[0].fps) >= 20 });
+    const all = efforts();
+    const out = BRANDS.map(([v, c]) => lane(v, c, all.filter((e) => (e.gpu || []).includes(v))));
+    const unknown = all.filter((e) => !(e.gpu || []).length && (n(e.fps) > 0 || n(e.boots) > 0));
+    if (unknown.length) out.push(lane("GPU not stated", "#9aa0b4", unknown));
     return out;
   }
+  const lanePos = (fps) => Math.min(100, (n(fps) / FPS_MAX) * 100);
+  function laneTrack(r, F, big) {
+    const dot = (e) => `<i class="pt-ldot${e.verified ? "" : " claim"}" style="left:${lanePos(e.fps)}%;--c:${r.color}" title="${h(`${e.name}: ${fmt(e.fps)} fps, ${e.verified ? "verified by PortWatch" : "claim, not verified"}`)}"></i>`;
+    const pts = [...r.cl, ...r.ver].filter((e) => n(e.fps) > 0 || n(e.boots) > 0);
+    const me = r.vendor === F.myVendor && F.me.fair ? `<b class="pt-lme" style="left:${lanePos(F.me.fair.fps)}%" title="Your PC: ${fmt(F.me.fair.fps)} fps fair run (${h(F.me.fair.name)})"></b>` : "";
+    const ticks = big ? `<div class="pt-lticks">${[0, 10, 20, 30, 40].map((t) => `<span style="left:${lanePos(t)}%">${t}${t === FPS_MAX ? "+" : ""}</span>`).join("")}</div>` : "";
+    return `<div class="pt-ltrack${big ? " big" : ""}"><span class="pt-lzone" style="left:${lanePos(20)}%"></span><em class="pt-l20" style="left:${lanePos(20)}%"></em><em class="pt-l30" style="left:${lanePos(30)}%"></em>${pts.map(dot).join("")}${me}</div>${ticks}`;
+  }
+  const lanePill = (r) => (r.playable ? '<span class="pt-pill plays">Playable</span>' : r.stage >= 3 ? '<span class="pt-pill ingame">In world</span>' : r.stage ? '<span class="pt-pill starts">Starts</span>' : r.cl.length ? '<span class="pt-pill untested">Claims only</span>' : '<span class="pt-pill untested">Untested</span>');
+  const laneLadder = (r) => `<div class="pt-lsteps" title="Furthest stage: ${r.stage} verified${r.claimStage > r.stage ? `, ${r.claimStage} claimed` : ""}">${STAGES.map((_, i) => `<i class="${i < r.stage ? "v" : i < r.claimStage ? "c" : ""}" style="--c:${r.color}"></i>`).join("")}</div>`;
 
   const I2 = {
     power: '<path d="M13 4v8"/><path d="M8 7.5a7 7 0 1 0 10 0"/>', menu: '<rect x="5" y="6" width="16" height="14" rx="2"/><path d="M9 11h8M9 15h5"/>',
@@ -238,9 +256,11 @@
         you: DATA.offline ? "Your PC: open ViceDeck on your PC to read your memory" : `Your PC: VRAM ${F.last.vram_peak_mb ? gb(F.last.vram_peak_mb) + " of " : ""}${F.vt ? fmt(F.vt) + " GB" : "unknown"} · RAM ${F.last.ram_peak_gb ? fmt(F.last.ram_peak_gb) + " of " : ""}${F.P.ram_total_gb ? fmt(F.P.ram_total_gb, 0) + " GB" : "unknown"}`,
         go: "Why" }) },
     { id: "rigs", title: "Rig coverage", icon: "monitor", g: "blue",
-      card: (F) => { const ok = F.rigs.filter((r) => r.playable && r.vendor !== "GPU not stated").length; return { chip: chip("community", "PortWatch"),
-        head: `${ok} of 2 GPU brands playable`, meter: meter((ok / 2) * 100, STRIPE_B),
-        line: F.rigs.map((r) => `${r.playable ? "✓" : "✕"} ${h(r.vendor)}${r.best ? ` (${fmt(r.best.fps)} fps)` : ""}`).join(" · "),
+      card: (F) => { const brands = F.rigs.filter((r) => r.vendor !== "GPU not stated"); const ok = brands.filter((r) => r.playable).map((r) => r.vendor);
+        return { chip: chip("community", "PortWatch"),
+        head: ok.length ? `Playable on ${ok.join(" and ")}` : "No GPU brand playable yet",
+        meter: `<div class="pt-lanes">${brands.map((r) => `<div class="pt-lane${r.vendor === F.myVendor ? " me" : ""}"><span class="pt-lname" style="color:${r.color}">${h(r.vendor)}</span>${laneTrack(r, F)}<span class="pt-lbest">${r.best ? `${fmt(r.best.fps)}` : "–"}</span></div>`).join("")}</div>`,
+        line: `Each dot is a build: <b>solid</b> verified, <b>hollow</b> claim. Green zone = 20+ fps.`,
         you: DATA.offline ? "Your rig: use “Can my rig handle it?”" : `Your rig: <b>${h(F.P.gpu || "GPU not detected")}</b>`, go: "Check my rig" }; } },
     { id: "optim", title: "Optimization", icon: "sliders", g: "green",
       card: (F) => { const d = F.tr.filter((t) => t.state === "done").length; return { chip: chip("community", "PortWatch notes"),
@@ -288,14 +308,21 @@
         step(3, "Compare.", "If your desk is smaller than theirs, the meter shows how far short you are.", "claim", "simple math")],
       hard: "Console games assume one shared pool, so on PC a lot of data ends up stored twice. Fixing that means changing how the game loads and frees memory, which is deep engine work.",
       helps: ["Mip drop (lower texture detail) saves graphics memory, slightly blurrier textures.", "Close browsers and launchers before playing.", "Let Windows manage the page file."], notes: F.P.notes }),
-    rigs: (F) => ({ title: "Which PCs can play it today?", diff: 3,
-      lead: "Not every PC gets the same result. The graphics card brand matters most right now, because each runtime is tuned for the drivers its author owns.",
-      visual: `<div class="pt-rigs">${F.rigs.map((r) => `<div class="pt-rigrow${r.vendor === F.myVendor ? " me" : ""}"><b>${h(r.vendor)}${r.vendor === F.myVendor ? ' <span class="pt-youtag">YOU</span>' : ""}</b><span>${r.best ? h(r.best.name) : "No verified run"}</span><span class="pt-rigfps">${r.best ? fmt(r.best.fps) + " fps" : "–"}</span><span>${r.playable ? '<span class="pt-pill plays">Playable</span>' : r.best ? '<span class="pt-pill ingame">In world</span>' : '<span class="pt-pill untested">Untested</span>'}</span></div>`).join("")}</div>`,
-      how: [step(1, "Group verified builds by GPU brand.", "Each PortWatch result names the graphics card it ran on.", "community", "PortWatch"),
-        step(2, "Pick the best one per brand.", "Highest verified fps wins. Claims never count.", "community", "rule"),
-        step(3, "Empty groups say \"untested\".", "We never guess a result for a PC nobody tried.", "none", "honest")],
-      hard: "NVIDIA and AMD drivers behave differently with the same translated graphics commands, so a fix for one can break the other. Most testers own NVIDIA cards today.",
-      helps: ["Use “Can my rig handle it?” for a check against your exact PC.", "Pick a runtime built for your GPU brand on the leaderboard."] }),
+    rigs: (F) => { const all = efforts(); const tested = (v) => all.filter((e) => (e.gpu || []).includes(v)).length;
+      const brandsTxt = BRANDS.map(([v]) => `${tested(v)} on ${v}`).join(", ");
+      return { title: "Which PCs can play it today?", diff: 3,
+      lead: "Not every PC gets the same result. The graphics card brand matters most right now, because each runtime is tuned for the drivers its author owns. Every tracked build sits on its brand's lane below, placed by its frame rate.",
+      visual: `<div class="pt-vh">Builds by graphics card brand · frame rate (fps)</div><div class="pt-lanes big">${F.rigs.map((r) => `<div class="pt-lane big${r.vendor === F.myVendor ? " me" : ""}" style="--c:${r.color}">
+        <div class="pt-lhead"><b style="color:${r.color}">${h(r.vendor)}</b>${r.vendor === F.myVendor ? '<span class="pt-youtag">YOU</span>' : ""}${lanePill(r)}</div>
+        <div class="pt-lmid">${laneTrack(r, F, true)}</div>
+        <div class="pt-lside"><div class="pt-lnum">${r.best ? `${fmt(r.best.fps)}<small> fps</small>` : "–"}</div><div class="pt-dim">${r.best ? `best verified: ${h(r.best.name)}` : r.bestClaim ? `claimed ${fmt(r.bestClaim.fps)} fps (${h(r.bestClaim.name)})` : "nobody has tested"}</div>
+          <div class="pt-lmeta">${laneLadder(r)}<span>Stage ${r.stage}/6 · ${r.ver.length} verified · ${r.cl.length} claim${r.cl.length === 1 ? "" : "s"}</span></div></div></div>`).join("")}</div>
+        <div class="pt-lg"><i class="pt-lgd"></i>verified build <i class="pt-lgd claim"></i>claim (not verified) ${F.me.fair ? '<i class="pt-lgme"></i>your fair run ' : ""}<i class="pt-lg20"></i>20 fps (playable) <i class="pt-lg30"></i>30 fps (console)</div>`,
+      how: [step(1, "Group every build by GPU brand.", "Each PortWatch result names the graphics card it ran on. A build tested on two brands shows on both lanes.", "community", "PortWatch"),
+        step(2, "Verified and claimed look different.", "Solid dots are verified by PortWatch. Hollow dots are the author's own claim and never make a brand playable.", "claim", "rule"),
+        step(3, "Empty lanes say \"untested\".", "We never guess a result for a PC nobody tried. Removed builds don't appear.", "none", "honest")],
+      hard: `NVIDIA and AMD drivers behave differently with the same translated graphics commands, so a fix for one can break the other. Of the builds tracked now: ${brandsTxt}.`,
+      helps: ["Use “Can my rig handle it?” for a check against your exact PC.", "Pick a runtime built for your GPU brand on the leaderboard.", "Own an untested card? A PortWatch report fills that lane for everyone."] }; },
     optim: (F) => ({ title: "Tricks that make it run faster", diff: 3,
       lead: "Port makers have a toolbox of tricks to squeeze out speed. Each one helps a different problem. This list shows which ones verified builds already use.",
       visual: `<div class="pt-tricks">${F.tr.map((t) => `<div class="pt-trick"><span class="pt-ck ${t.state}">${t.state === "done" ? "✓" : t.state === "blocker" ? "✕" : ""}</span><div><b>${h(t.label)}</b><div class="pt-dim">${h(t.why)}</div></div><span class="pt-dim">${t.state === "done" ? `in ${h(t.done.slice(0, 2).join(", "))}` : t.state === "blocker" ? "listed as a blocker" : "not mentioned yet"}</span></div>`).join("")}</div>`,
@@ -387,7 +414,7 @@
     else checks.push({ ok: null, t: "Graphics memory", d: R.vt ? `${fmt(R.vt)} GB. PortWatch hasn't reported what playable PCs had.` : est ? "Your browser can't read this. Pick your card's memory below." : "Couldn't read your graphics memory.", tl: ["none", "unknown"] });
     if (R.ram && F.mem.ram) checks.push({ ok: R.ram >= F.mem.ram.lo, t: "System memory", d: `${fmt(R.ram, 0)} GB. PCs that reached playable had ${F.mem.ram.lo}–${F.mem.ram.hi} GB.${!est && F.last.ram_peak_gb && F.last.ram_peak_gb > 0.92 * R.ram ? " Your last session nearly filled it." : ""}`, tl: tierOf(R.ramSrc) });
     else if (est) checks.push({ ok: null, t: "System memory", d: `Browsers only report ${R.ramHint || "nothing"} here. Pick your RAM below for a real check.`, tl: ["none", "unknown"] });
-    checks.push({ ok: rig ? rig.playable : null, t: "Graphics card brand", d: vendor ? (rig?.playable ? `${vendor}. A verified build is playable on ${vendor}.` : `${vendor}. No verified playable build on ${vendor} yet.`) : "Couldn't tell your graphics card brand.", tl: ["community", "PortWatch"] });
+    checks.push({ ok: rig && rig.ver.length ? rig.playable : null, t: "Graphics card brand", d: vendor ? (rig?.playable ? `${vendor}. A verified build is playable on ${vendor}.` : `${vendor}. No verified playable build on ${vendor} yet.`) : "Couldn't tell your graphics card brand.", tl: ["community", "PortWatch"] });
     if (!est) checks.push({ ok: F.me.fair ? F.me.fair.fps >= 20 : null, t: "Your own runs", d: F.me.fair ? `Best fair run: ${fmt(F.me.fair.fps)} fps on ${F.me.fair.name}.` : F.me.rough ? `~${fmt(F.me.rough.fps)} fps rough, no fair run yet.` : "No runs on this PC yet.", tl: F.me.fair ? ["you", "measured"] : ["none", "none yet"] });
     const measured = !est && (L.you_stage || 0) > 0;
     let guess = rig && rig.best ? (rig.playable ? 4 : 3) : vendor ? 2 : 0;
