@@ -45,20 +45,28 @@
   /* ------------------------------------------------------------------ offline (web preview / server unreachable)
    * Same rules as app/port_tracker.py, community side only: claims never fill a stage, removed repos never count. */
   const STAGES = [["boots", "Boots", "The runtime starts the game without crashing at once."], ["menu", "Menus", "The game reaches its menus."],
-    ["world", "In world", "The open world is on screen."], ["fps20", "20+ fps", "20 fps or more on average in a fair run."],
-    ["fps30", "30 fps, 10 min", "30 fps for 10+ minutes."], ["parity", "1:1", "Console frame rate held, picture matches, story finishable, no crashes."]];
+    ["world", "In world", "The open world is on screen."], ["fps20", "20+ fps", "20 fps or more on average in a fair run, counting only frames the game draws (no frame generation)."],
+    ["fps30", "30 fps, 10 min", "30 fps for 10+ minutes, no frame generation."],
+    ["parity", "1:1", "Console frame rate held without frame generation, also on a first run with an empty shader cache; picture matches, story finishable, no crashes."]];
+  /* Same rules as app/port_tracker.py: frame-generated fps never fills an fps stage; evidence older than 30 days is flagged stale. */
+  const STALE_DAYS = 30;
+  const frameGen = (e) => { const t = [e.summary, ...(e.highlights || []), ...(e.blockers || [])].join(" . "); return /frame[ -]?gen/i.test(t) && !/(without|no|off|disabled)\s+(any\s+)?frame[ -]?gen|frame[ -]?gen(eration)?\s+(off|disabled)/i.test(t); };
+  const ageDays = (d) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ""); return m ? Math.max(0, Math.floor((Date.now() - Date.UTC(+m[1], m[2] - 1, +m[3])) / 864e5)) : null; };
+  const dated = (date) => { const age = ageDays(date); return { date: (date || "").slice(0, 10), age_days: age, stale: age !== null && age > STALE_DAYS }; };
+  const dayLabel = (d) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ""); return m ? `${+m[3]} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m[2] - 1]}` : ""; };
+  const when = (s) => (s && s.date ? ` · ${dayLabel(s.date)}${s.stale ? ` <span class="pt-stale">${s.age_days} days old</span>` : ""}` : "");
   const n = (x) => (typeof x === "number" ? x : Number(x) || 0);
   function feedPass(id, e) {
-    const fps = n(e.fps), stab = e.stability;
+    const fps = frameGen(e) ? 0 : n(e.fps), stab = e.stability;
     return { boots: n(e.boots) >= 1, menu: n(e.menu) >= 1, world: n(e.world) >= 1, fps20: fps >= 20 && n(e.playable) >= 1,
-      fps30: fps >= 30 && stab !== null && stab >= 0.9, parity: fps >= 30 && Math.min(n(e.story), n(e.render), n(stab)) >= 0.95 }[id];
+      fps30: fps >= 30 && stab !== null && stab >= 0.9, parity: !!e.cold_cache && fps >= 30 && Math.min(n(e.story), n(e.render), n(stab)) >= 0.95 }[id];
   }
   function offlineData(snap, why) {
     const eff = (snap.efforts || []).filter((e) => !e.removed);
     const stages = STAGES.map(([id, label, need], i) => {
       for (const tier of ["community", "claim"]) {
         const hits = eff.filter((e) => (e.verified ? "community" : "claim") === tier && feedPass(id, e));
-        if (hits.length) { const top = hits.sort((a, b) => n(b.fps) - n(a.fps))[0]; return { id, n: i + 1, label, need, tier, proof: `${top.name || top.repo}${top.fps ? ` · ${top.fps} fps` : ""}` }; }
+        if (hits.length) { const top = hits.sort((a, b) => n(b.fps) - n(a.fps))[0]; return { id, n: i + 1, label, need, tier, proof: `${top.name || top.repo}${top.fps ? ` · ${top.fps} fps` : ""}`, ...dated(top.assessed_at) }; }
       }
       return { id, n: i + 1, label, need, tier: "none", proof: "" };
     });
@@ -105,7 +113,7 @@
   /* facts every view shares, read only from DATA (never invented) */
   const efforts = () => (DATA.community?.efforts || []).filter((e) => !e.removed);
   const verifiedFx = () => efforts().filter((e) => e.verified);
-  const bestVerified = () => verifiedFx().filter((e) => n(e.fps) > 0).sort((a, b) => n(b.fps) - n(a.fps))[0] || null;
+  const bestVerified = () => verifiedFx().filter((e) => n(e.fps) > 0 && !frameGen(e)).sort((a, b) => n(b.fps) - n(a.fps))[0] || null;
   const pct = (v) => (v === null || v === undefined ? null : Math.round(n(v) * 100));
   const vendorOf = (gpu) => (/nvidia|geforce|rtx|gtx/i.test(gpu || "") ? "NVIDIA" : /amd|radeon|rx\s?\d/i.test(gpu || "") ? "AMD" : /intel|arc/i.test(gpu || "") ? "Intel" : "");
   function myBest() {
@@ -190,6 +198,16 @@
   };
   const svg = (k, sz = 16) => `<svg viewBox="0 0 26 26" width="${sz}" height="${sz}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I2[k] || ICONS[k] || ""}</svg>`;
   const STAGE_ICON = ["power", "menu", "world", "speed", "clock", "star"];
+  /* Which layer of the port each stage tests (research: /mnt/project-files/port-tracker-research). The game's x86-64 code already runs on PC;
+   * what's left is the console OS, graphics + memory, feeding the GPU + shaders, then accuracy. */
+  const STAGE_GATE = [
+    { tag: "Console system", why: "The runtime must answer the game's requests to the console's operating system: files, threads, memory, timers. Missing answers crash at start-up." },
+    { tag: "Saves & profiles", why: "Menus need the save and user-account layer. A hang at the save or profile prompt usually means that layer isn't answered yet." },
+    { tag: "Graphics & memory", why: "The Xbox's own Direct3D 12 commands have to be translated for your card, and one shared console memory pool has to fit into separate VRAM and RAM." },
+    { tag: "Feeding the GPU", why: "Speed now depends on how fast the runtime can hand work to the graphics card. Most of that runs on one CPU core today." },
+    { tag: "Shaders & pacing", why: "Holding 30 needs no shader-compile hitches and no VRAM spills. Averages hide stutter, so 10 minutes steady is the bar." },
+    { tag: "Accuracy", why: "Same picture, same story, same stability as the console. The console never stutters on new shaders, so 1:1 should hold on a first run too." },
+  ];
 
 
   const STAGE_EXPLAIN = [
@@ -209,7 +227,8 @@
       <div class="pt-fh"><span class="pt-fi">${svg(STAGE_ICON[i], 18)}</span><div style="flex:1"><div class="pt-fk">Stage ${i + 1} of 6</div><b>${h(s.label)}</b></div>${status}<button type="button" class="pt-x pt-fx" data-pt-stage-close>✕</button></div>
       <p class="pt-feli">${h(X.eli)}</p>
       <div class="pt-frow"><span>To pass</span><div>${h(s.need)}</div></div>
-      <div class="pt-frow"><span>Proved by</span><div>${s.proof ? h(s.proof) : '<span class="pt-dim">Nobody yet</span>'}</div></div>
+      <div class="pt-frow"><span>What it tests</span><div><b>${h(STAGE_GATE[i].tag)}.</b> ${h(STAGE_GATE[i].why)}</div></div>
+      <div class="pt-frow"><span>Proved by</span><div>${s.proof ? h(s.proof) + when(s) : '<span class="pt-dim">Nobody yet</span>'}</div></div>
       <div class="pt-frow"><span>Your PC</span><div>${mine}</div></div>
       <div class="pt-frow"><span>Why it's hard</span><div>${h(X.hard)}</div></div>
       <div class="pt-ff"><span class="pt-dd">Difficulty ${diffDots(X.diff)}</span><button type="button" class="pt-link" data-pt-bubble="${X.learn}">Learn more ›</button></div></div>`;
@@ -228,10 +247,10 @@
       const part = cls === "next" && have ? `<span class="pt-part" style="width:${Math.min(100, (have / target) * 100)}%"></span><b class="pt-pv">${fmt(have)} / ${target}</b>` : "";
       const pins = `${i + 1 === you ? '<span class="pt-pin pt-pin-you">You</span>' : ""}${i + 1 === top && top !== you ? '<span class="pt-pin pt-pin-comm">Community</span>' : ""}`;
       const tip = `${s.label}: ${s.need}${s.proof ? ` Proved by ${s.proof}${s.tier === "you" ? " on your PC" : s.tier === "community" ? " (PortWatch)" : " (claim only)"}.` : " Not proven yet."}`;
-      return `<button type="button" class="pt-seg ${cls}${OPEN_STAGE === i ? " open" : ""}" data-pt-stage="${i}" aria-expanded="${OPEN_STAGE === i}" aria-label="${h(tip)}"><div class="pt-sbar">${part}${pins}</div><div class="pt-slab">${svg(STAGE_ICON[i])}${h(s.label)}<span class="pt-more">ⓘ</span></div></button>`;
+      return `<button type="button" class="pt-seg ${cls}${OPEN_STAGE === i ? " open" : ""}" data-pt-stage="${i}" aria-expanded="${OPEN_STAGE === i}" aria-label="${h(tip)}"><div class="pt-sbar">${part}${pins}</div><div class="pt-slab">${svg(STAGE_ICON[i])}${h(s.label)}<span class="pt-more">ⓘ</span></div><div class="pt-gate">${h(STAGE_GATE[i].tag)}</div></button>`;
     };
     const cur = top ? L.stages[top - 1] : null;
-    const reached = cur ? `<b>Reached:</b> ${h(cur.label)}${cur.proof ? `, proved by ${h(cur.proof)} (${cur.tier === "you" ? "your PC" : "PortWatch"})` : ""}.` : "<b>Reached:</b> nothing proven yet.";
+    const reached = cur ? `<b>Reached:</b> ${h(cur.label)}${cur.proof ? `, proved by ${h(cur.proof)} (${cur.tier === "you" ? "your PC" : "PortWatch"}${when(cur)})` : ""}.` : "<b>Reached:</b> nothing proven yet.";
     const nextLine = !next ? "Every stage is proven. That's 1:1."
       : have ? `<b>Next:</b> ${h(next.need)} Best verified is <b>${fmt(have)} fps</b> (${h(bv.name)}${bv.private ? ", private build" : ""}), so <b class="pt-pk">${fmt(Math.max(0, target - have))} fps to go</b>.`
         : `<b>Next:</b> ${h(next.need)}`;
@@ -614,12 +633,12 @@
         "Sampled every 2 s while the game runs; the session keeps its peak. VRAM via <code>nvidia-smi</code> (NVIDIA only; skipped while Low-overhead game mode is on). RAM via Windows <code>GlobalMemoryStatusEx</code>."),
       card("stairs", "pink", "9 · Stages & \"1:1\"", "Six checkpoints. A stage fills only when someone proves it.",
         '<div class="pt-mini-lad"><i class="pt-b-you"></i><i class="pt-b-you"></i><i class="pt-b-you"></i><i class="pt-b-community"></i><i class="pt-b-claim"></i><i></i></div>',
-        `1 Boots · 2 Menus · 3 In world · 4 ≥ 20 fps · 5 ≥ ${K.console_fps} fps for 10 min · 6 <b>1:1</b> = the console's ${K.console_fps} fps target held, picture, story and stability ≥ 95% on PortWatch. Colour = best evidence: green &gt; blue &gt; dashed.`, "stages"),
+        `1 Boots · 2 Menus · 3 In world · 4 ≥ 20 fps · 5 ≥ ${K.console_fps} fps for 10 min · 6 <b>1:1</b> = the console's ${K.console_fps} fps target held, also on a first run with an empty shader cache, picture, story and stability ≥ 95% on PortWatch (ViceDeck's rule). Frame-generated fps never fills an fps stage. Every proof shows its date; older than ${STALE_DAYS} days is flagged. Colour = best evidence: green &gt; blue &gt; dashed.`, "stages"),
     ];
     return `<div class="pt-dh"><div><span class="pt-kicker">Port Tracker</span><h2>How is it <span class="pt-va">calculated?</span></h2>
         <div class="pt-dsub">Big line = the simple version. Small line = exactly what the code does (app/benchmark.py, app/runtime_bench.py, app/port_tracker.py).</div></div><button class="pt-x" data-pt-close>✕</button></div>
       <div class="pt-mg">${cards.join("")}</div>
-      <div class="pt-honest">${icon("eye", "red")}<div><div class="pt-ct">What we can't measure yet</div><div class="pt-eli">AMD VRAM · runtimes that print no fps (shown as "Starts", never guessed) · input lag · whether missions finish. These stay blank until there's proof.</div></div></div>`;
+      <div class="pt-honest">${icon("eye", "red")}<div><div class="pt-ct">What we can't measure yet</div><div class="pt-eli">AMD VRAM · whether frame generation was on in your own runs · first-run (empty shader cache) results · runtimes that print no fps (shown as "Starts", never guessed) · input lag · whether missions finish. These stay blank until there's proof.</div></div></div>`;
   }
 
   /* ------------------------------------------------------------------ layers + wiring */

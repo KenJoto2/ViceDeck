@@ -128,3 +128,23 @@ def test_recent_sessions_counts_crashes_newest_first():
     r = pt.recent_sessions(hist)
     assert r == {"sessions": 10, "crashes": 2, "last_crash": "0xC0000409"}
     assert pt.recent_sessions([]) == {"sessions": 0, "crashes": 0, "last_crash": ""}
+
+
+def test_frame_gen_fps_never_fills_an_fps_stage():
+    fg = {"verified": True, "fps": 40, "boots": 1, "menu": 1, "world": 1, "playable": 1, "stability": 1, "story": 1, "render": 1,
+          "summary": "Runs at 40 fps with DLSS frame generation", "highlights": [], "blockers": []}
+    assert pt.frame_gen_fps(fg) and pt.runtime_stage(None, fg) == 3
+    clean = {**fg, "summary": "40 fps without frame generation"}
+    assert not pt.frame_gen_fps(clean) and pt.runtime_stage(None, clean) == 5  # 1:1 still needs a cold-cache run
+
+
+def test_parity_needs_a_cold_cache_result_and_stages_carry_dates():
+    import datetime as dt
+    e = {"verified": True, "name": "Perfect", "fps": 30, "boots": 1, "menu": 1, "world": 1, "playable": 1, "stability": 1, "story": 1, "render": 1,
+         "summary": "", "highlights": [], "blockers": [], "assessed_at": "2026-10-01"}
+    now = dt.datetime(2026, 11, 30, tzinfo=dt.timezone.utc)
+    lad = pt.stage_ladder([], [e], now=now)
+    assert lad["current"] == 5 and lad["stages"][5]["tier"] == "none"
+    assert lad["stages"][0]["date"] == "2026-10-01" and lad["stages"][0]["stale"] is True
+    lad = pt.stage_ladder([], [{**e, "cold_cache": True, "assessed_at": "2026-11-27"}], now=now)
+    assert lad["current"] == 6 and lad["stages"][0]["stale"] is False

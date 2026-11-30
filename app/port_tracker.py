@@ -19,14 +19,15 @@ CONSOLE_FPS = 30.0       # the console version's frame-rate target; stage 5/6 us
 STAGE4_FPS = 20.0
 STAGE5_MIN_S = 600       # "30 fps for 10 minutes"
 PARITY_MIN = 0.95        # PortWatch story / render / stability scores needed for 1:1
+STALE_DAYS = 30          # evidence older than this is shown as stale (still counts, but flagged)
 
 STAGES = (
     {"id": "boots", "n": 1, "label": "Boots", "need": "The runtime starts the game without crashing at once."},
     {"id": "menu", "n": 2, "label": "Menus", "need": "The game reaches its menus."},
     {"id": "world", "n": 3, "label": "In world", "need": "The open world is on screen (the runtime prints fps, or PortWatch confirmed it)."},
-    {"id": "fps20", "n": 4, "label": "20+ fps", "need": f"{STAGE4_FPS:.0f} fps or more on average in a fair run."},
-    {"id": "fps30", "n": 5, "label": "30 fps, 10 min", "need": f"{CONSOLE_FPS:.0f} fps for 10+ minutes (or a {CONSOLE_FPS:.0f} fps benchmark)."},
-    {"id": "parity", "n": 6, "label": "1:1", "need": "Console frame rate held, picture matches, story finishable, no crashes."},
+    {"id": "fps20", "n": 4, "label": "20+ fps", "need": f"{STAGE4_FPS:.0f} fps or more on average in a fair run, counting only frames the game draws (no frame generation)."},
+    {"id": "fps30", "n": 5, "label": "30 fps, 10 min", "need": f"{CONSOLE_FPS:.0f} fps for 10+ minutes (or a {CONSOLE_FPS:.0f} fps benchmark), no frame generation."},
+    {"id": "parity", "n": 6, "label": "1:1", "need": "Console frame rate held without frame generation, also on a first run with an empty shader cache; picture matches, story finishable, no crashes."},
 )
 
 _SAFE = re.compile(r"[^\w\s.,:;()/+%&'\"!?#@-]", re.UNICODE)
@@ -73,12 +74,38 @@ def normalize_portwatch(raw: dict[str, Any]) -> dict[str, Any]:
             "world": _num(g.get("world")), "playable": _num(g.get("playable")),
             "story": _num(g.get("story")), "render": _num(g.get("render")),
             "stability": None if isinstance(stab, str) else round(_num(stab), 2),
+            "cold_cache": bool(g.get("cold_cache") or g.get("coldCache")),  # a first-run (empty shader cache) result; PortWatch doesn't publish one yet
             "assessed_at": _clean(eff.get("assessedAt"), 20),
             "summary": _clean(eff.get("summary"), 260),
             "highlights": [_clean(x, 200) for x in (eff.get("highlights") or [])][:3],
             "blockers": [_clean(x, 200) for x in (eff.get("blockers") or [])][:3],
         })
     return {"updated": _clean((raw or {}).get("updated"), 30), "efforts": out}
+
+
+_FG = re.compile(r"frame[ -]?gen", re.IGNORECASE)
+_NO_FG = re.compile(r"(without|no|off|disabled)\s+(any\s+)?frame[ -]?gen|frame[ -]?gen(eration)?\s+(off|disabled)", re.IGNORECASE)
+
+
+def frame_gen_fps(eff: dict[str, Any]) -> bool:
+    """True when a build's notes mention frame generation without saying its fps was measured without it.
+    Generated frames raise the counter but not responsiveness, so that fps can't fill an fps stage."""
+    text = " . ".join([str(eff.get("summary") or ""), *map(str, eff.get("highlights") or []), *map(str, eff.get("blockers") or [])])
+    return bool(_FG.search(text)) and not _NO_FG.search(text)
+
+
+def rendered_fps(eff: dict[str, Any]) -> float:
+    return 0.0 if frame_gen_fps(eff) else _num(eff.get("fps"))
+
+
+def evidence_age_days(date_text: str, now: Any = None) -> int | None:
+    import datetime as _dt
+    m = re.match(r"(\d{4})-(\d{2})-(\d{2})", str(date_text or ""))
+    if not m:
+        return None
+    now = now or _dt.datetime.now(_dt.timezone.utc)
+    then = _dt.datetime(int(m[1]), int(m[2]), int(m[3]), tzinfo=_dt.timezone.utc)
+    return max(0, (now - then).days)
 
 
 def community_tier(eff: dict[str, Any]) -> str:
@@ -140,7 +167,7 @@ def _stage_checks(loc: dict[str, Any] | None, eff: dict[str, Any] | None) -> dic
     """{stage_id: (proved_on_this_pc, proved_by_feed)}."""
     loc = loc or {}
     e = eff or {}
-    fps = _num(e.get("fps"))
+    fps = rendered_fps(e)
     stab = e.get("stability")
     avg = _num(loc.get("avg_fps"))
     return {
@@ -149,18 +176,20 @@ def _stage_checks(loc: dict[str, Any] | None, eff: dict[str, Any] | None) -> dic
         "world": (bool(loc.get("reached_game")), _num(e.get("world")) >= 1),
         "fps20": (avg >= STAGE4_FPS, fps >= STAGE4_FPS and _num(e.get("playable")) >= 1),
         "fps30": (bool(loc.get("long30")), fps >= CONSOLE_FPS and stab is not None and stab >= 0.9),
-        "parity": (False, fps >= CONSOLE_FPS and min(_num(e.get("story")), _num(e.get("render")), _num(stab)) >= PARITY_MIN),
+        # 1:1 also needs a first-run (cold shader cache) result: the console never stutters on new shaders.
+        "parity": (False, bool(e.get("cold_cache")) and fps >= CONSOLE_FPS and min(_num(e.get("story")), _num(e.get("render")), _num(stab)) >= PARITY_MIN),
     }
 
 
-def stage_ladder(locals_: list[dict[str, Any]], efforts: list[dict[str, Any]]) -> dict[str, Any]:
-    """Overall ladder across every runtime: each stage takes the best tier anyone reached, with who proved it."""
+def stage_ladder(locals_: list[dict[str, Any]], efforts: list[dict[str, Any]], now: Any = None) -> dict[str, Any]:
+    """Overall ladder across every runtime: each stage takes the best tier anyone reached, with who proved it and when."""
     stages = []
     for st in STAGES:
-        best_tier, proof = "none", ""
+        best_tier, proof, date = "none", "", ""
         for loc in locals_:
             if _stage_checks(loc, None)[st["id"]][0]:
                 best_tier, proof = "you", loc.get("name") or loc.get("runtime_id", "")
+                date = str((loc.get("last") or {}).get("when") or "")[:10]
                 break
         if best_tier == "none":
             for tier in ("community", "claim"):
@@ -169,8 +198,10 @@ def stage_ladder(locals_: list[dict[str, Any]], efforts: list[dict[str, Any]]) -
                     top = max(hits, key=lambda e: _num(e.get("fps")))
                     best_tier = tier
                     proof = f"{top.get('name') or top.get('repo')}" + (f" · {top['fps']:g} fps" if top.get("fps") else "")
+                    date = str(top.get("assessed_at") or "")[:10]
                     break
-        stages.append({**st, "tier": best_tier, "proof": proof})
+        age = evidence_age_days(date, now)
+        stages.append({**st, "tier": best_tier, "proof": proof, "date": date, "age_days": age, "stale": age is not None and age > STALE_DAYS})
     current = 0
     for s in stages:
         if s["tier"] in ("you", "community"):
