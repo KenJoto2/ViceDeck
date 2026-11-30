@@ -6,7 +6,10 @@
     "victory runtime",
     "miami simulator",
     "leonida recomp",
-    "static recompilation xbox"
+    "static recompilation xbox",
+    "xbox series runtime",
+    "victory nvidia",
+    "victory amd"
   ],
   "topics": [
     "xenia",
@@ -35,6 +38,20 @@
     "ProjectLeonidaL/leonida",
     "emanuele-giuseppe/main-leonida",
     "aashiqkhan9568-ctrl/project-leonida-gta-vi-port",
-    "FiveM-Che-ats/.github"
+    "FiveM-Che-ats/.github",
+    "avivetech/Leonida",
+    "3bdalra7manm2o-hub/leonida-gta-vi-recompilation",
+    "Mali34465/gta-vi-pc-port-leonida",
+    "ZSlayerHQ/leonida",
+    "ploy5449/GTA-6-Port-available-now",
+    "Coordinategriveil/GTA6-PC-Port",
+    "Coalaefortress/gta-vi-vice-city-neon-pc",
+    "Boardphoblade/GTA-6-PC",
+    "Branchaedescribe/GTA6-Windows-Project",
+    "Burrowibncorrect/GTA6-Leonida-Windows-Port",
+    "ControllerBlast38/GTA6-Leonida-Windows-Project",
+    "civilcentipederuffle/gta-6-windows",
+    "kris1football101-del/gta-6-pc-release-port",
+    "Phosphenq/gta6-dlss5"
   ]
 }

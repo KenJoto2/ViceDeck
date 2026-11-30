@@ -86,7 +86,20 @@
       root.innerHTML = `<div class="pt-card pt-empty">${h(DATA?.error || "Loading the tracker…")}</div>`;
       return;
     }
-    root.innerHTML = `${stageCard()}${bubbles()}${boardCard()}`;
+    root.innerHTML = `${statusStrip()}${stageCard()}${bubbles()}${boardCard()}`;
+  }
+
+  /* Where this page's numbers come from, said once at the top (it used to sit under the leaderboard). */
+  function statusStrip() {
+    const C = DATA.community || {};
+    const d = new Date(C.updated || "");
+    const when = isNaN(d) ? h((C.updated || "").slice(0, 16)) : `${d.getUTCDate()} ${d.toLocaleString("en", { month: "short", timeZone: "UTC" })} ${d.getUTCFullYear()}, ${d.toISOString().slice(11, 16)} UTC`;
+    const gone = (C.efforts || []).filter((e) => e.removed).length;
+    const feed = C.count ? `${C.source === "snapshot" ? "PortWatch snapshot" : "PortWatch live"} · ${efforts().length} builds${gone ? ` (${gone} removed, not counted)` : ""} · as of ${when}`
+      : "PortWatch feed not loaded yet";
+    const pc = DATA.offline ? h(DATA.offline_why || "Your own runs can't be read here.") : `Your PC: ${h(DATA.pc?.gpu || "GPU not detected")}, numbers read live by ViceDeck.`;
+    return `<div class="pt-status"><div class="pt-stl"><span class="pt-sdot${DATA.offline ? "" : " on"}"></span><div><b>${feed}</b>${C.refreshing ? " · refreshing…" : ""}${C.error ? " · live refresh failed, so the newest copy we have is shown" : ""}<div>${pc}</div></div></div>
+      <div class="pt-legend">${chip("you")}${chip("community")}${chip("claim")}<button type="button" class="raised-btn raised-sm" id="ptRefreshBtn">Refresh</button></div></div>`;
   }
 
   /* facts every view shares, read only from DATA (never invented) */
@@ -105,6 +118,15 @@
     return { fair, rough };
   }
   const textOf = (e) => [e.summary, ...(e.highlights || [])].join(" . ");
+  /* Some PortWatch-verified builds only carry the OWNER's own story/picture/stability scores ("Owner ratings: 80% story..."). Those are claims. */
+  const OWN = { story: /story/i, render: /render|picture/i, stability: /stabil/i };
+  const ownerRated = (e, f) => !!e && [e.summary, ...(e.highlights || [])].join(". ").split(/[;.]\s+/).some((c) => /owner rat/i.test(c) && OWN[f].test(c));
+  const bestRated = (fields) => verifiedFx().filter((e) => fields.every((f) => e[f] !== null && e[f] !== undefined && !ownerRated(e, f)))
+    .sort((a, b) => Math.min(...fields.map((f) => n(b[f]))) - Math.min(...fields.map((f) => n(a[f]))) || n(b.fps) - n(a.fps))[0] || null;
+  function memBlockers() {
+    const all = efforts().flatMap((e) => e.blockers || []);
+    return { hit: all.filter((b) => /\bmemory\b|\bvram\b|\bram\b/i.test(b)).length, total: all.length };
+  }
   function memNeeds() {
     const vram = [], ram = [];
     for (const e of verifiedFx()) {
@@ -208,17 +230,19 @@
       const tip = `${s.label}: ${s.need}${s.proof ? ` Proved by ${s.proof}${s.tier === "you" ? " on your PC" : s.tier === "community" ? " (PortWatch)" : " (claim only)"}.` : " Not proven yet."}`;
       return `<button type="button" class="pt-seg ${cls}${OPEN_STAGE === i ? " open" : ""}" data-pt-stage="${i}" aria-expanded="${OPEN_STAGE === i}" aria-label="${h(tip)}"><div class="pt-sbar">${part}${pins}</div><div class="pt-slab">${svg(STAGE_ICON[i])}${h(s.label)}<span class="pt-more">ⓘ</span></div></button>`;
     };
+    const cur = top ? L.stages[top - 1] : null;
+    const reached = cur ? `<b>Reached:</b> ${h(cur.label)}${cur.proof ? `, proved by ${h(cur.proof)} (${cur.tier === "you" ? "your PC" : "PortWatch"})` : ""}.` : "<b>Reached:</b> nothing proven yet.";
     const nextLine = !next ? "Every stage is proven. That's 1:1."
-      : have ? `<b>Next:</b> ${h(next.need)} Best verified is <b>${fmt(have)} fps</b> (${h(bv.name)}), so <b class="pt-pk">${fmt(Math.max(0, target - have))} fps to go</b>.`
+      : have ? `<b>Next:</b> ${h(next.need)} Best verified is <b>${fmt(have)} fps</b> (${h(bv.name)}${bv.private ? ", private build" : ""}), so <b class="pt-pk">${fmt(Math.max(0, target - have))} fps to go</b>.`
         : `<b>Next:</b> ${h(next.need)}`;
     return `<div class="pt-card pt-stage">
       <div class="pt-shead">
         <div class="pt-bigrow"><span class="pt-bigst">Stage ${top}</span><span class="pt-of">of ${L.total}</span></div>
         <div class="pt-rbox"><button type="button" class="pt-rigbtn" data-pt-rig>${svg("rig", 24)}Can my rig handle it?</button>
-          <div class="pt-who"><span><i style="background:var(--accent-green)"></i>Your PC: ${DATA.offline ? "not read here" : `stage ${you}`}</span><span><i style="background:#4aa8ff"></i>Best verified: stage ${L.community_stage ?? top}</span>${chip("claim", "No %")}</div></div>
+          <div class="pt-who"><span><i style="background:var(--accent-green)"></i>Your PC: ${DATA.offline ? "not read here" : `stage ${you}`}</span><span><i style="background:#4aa8ff"></i>Best verified: stage ${L.community_stage ?? top}</span></div></div>
       </div>
       <div class="pt-segs">${L.stages.map(seg).join("")}${OPEN_STAGE !== null && L.stages[OPEN_STAGE] ? stageFly(L.stages[OPEN_STAGE], OPEN_STAGE, you) : ""}</div>
-      <div class="pt-sfoot"><span>${nextLine}</span><button class="pt-link" data-pt-calc="stages">What do the stages mean? ›</button></div></div>`;
+      <div class="pt-sfoot"><span class="pt-flow"><span>${reached}</span><span>${nextLine}</span></span><button class="pt-link" data-pt-calc="stages">What do the stages mean? ›</button></div></div>`;
   }
 
   /* ------------------------------------------------------------------ six subsection bubbles */
@@ -236,7 +260,10 @@
     const pub = verifiedFx().filter((e) => !e.private && n(e.fps) > 0).sort((a, b) => n(b.fps) - n(a.fps))[0];
     const cfps = DATA.constants?.console_fps || 30;
     const vt = P.vram_total_mb ? P.vram_total_mb / 1024 : null;
-    return { bv, me, P, last, mem, tr, rigs, myVendor, rec, pub, cfps, vt };
+    const look = bestRated(["render", "story"]);
+    const steady = bestRated(["stability"]);
+    const mb = memBlockers();
+    return { bv, me, P, last, mem, tr, rigs, myVendor, rec, pub, cfps, vt, look, steady, mb };
   }
   const meter = (w, style, mark) => `<div class="pt-meter"><span style="width:${Math.max(0, Math.min(100, w))}%;${style}"></span>${mark !== undefined ? `<i style="left:${mark}%"></i>` : ""}</div>`;
   const STRIPE_B = "background:repeating-linear-gradient(45deg,#4aa8ff 0 6px,#3b8fdb 6px 12px)";
@@ -246,13 +273,13 @@
     { id: "fps", title: "Frame rate", icon: "speed", g: "pink",
       card: (F) => ({ chip: chip("community", "PortWatch"), head: F.bv ? `${fmt(F.bv.fps)} of ${F.cfps} fps` : "No verified fps yet",
         meter: meter(F.bv ? (n(F.bv.fps) / F.cfps) * 100 : 0, STRIPE_B, 100),
-        line: F.pub ? `Best public build: <b>${fmt(F.pub.fps)} fps</b> (${h(F.pub.name)}${F.pub.gpu?.length ? `, ${h(F.pub.gpu.join("/"))}` : ""})` : "No public build has a verified fps yet.",
+        line: `${F.bv && F.bv !== F.pub ? `Fastest verified: <b>${h(F.bv.name)}</b>${F.bv.private ? " (private build)" : ""}. ` : ""}${F.pub ? `Best public build: <b>${fmt(F.pub.fps)} fps</b> (${h(F.pub.name)}${F.pub.gpu?.length ? `, ${h(F.pub.gpu.join("/"))}` : ""})` : "No public build has a verified fps yet."}`,
         you: DATA.offline ? "Your PC: open ViceDeck on your PC to compare" : F.me.fair ? `Your PC: <b>${fmt(F.me.fair.fps)} fps</b> fair run (${h(F.me.fair.name)})` : F.me.rough ? `Your PC: ~${fmt(F.me.rough.fps)} rough, no fair run yet` : "Your PC: no runs yet",
         go: DATA.offline || F.me.fair ? "" : "Run a benchmark" }) },
     { id: "memory", title: "Memory", icon: "disk", g: "red",
-      card: (F) => ({ chip: chip("community", "PortWatch + you"), head: F.mem.vram ? `Playable PCs had ${F.mem.vram.lo === F.mem.vram.hi ? F.mem.vram.lo : `${F.mem.vram.lo}–${F.mem.vram.hi}`} GB VRAM` : "VRAM needs not reported",
+      card: (F) => ({ chip: chip("claim", "Build notes"), head: F.mem.vram ? `Playable PCs had ${F.mem.vram.lo === F.mem.vram.hi ? F.mem.vram.lo : `${F.mem.vram.lo}–${F.mem.vram.hi}`} GB VRAM` : "VRAM needs not reported",
         meter: F.vt && F.mem.vram ? meter((F.vt / F.mem.vram.hi) * 100, `background:${F.vt >= F.mem.vram.lo ? "var(--accent-green)" : "linear-gradient(90deg,#ff7a7a,#f5a642)"}`, (F.mem.vram.lo / F.mem.vram.hi) * 100) : meter(0, ""),
-        line: `${F.mem.ram ? `System RAM on those PCs: <b>${F.mem.ram.lo === F.mem.ram.hi ? F.mem.ram.lo : `${F.mem.ram.lo}–${F.mem.ram.hi}`} GB</b>. ` : ""}Memory is the most common blocker in PortWatch notes.`,
+        line: `${F.mem.ram ? `System RAM on those PCs: <b>${F.mem.ram.lo === F.mem.ram.hi ? F.mem.ram.lo : `${F.mem.ram.lo}–${F.mem.ram.hi}`} GB</b> (what they had, not what the game used). ` : ""}${F.mb.total ? `Memory comes up in ${F.mb.hit} of ${F.mb.total} blocker notes.` : ""}`,
         you: DATA.offline ? "Your PC: open ViceDeck on your PC to read your memory" : `Your PC: VRAM ${F.last.vram_peak_mb ? gb(F.last.vram_peak_mb) + " of " : ""}${F.vt ? fmt(F.vt) + " GB" : "unknown"} · RAM ${F.last.ram_peak_gb ? fmt(F.last.ram_peak_gb) + " of " : ""}${F.P.ram_total_gb ? fmt(F.P.ram_total_gb, 0) + " GB" : "unknown"}`,
         go: "Why" }) },
     { id: "rigs", title: "Rig coverage", icon: "monitor", g: "blue",
@@ -263,23 +290,35 @@
         line: `Each dot is a build: <b>solid</b> verified, <b>hollow</b> claim. Green zone = 20+ fps.`,
         you: DATA.offline ? "Your rig: use “Can my rig handle it?”" : `Your rig: <b>${h(F.P.gpu || "GPU not detected")}</b>`, go: "Check my rig" }; } },
     { id: "optim", title: "Optimization", icon: "sliders", g: "green",
-      card: (F) => { const d = F.tr.filter((t) => t.state === "done").length; return { chip: chip("community", "PortWatch notes"),
+      card: (F) => { const d = F.tr.filter((t) => t.state === "done").length; return { chip: chip("claim", "Text match · PortWatch notes"),
         head: `${d} of ${F.tr.length} known tricks in verified builds`, meter: meter((d / F.tr.length) * 100, "background:linear-gradient(90deg,#2fcf63,#5df08e)"),
         line: F.tr.map((t) => `${t.state === "done" ? "✓" : t.state === "blocker" ? "✕" : "·"} ${h(t.label)}`).join(" · "), you: "", go: "" }; } },
     { id: "picture", title: "Picture & story", icon: "photo", g: "amber",
-      card: (F) => ({ chip: F.bv ? chip("community", "PortWatch rating") : chip("none"), head: F.bv ? `Picture ${pct(F.bv.render) ?? "–"}% · Story ${pct(F.bv.story) ?? "–"}%` : "Not rated yet",
-        meter: meter(F.bv ? Math.min(pct(F.bv.render) || 0, pct(F.bv.story) || 0) : 0, "background:repeating-linear-gradient(45deg,#ffb36b 0 6px,#e8673d 6px 12px)", 95),
-        line: F.bv ? `How close the picture looks and how far the story goes in ${h(F.bv.name)}. 1:1 needs 95% on both.` : "", you: "Your PC: can't be measured automatically yet", go: "" }) },
+      card: (F) => ({ chip: F.look ? chip("community", "PortWatch rating") : chip("none"), head: F.look ? `Picture ${pct(F.look.render) ?? "–"}% · Story ${pct(F.look.story) ?? "–"}%` : "Not rated by PortWatch yet",
+        meter: meter(F.look ? Math.min(pct(F.look.render) || 0, pct(F.look.story) || 0) : 0, "background:repeating-linear-gradient(45deg,#ffb36b 0 6px,#e8673d 6px 12px)", 95),
+        line: `${F.look ? `Best rated: ${h(F.look.name)}. ` : ""}${F.bv && F.bv !== F.look && (ownerRated(F.bv, "render") || ownerRated(F.bv, "story")) ? `${h(F.bv.name)}'s owner says ${pct(F.bv.render) ?? "–"}% / ${pct(F.bv.story) ?? "–"}% (claim). ` : ""}ViceDeck's 1:1 rule: 95% on both.`,
+        you: "Your PC: can't be measured automatically yet", go: "" }) },
     { id: "stability", title: "Stability", icon: "shield", g: "pink",
-      card: (F) => ({ chip: chip("community", "PortWatch + you"), head: F.bv && F.bv.stability !== null ? `${pct(F.bv.stability)}% stable (best build)` : "Stability not rated",
-        meter: meter(F.bv ? pct(F.bv.stability) || 0 : 0, STRIPE_B, 95), line: F.bv ? `${h(F.bv.name)} in PortWatch's test.` : "",
+      card: (F) => ({ chip: chip("community", "PortWatch + you"), head: F.steady ? `${pct(F.steady.stability)}% stable (${h(F.steady.name)})` : "Stability not rated by PortWatch",
+        meter: meter(F.steady ? pct(F.steady.stability) || 0 : 0, STRIPE_B, 95),
+        line: `${F.steady ? `Best result in PortWatch's test. ` : ""}${F.bv && F.bv !== F.steady && ownerRated(F.bv, "stability") ? `${h(F.bv.name)}'s owner says ${pct(F.bv.stability)}% (claim).` : ""}`,
         you: DATA.offline ? "Your PC: open ViceDeck on your PC to count crashes" : F.rec.sessions ? `Your PC: <b>${F.rec.crashes} of ${F.rec.sessions}</b> recent sessions crashed${F.rec.last_crash ? ` (last: ${h(F.rec.last_crash.slice(0, 40))})` : ""}` : "Your PC: no sessions yet", go: F.rec.crashes ? "Why" : "" }) },
   ];
 
+  /* The cards answer "what's left?": the ones that decide the next stage come first, the rest follow. */
+  const NEXT_CARDS = { boots: ["stability", "memory"], menu: ["stability", "memory"], world: ["memory", "stability"], fps20: ["fps", "optim", "memory"],
+    fps30: ["fps", "stability", "optim"], parity: ["picture", "stability", "fps"] };
   function bubbles() {
     const F = bubbleFacts();
-    return `<div class="pt-subs">${BUBBLES.map((b) => { const c = b.card(F); return `<button type="button" class="pt-card pt-bub" data-pt-bubble="${b.id}">${icon(b.icon, b.g)}<div class="pt-subb">
-      <div class="pt-subt"><b>${h(b.title)}</b>${c.chip}</div><div class="pt-subh">${c.head}</div>${c.meter}<div class="pt-subl">${c.line}</div>${c.you ? yourLine(c.you, c.go) : ""}</div></button>`; }).join("")}</div>`;
+    const L = DATA.ladder;
+    const next = L.stages[L.current || 0] || null;
+    const card = (b, key) => { const c = b.card(F); return `<button type="button" class="pt-card pt-bub${key ? " pt-key" : ""}" data-pt-bubble="${b.id}">${icon(b.icon, b.g)}<div class="pt-subb">
+      <div class="pt-subt"><b>${h(b.title)}</b>${c.chip}</div><div class="pt-subh">${c.head}</div>${c.meter}<div class="pt-subl">${c.line}</div>${c.you ? yourLine(c.you, c.go) : ""}</div></button>`; };
+    const first = (next ? NEXT_CARDS[next.id] || [] : []).map((id) => BUBBLES.find((b) => b.id === id)).filter(Boolean);
+    const rest = BUBBLES.filter((b) => !first.includes(b));
+    const head = (t, s) => `<div class="pt-gh"><h3>${t}</h3><span>${s}</span></div>`;
+    return `${first.length ? `${head(`What decides stage ${next.n}`, h(next.need))}<div class="pt-subs">${first.map((b) => card(b, true)).join("")}</div>` : ""}
+      ${head(first.length ? "The rest of the picture" : "Where things stand", "Tap any card for the plain-language version.")}<div class="pt-subs">${rest.map((b) => card(b)).join("")}</div>`;
   }
 
   /* ------------------------------------------------------------------ bubble pop-outs (lay-person first) */
@@ -302,9 +341,9 @@
       visual: `<div class="pt-memvis"><div><div class="pt-vh">Console</div><div class="pt-box pt-uni"><b>16 GB</b><span>one shared desk</span></div><div class="pt-cap">Graphics and game logic share one pool.</div></div><div class="pt-arrow">→</div>
         <div><div class="pt-vh">Your PC</div><div class="pt-split"><div class="pt-box pt-vram"><b>${F.vt ? fmt(F.vt) + " GB" : "?"}</b><span>graphics (VRAM)</span></div><div class="pt-box pt-ram"><b>${F.P.ram_total_gb ? fmt(F.P.ram_total_gb, 0) + " GB" : "?"}</b><span>system (RAM)</span></div></div><div class="pt-cap">Two separate desks${DATA.offline ? " (read when ViceDeck runs on your PC)" : ""}.</div></div>
         <div><div class="pt-vh">PCs that reached playable</div>${bars([F.mem.vram && { name: "VRAM", v: F.mem.vram.hi, label: `${F.mem.vram.lo}–${F.mem.vram.hi} GB` }, F.mem.ram && { name: "RAM", v: F.mem.ram.hi, label: `${F.mem.ram.lo}–${F.mem.ram.hi} GB` }].filter(Boolean), 64, " GB") || '<p class="pt-dim">Not reported yet.</p>'}
-        ${F.mem.vram ? `<div class="pt-cap">From PortWatch notes on ${h(F.mem.vram.from.join(", "))}.</div>` : ""}</div></div>`,
+        ${F.mem.vram ? `<div class="pt-cap">From build notes on ${h(F.mem.vram.from.join(", "))}: the PCs they ran on, not a measured need.</div>` : ""}</div></div>`,
       how: [step(1, "Your PC, while you play.", "ViceDeck records the highest graphics and system memory use in each session.", "you", "measured"),
-        step(2, "Other people's PCs.", "PortWatch notes say how much memory the PCs that reached playable had.", "community", "PortWatch"),
+        step(2, "Other people's PCs.", "README and owner notes on PortWatch say how much memory the PCs that reached playable had.", "claim", "build notes"),
         step(3, "Compare.", "If your desk is smaller than theirs, the meter shows how far short you are.", "claim", "simple math")],
       hard: "Console games assume one shared pool, so on PC a lot of data ends up stored twice. Fixing that means changing how the game loads and frees memory, which is deep engine work.",
       helps: ["Mip drop (lower texture detail) saves graphics memory, slightly blurrier textures.", "Close browsers and launchers before playing.", "Let Windows manage the page file."], notes: F.P.notes }),
@@ -333,18 +372,18 @@
       helps: ["Turn on shader pre-build so first-time stutters happen before you play.", "Use mip drop on 8 GB graphics cards."] }),
     picture: (F) => ({ title: "Does it look and play like the console?", diff: 4,
       lead: "Running fast isn't enough. <b>Picture</b> is how close the image looks to the console (lighting, water, shadows). <b>Story</b> is how far you can actually play through the campaign.",
-      visual: `<div class="pt-vh">PortWatch ratings, verified builds</div>${bars(verifiedFx().filter((e) => e.render !== null || e.story !== null).slice(0, 5).flatMap((e) => [{ name: `${e.name} · picture`, v: pct(e.render) || 0, mark: 95, label: `${pct(e.render) ?? "–"}%`, style: "background:#ffb36b" }, { name: `${e.name} · story`, v: pct(e.story) || 0, mark: 95, label: `${pct(e.story) ?? "–"}%`, style: "background:#e8673d" }]), 100, "%")}`,
+      visual: `<div class="pt-vh">PortWatch ratings, verified builds</div>${bars(verifiedFx().filter((e) => e.render !== null || e.story !== null).slice(0, 5).flatMap((e) => [{ name: `${e.name}${ownerRated(e, "render") ? " (owner)" : ""} · picture`, v: pct(e.render) || 0, mark: 95, label: `${pct(e.render) ?? "–"}%`, style: "background:#ffb36b" }, { name: `${e.name}${ownerRated(e, "story") ? " (owner)" : ""} · story`, v: pct(e.story) || 0, mark: 95, label: `${pct(e.story) ?? "–"}%`, style: "background:#e8673d" }]), 100, "%")}`,
       how: [step(1, "PortWatch rates each build.", "Testers score picture and story progress from 0 to 100%.", "community", "PortWatch"),
-        step(2, "Unverified builds are owner ratings.", "Those show as claims and never fill a stage.", "claim", "claim"),
+        step(2, "Owner ratings are claims.", "When a build's score comes from its owner, not PortWatch, it's marked (owner).", "claim", "claim"),
         step(3, "Your PC can't be scored yet.", "There's no reliable way to measure this automatically.", "none", "honest")],
       hard: "Effects like reflections and volumetric light use console-only graphics features that need custom translation, and story progress breaks wherever one game system isn't emulated yet.",
       helps: ["Check a build's blockers in its Details before a long play session."] }),
     stability: (F) => ({ title: "Does it keep running?", diff: 3,
       lead: "A port that crashes every ten minutes isn't really playable. <b>Stability</b> is how reliably a build keeps going without crashing.",
-      visual: `<div class="pt-vh">Stability, verified builds</div>${bars(verifiedFx().filter((e) => e.stability !== null).sort((a, b) => n(b.stability) - n(a.stability)).slice(0, 5).map((e) => ({ name: e.name, v: pct(e.stability), mark: 95, label: `${pct(e.stability)}%` })), 100, "%")}
+      visual: `<div class="pt-vh">Stability, verified builds</div>${bars(verifiedFx().filter((e) => e.stability !== null).sort((a, b) => n(b.stability) - n(a.stability)).slice(0, 5).map((e) => ({ name: `${e.name}${ownerRated(e, "stability") ? " (owner)" : ""}`, v: pct(e.stability), mark: 95, label: `${pct(e.stability)}%` })), 100, "%")}
         ${!DATA.offline && F.rec.sessions ? `<div class="pt-vh" style="margin-top:12px">Your last ${F.rec.sessions} sessions</div><div class="pt-dots">${Array.from({ length: F.rec.sessions }, (_, i) => `<i class="${i < F.rec.crashes ? "bad" : ""}"></i>`).join("")}<span>${F.rec.crashes} crashed</span></div>` : ""}`,
       how: [step(1, "Your sessions.", "ViceDeck notes how each session ended and the crash name if it crashed.", "you", "measured"),
-        step(2, "PortWatch's test.", "Testers rate how stable each build was in their run.", "community", "PortWatch"),
+        step(2, "PortWatch's test.", "Testers rate how stable each build was in their run. Owner ratings are marked (owner).", "community", "PortWatch"),
         step(3, "Three crashes in a row.", "Marks a runtime as Crashes on your PC until it starts again.", "you", "rule")],
       hard: "Crashes come from game requests the runtime doesn't answer correctly yet. Each one has to be found, understood and handled separately.",
       helps: ["Open Diagnose after a crash to see what failed.", "Roll back to the previous build of a runtime if a new one crashes more."] }),
@@ -477,7 +516,7 @@
     const C = DATA.community || {};
     const f = (id, label) => `<button class="pt-filter${FILTER === id ? " on" : ""}" data-pt-filter="${id}">${label}</button>`;
     return `<div class="pt-card pt-board">
-      <div class="pt-ch"><h3>Runtime leaderboard</h3><div class="pt-filters">${f("all", "All")}${f("tested", "Tested here")}${f("nvidia", "NVIDIA")}${f("amd", "AMD")}</div></div>
+      <div class="pt-ch"><div><h3>Runtime leaderboard</h3><p class="pt-bsub">Every build we know of. Your measured runs first, then stage, then PortWatch-verified fps. Tap a row for details.</p></div><div class="pt-filters">${f("all", "All")}${f("tested", "Tested here")}${f("nvidia", "NVIDIA")}${f("amd", "AMD")}</div></div>
       <table class="pt-table"><thead><tr><th>Runtime</th><th>Status here</th><th>Average fps (line = 30)</th><th>VRAM peak</th><th>Stage</th><th>Source</th><th></th></tr></thead>
       <tbody>${rows.map((r, i) => `<tr data-pt-row="${DATA.board.indexOf(r)}">
         <td class="pt-rn">${h(r.name)}<small>${h([r.upstream, r.family].filter(Boolean).join(" · ") || (r.kind === "community" ? (r.community?.private ? "Private build · PortWatch only" : "PortWatch only") : ""))}</small></td>
@@ -487,9 +526,7 @@
         <td><span class="pt-stagen">${r.stage}<span class="pt-dim">/6</span></span></td>
         <td class="pt-src">${sourceCell(r)}</td>
         <td><button class="pt-link">Details ›</button></td></tr>`).join("") || `<tr><td colspan="7" class="pt-dim">Nothing matches this filter.</td></tr>`}</tbody></table>
-      <div class="pt-foot">${C.count ? `${C.source === "snapshot" ? "PortWatch snapshot shipped with ViceDeck" : "PortWatch live feed"}: ${C.count} efforts, data from ${h((C.updated || "").replace("T", " ").slice(0, 16))} UTC.` : "PortWatch feed not loaded yet."}
-        ${C.refreshing ? " Refreshing…" : ""}${C.error ? ` Live refresh failed (${h(C.error.slice(0, 80))}), so the newest copy we have is shown.` : ""}
-        Your numbers come from your own sessions and benchmarks on this GPU.</div></div>`;
+      <div class="pt-foot">${C.error ? `Live refresh failed (${h(C.error.slice(0, 80))}). ` : ""}Your numbers come from your own sessions and benchmarks on this GPU. Data source and date are at the top of the page.</div></div>`;
   }
 
   /* ------------------------------------------------------------------ drill-down */

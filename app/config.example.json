@@ -852,10 +852,10 @@
       "featured": false,
       "pinned": false,
       "notes": "Official continuation of Leonida with full commit history: native x86-64 static recompilation and RDNA2-to-SPIR-V Vulkan translation for Miami Simulator.",
-      "stars": 2974,
-      "pushed_at": "2026-11-28",
+      "stars": 3698,
+      "pushed_at": "2026-11-30",
       "release_status": "none (build from source)",
-      "checked_at": "2026-11-28",
+      "checked_at": "2026-11-30",
       "legal_note": "Leonida, which Mandy continues, was deleted on 2026-11-23 and Take-Two's DMCA disabled its 3,007-fork network on 2026-11-24. Mandy is still up; watch for takedowns."
     },
     {
@@ -866,10 +866,10 @@
       "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true,
-      "stars": 13860,
+      "stars": 14570,
       "pushed_at": "2026-11-25",
       "release_status": "none (source only)",
-      "checked_at": "2026-11-28"
+      "checked_at": "2026-11-30"
     },
     {
       "repo": "R0Y00/Xbox2Windows",
@@ -879,10 +879,10 @@
       "family": "independent",
       "license": "MIT",
       "combinable": true,
-      "stars": 2046,
-      "pushed_at": "2026-11-28",
+      "stars": 2080,
+      "pushed_at": "2026-11-30",
       "release_status": "gpu-check-v0.1.0 (GPU check tool zip only, no runtime build)",
-      "checked_at": "2026-11-28"
+      "checked_at": "2026-11-30"
     },
     {
       "repo": "stellarr-studio/kelvaroq",
@@ -892,10 +892,10 @@
       "family": "independent",
       "license": "GPL-3.0-or-later",
       "combinable": true,
-      "stars": 516,
-      "pushed_at": "2026-11-27",
+      "stars": 681,
+      "pushed_at": "2026-11-29",
       "release_status": "v0.2.0 Kelvaroq-0.2.0-windows-x64.zip",
-      "checked_at": "2026-11-28"
+      "checked_at": "2026-11-30"
     },
     {
       "repo": "ZigZagBoi1/ScarlettPort",
@@ -905,10 +905,10 @@
       "family": "independent",
       "license": "GPL-3.0-or-later AND GPL-2.0-only",
       "combinable": false,
-      "stars": 1358,
-      "pushed_at": "2026-11-28",
-      "release_status": "v0.5.6 ScarlettPort-v0.5.6-win64.zip (+SHA256SUMS)",
-      "checked_at": "2026-11-28"
+      "stars": 1814,
+      "pushed_at": "2026-11-30",
+      "release_status": "v0.6.0 ScarlettPort-v0.6.0-win64.zip (+SHA256SUMS)",
+      "checked_at": "2026-11-30"
     },
     {
       "repo": "fxceless/victory-fork",
@@ -918,10 +918,10 @@
       "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true,
-      "stars": 3363,
+      "stars": 3397,
       "pushed_at": "2026-11-28",
       "release_status": "none (source only)",
-      "checked_at": "2026-11-28"
+      "checked_at": "2026-11-30"
     },
     {
       "repo": "DexNom/VIctory",
@@ -931,10 +931,10 @@
       "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true,
-      "stars": 1476,
+      "stars": 1730,
       "pushed_at": "2026-11-27",
       "release_status": "none (source only)",
-      "checked_at": "2026-11-28"
+      "checked_at": "2026-11-30"
     },
     {
       "repo": "ToLIManl/VIctory-Hydra",
@@ -944,10 +944,10 @@
       "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true,
-      "stars": 59,
-      "pushed_at": "2026-11-28",
+      "stars": 113,
+      "pushed_at": "2026-11-30",
       "release_status": "none (source only)",
-      "checked_at": "2026-11-28",
+      "checked_at": "2026-11-30",
       "risk_note": "Lineage: built on cool_fox and credits code from avatarmanz and Belobug (both removed by GitHub for ToS on 2026-11-27). Still up; watch for takedowns."
     },
     {
@@ -958,10 +958,10 @@
       "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true,
-      "stars": 205,
+      "stars": 215,
       "pushed_at": "2026-11-26",
       "release_status": "none (source only)",
-      "checked_at": "2026-11-28"
+      "checked_at": "2026-11-30"
     },
     {
       "repo": "Fayberr/Victory-United",
@@ -971,10 +971,10 @@
       "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true,
-      "stars": 11,
-      "pushed_at": "2026-11-28",
+      "stars": 14,
+      "pushed_at": "2026-11-30",
       "release_status": "none (source only)",
-      "checked_at": "2026-11-28"
+      "checked_at": "2026-11-30"
     },
     {
       "repo": "NitricAcidDev/VIctory-Omega-Fork",
@@ -984,10 +984,10 @@
       "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true,
-      "stars": 7,
-      "pushed_at": "2026-11-28",
+      "stars": 8,
+      "pushed_at": "2026-11-30",
       "release_status": "none (source only)",
-      "checked_at": "2026-11-28"
+      "checked_at": "2026-11-30"
     },
     {
       "repo": "Bebrik229/VIctory-NVIDIA-Hybrid",
@@ -997,10 +997,10 @@
       "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true,
-      "stars": 5,
-      "pushed_at": "2026-11-27",
+      "stars": 6,
+      "pushed_at": "2026-11-30",
       "release_status": "v2026.11.27-hybrid VIctory-NVIDIA-Hybrid-win64.zip, victory.exe",
-      "checked_at": "2026-11-28"
+      "checked_at": "2026-11-30"
     },
     {
       "repo": "Androtim/MiniVI",
@@ -1010,10 +1010,10 @@
       "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true,
-      "stars": 7,
-      "pushed_at": "2026-11-28",
+      "stars": 14,
+      "pushed_at": "2026-11-30",
       "release_status": "none: zero releases, so /releases/latest is 404",
-      "checked_at": "2026-11-28"
+      "checked_at": "2026-11-30"
     },
     {
       "repo": "trustno1-coder/VIctory-NVIDIA",
@@ -1023,10 +1023,10 @@
       "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true,
-      "stars": 3948,
-      "pushed_at": "2026-11-28",
-      "release_status": "v2026.11.28.01 victory.exe (several builds a day)",
-      "checked_at": "2026-11-28",
+      "stars": 10651,
+      "pushed_at": "2026-11-30",
+      "release_status": "v2026.11.30.03 victory.exe (several builds a day)",
+      "checked_at": "2026-11-30",
       "badge": "RECOMMENDED - NVIDIA"
     },
     {
@@ -1037,10 +1037,10 @@
       "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true,
-      "stars": 244,
+      "stars": 252,
       "pushed_at": "2026-11-27",
       "release_status": "none (source only)",
-      "checked_at": "2026-11-28"
+      "checked_at": "2026-11-30"
     },
     {
       "repo": "TaynanGT/Vice-Tay",
@@ -1050,10 +1050,10 @@
       "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true,
-      "stars": 362,
-      "pushed_at": "2026-11-27",
+      "stars": 469,
+      "pushed_at": "2026-11-30",
       "release_status": "none (source only)",
-      "checked_at": "2026-11-28"
+      "checked_at": "2026-11-30"
     },
     {
       "repo": "omonkeyz/xbox-emulator",
@@ -1063,10 +1063,10 @@
       "family": "independent",
       "license": "GPL-3.0-or-later",
       "combinable": true,
-      "stars": 1848,
+      "stars": 1844,
       "pushed_at": "2026-11-25",
       "release_status": "none; repo is progress notes only (the private build was taken down 2026-11-25)",
-      "checked_at": "2026-11-28"
+      "checked_at": "2026-11-30"
     },
     {
       "repo": "DoubleGhosty/cool_fox",
@@ -1076,10 +1076,10 @@
       "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true,
-      "stars": 861,
-      "pushed_at": "2026-11-27",
+      "stars": 1217,
+      "pushed_at": "2026-11-30",
       "release_status": "none (source only)",
-      "checked_at": "2026-11-28",
+      "checked_at": "2026-11-30",
       "risk_note": "Lineage: continues codec-d/cool_fox, which its README says is avatarmanz/VIctory-7900XTX (removed by GitHub for ToS on 2026-11-27). Still up; watch for takedowns."
     },
     {
@@ -1093,7 +1093,7 @@
       "stars": 7,
       "pushed_at": "2026-11-27",
       "release_status": "none (source only)",
-      "checked_at": "2026-11-28"
+      "checked_at": "2026-11-30"
     },
     {
       "repo": "Yaekai/victory-scarlett-3070",
@@ -1103,10 +1103,10 @@
       "family": "victory",
       "license": "GPL-3.0-or-later",
       "combinable": true,
-      "stars": 86,
+      "stars": 102,
       "pushed_at": "2026-11-27",
       "release_status": "none (source only)",
-      "checked_at": "2026-11-28"
+      "checked_at": "2026-11-30"
     },
     {
       "repo": "LooperSalty/AnyXboxX",
@@ -1116,10 +1116,10 @@
       "family": "independent",
       "license": "GPL-3.0-or-later",
       "combinable": true,
-      "stars": 534,
-      "pushed_at": "2026-11-28",
+      "stars": 594,
+      "pushed_at": "2026-11-30",
       "release_status": "launcher-v0.3.1 anyxboxx-launcher.exe (+sha256)",
-      "checked_at": "2026-11-28"
+      "checked_at": "2026-11-30"
     },
     {
       "repo": "brcly/TuxBox",
@@ -1129,23 +1129,10 @@
       "family": "independent",
       "license": "Apache-2.0",
       "combinable": true,
-      "stars": 400,
-      "pushed_at": "2026-11-28",
+      "stars": 412,
+      "pushed_at": "2026-11-30",
       "release_status": "none (source only)",
-      "checked_at": "2026-11-28"
-    },
-    {
-      "repo": "LakshanSivakumar/Native-Victory-macOS",
-      "tag": "Metal / macOS Port Fork",
-      "category": "fork",
-      "vendor": "cross",
-      "family": "victory",
-      "license": "GPL-3.0-or-later",
-      "combinable": true,
-      "stars": 131,
-      "pushed_at": "2026-11-28",
-      "release_status": "not checked (macOS)",
-      "checked_at": "2026-11-28"
+      "checked_at": "2026-11-30"
     },
     {
       "repo": "ThirteenAG/Ultimate-ASI-Loader",
@@ -1155,10 +1142,10 @@
       "family": "tool",
       "license": "MIT",
       "combinable": false,
-      "stars": 2501,
-      "pushed_at": "2026-11-27",
+      "stars": 2514,
+      "pushed_at": "2026-11-30",
       "release_status": "not checked (long-standing tool with releases)",
-      "checked_at": "2026-11-28"
+      "checked_at": "2026-11-30"
     },
     {
       "repo": "xcl-dev/xcl",
@@ -1168,10 +1155,10 @@
       "family": "independent",
       "license": "GPL-3.0-or-later",
       "combinable": false,
-      "stars": 8753,
-      "pushed_at": "2026-11-28",
+      "stars": 8909,
+      "pushed_at": "2026-11-30",
       "release_status": "none (source only)",
-      "checked_at": "2026-11-28"
+      "checked_at": "2026-11-30"
     },
     {
       "repo": "PastiiJay/klbf-lab",

@@ -126,3 +126,13 @@ def test_defeature_mandy_runs_once_and_keeps_it_listed():
     assert [x["id"] for x in cfg["ui_customization"]["custom_shortcuts"]] == ["x"]
     cfg["tracked_repos"][1]["pinned"] = True  # the user's own choice afterwards survives
     assert not server.defeature_mandy(cfg) and cfg["tracked_repos"][1]["pinned"] is True
+
+
+def test_retire_gone_repos_drops_only_the_untouched_shipped_entry():
+    gone = {"repo": "LakshanSivakumar/Native-Victory-macOS", "tag": "Metal / macOS Port Fork"}
+    mine = {"repo": "LakshanSivakumar/Native-Victory-macOS", "tag": "My macOS notes"}
+    cfg = {"tracked_repos": [{"repo": "a/b"}, gone]}
+    assert server.retire_gone_repos(cfg) and cfg["tracked_repos"] == [{"repo": "a/b"}]
+    assert not server.retire_gone_repos(cfg)
+    cfg = {"tracked_repos": [mine, dict(gone, local=True)]}
+    assert not server.retire_gone_repos(cfg) and len(cfg["tracked_repos"]) == 2

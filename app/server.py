@@ -718,6 +718,8 @@ class LauncherState:
             changed = True
         if defeature_mandy(cfg):
             changed = True
+        if retire_gone_repos(cfg):
+            changed = True
 
         # Migrate a legacy plaintext mesh secret out of config.json into .vicedeck.local.json.
         mp_sec = cfg.get("multiplayer")
@@ -1877,6 +1879,30 @@ def _apply_game_exe(cfg: dict[str, Any], exe: str) -> None:
 
 OLD_HERO_KICKER = "MIAMI SIMULATOR · AMD + NVIDIA + PROJECT MANDY HUB"
 NEW_HERO_KICKER = "MIAMI SIMULATOR · AMD + NVIDIA"
+
+
+# Shipped tracked repos that were deleted on GitHub (404). Only the untouched shipped entry is
+# dropped from an existing config.json (matched by its shipped tag); a repo the user added or
+# edited stays. Campton's rule: delete only what no longer exists, mark the rest.
+GONE_SHIPPED_REPOS: dict[str, str] = {
+    "lakshansivakumar/native-victory-macos": "Metal / macOS Port Fork",  # 404 on 2026-11-30
+}
+
+
+def retire_gone_repos(cfg: dict[str, Any]) -> bool:
+    tracked = cfg.get("tracked_repos")
+    if not isinstance(tracked, list):
+        return False
+    def gone(r: Any) -> bool:
+        if not isinstance(r, dict) or r.get("local") or r.get("user_added"):
+            return False
+        slug = str(r.get("repo", "")).lower()
+        return slug in GONE_SHIPPED_REPOS and r.get("tag") == GONE_SHIPPED_REPOS[slug]
+    keep = [r for r in tracked if not gone(r)]
+    if len(keep) == len(tracked):
+        return False
+    cfg["tracked_repos"] = keep
+    return True
 
 
 def defeature_mandy(cfg: dict[str, Any]) -> bool:

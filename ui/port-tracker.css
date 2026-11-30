@@ -152,6 +152,19 @@
 .pt-slab svg { flex: none; }
 .pt-sfoot { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.085); font-size: 13.5px; color: var(--text-muted); }
 .pt-sfoot b { color: #fff; } .pt-sfoot .pt-pk { color: #f3c6df; }
+/* information flow (30 Nov): source strip on top, reached/next footer, cards grouped by what decides the next stage */
+.pt-status { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px; border-radius: 12px; background: rgba(22,20,34,.78);
+  border: 1px solid rgba(255,255,255,.1); backdrop-filter: blur(18px); font-size: 12.5px; color: var(--text-muted); }
+.pt-status b { color: #eef1f7; font-weight: 700; }
+.pt-stl { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
+.pt-sdot { width: 9px; height: 9px; border-radius: 50%; margin-top: 4px; flex: none; background: #4aa8ff; box-shadow: 0 0 0 3px rgba(74,168,255,.18); }
+.pt-sdot.on { background: var(--accent-green); box-shadow: 0 0 0 3px rgba(47,207,99,.18); }
+.pt-flow { display: flex; flex-direction: column; gap: 4px; }
+.pt-gh { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 8px 2px -4px; }
+.pt-gh h3 { font-family: var(--font-display); font-size: 12px; font-weight: 800; letter-spacing: 1.3px; text-transform: uppercase; color: #fff; margin: 0; text-shadow: 0 1px 6px rgba(0,0,0,.6); }
+.pt-gh span { font-size: 12.5px; color: #d9d3e6; text-shadow: 0 1px 6px rgba(0,0,0,.6); }
+.pt-bub.pt-key { border-color: rgba(232,93,153,.42); }
+.pt-bsub { font-size: 12.5px; color: var(--text-muted); margin: 4px 0 0; text-transform: none; letter-spacing: 0; }
 .pt-subs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 @media (max-width: 1100px) { .pt-subs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .pt-subs, .pt-segs { grid-template-columns: minmax(0, 1fr); } .pt-bigst { font-size: 60px; } }
