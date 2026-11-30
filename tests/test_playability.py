@@ -142,3 +142,48 @@ def test_rapid_exit_names_the_likely_cause_first():
 def test_bad_image_code_is_plain():
     res = pb.diagnose_exit_code(0xC000007B, 0.5, [])
     assert "Extract the game" in res["recommendations"][0]
+
+
+def test_rapid_exit_shows_the_engines_own_error():
+    """A real early exit (old engine build, rc 2): the engine's words and the matching fix, not the generic list."""
+    tail = ["error: unrecognized subcommand 'play'", "", "Usage: victory.exe <COMMAND>", "", "For more information, try '--help'."]
+    res = pb.diagnose_exit_code(2, 0.4, tail)
+    assert res["engine_said"] == "error: unrecognized subcommand 'play'"
+    assert "didn't understand" in res["title"]
+    assert "Setup Wizard" in res["recommendations"][0]
+
+
+def test_out_of_memory_abort_names_memory():
+    tail = ["2026-11-28T09:51:58.363166Z  INFO victory_gpu::pipeline::host: host mesh pipeline",
+            "memory allocation of 2097152 bytes failed",
+            "note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace"]
+    res = pb.diagnose_exit_code(0xC0000409, 3.0, tail)
+    assert res["engine_said"] == "memory allocation of 2097152 bytes failed"
+    assert "out of memory" in res["likely_cause"]
+    assert "page file" in res["recommendations"][0]
+
+
+def test_engine_last_error_skips_info_lines():
+    tail = ["2026-11-28T08:55:50.390657Z ERROR victory_gpu::host: host GPU device removed",
+            "2026-11-28T08:55:51.000000Z  INFO victory_gpu::land: landing failed 0 times"]
+    assert pb.engine_last_error(tail) == "ERROR victory_gpu::host: host GPU device removed"
+    assert pb.engine_last_error(["[victory] loading title"]) == ""
+
+
+def test_unknown_rapid_exit_with_engine_message_points_at_it():
+    res = pb.diagnose_exit_code(7, 1.0, ["Error: title key store could not be opened"])
+    assert "last message" in res["likely_cause"]
+    assert "Check them in order" not in res["likely_cause"]
+
+
+def test_fault_module_from_windows_is_first_fix():
+    res = pb.diagnose_exit_code(0xC0000005, 2.0, [], fault_module="VCRUNTIME140.dll", engine_exe="victory.exe")
+    assert "Visual C++" in res["recommendations"][0]
+    assert res["fault_module"] == "VCRUNTIME140.dll"
+    res = pb.diagnose_exit_code(0xC0000005, 2.0, [], fault_module="nvwgf2umx.dll")
+    assert "graphics driver" in res["recommendations"][0]
+
+
+def test_illegal_instruction_names_avx2():
+    res = pb.diagnose_exit_code(0xC000001D, 0.3, [])
+    assert "AVX2" in res["likely_cause"]

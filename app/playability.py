@@ -1172,6 +1172,102 @@ _KNOWN_CRASH_CODES: dict[int, tuple[str, str, list[str], bool]] = {
         ],
         True,
     ),
+    2: (
+        "The engine didn't understand how it was started (exit code 2)",
+        "The game engine refused the command ViceDeck started it with. That happens when the engine is an older or newer "
+        "build than ViceDeck expects, or when the program picked as the engine is not the engine.",
+        [
+            "Get the engine again in the Setup Wizard (Game engine step) so you have its current build.",
+            "Check that the engine path points at the engine's own .exe, not the game, a launcher or an installer.",
+        ],
+        False,
+    ),
+    101: (
+        "The game engine hit an internal error (exit code 101)",
+        "The engine stopped on an error inside its own code (a Rust 'panic'). Its last message, shown below, says where.",
+        [
+            "Get the engine again in the Setup Wizard (Game engine step): a newer build may already fix it.",
+            "Press Launch Safe Mode (one run with mods off). If that works, a mod is the cause.",
+            "Still stuck? Share the engine's last message with the engine's author (its GitHub Issues page) or in the ViceDeck Fluxer.",
+        ],
+        True,
+    ),
+    0xC000001D: (
+        "Your processor can't run this engine (0xC000001D)",
+        "The engine used a processor instruction your CPU doesn't have, almost always AVX2 (missing on CPUs from before about "
+        "2013 and on some budget chips). No setting can fix that.",
+        [
+            "Search your CPU's model name plus 'AVX2'. If it has no AVX2, ask the engine's author for a build without it, or pick a different engine in the Setup Wizard.",
+            "If your CPU does have AVX2: update Windows, and if the PC is a virtual machine, turn on CPU passthrough.",
+        ],
+        False,
+    ),
+    0xC0000409: (
+        "The engine shut itself down (0xC0000409)",
+        "The engine found a problem it can't recover from and closed on purpose. For these engines that is usually running "
+        "out of memory or an internal error; its last message, shown below, says which.",
+        [
+            "If the last message says 'memory allocation ... failed': close other programs and let Windows manage the page file "
+            "(Settings > System > About > Advanced system settings > Performance Settings > Advanced > Virtual memory). 16 GB of RAM is the practical minimum.",
+            "Get the engine again in the Setup Wizard (Game engine step), and update your graphics driver.",
+            "Press Launch Safe Mode (one run with mods off). If that works, a mod is the cause.",
+        ],
+        True,
+    ),
+    0xC0000017: (
+        "Out of memory (0xC0000017)",
+        "Windows ran out of memory for the engine (RAM plus page file).",
+        [
+            "Close other programs, and let Windows manage the page file size (Settings > System > About > Advanced system settings > Performance Settings > Advanced > Virtual memory).",
+            "Pick a lighter graphics profile (the 8 GB or low-end one).",
+        ],
+        True,
+    ),
+    0xC000012D: (
+        "Out of memory (0xC000012D)",
+        "Windows' memory limit (RAM plus page file) was reached, so the engine couldn't get the memory it asked for.",
+        [
+            "Let Windows manage the page file size (Settings > System > About > Advanced system settings > Performance Settings > Advanced > Virtual memory), or make it bigger.",
+            "Close other programs and pick a lighter graphics profile.",
+        ],
+        True,
+    ),
+    0xC0000022: (
+        "Windows blocked the engine (0xC0000022)",
+        "Access was denied to a file the engine needs, usually antivirus, Controlled folder access, or the game sitting in a protected folder.",
+        [
+            "Open Windows Security > Virus & threat protection > Protection history. If a game or engine file is listed and you trust it, Restore it.",
+            "Move the game and engine out of Program Files and OneDrive (for example to C:\\Games).",
+        ],
+        False,
+    ),
+    0xC0000006: (
+        "A file couldn't be read from the drive (0xC0000006)",
+        "Windows couldn't read part of the engine or game from disk: a removed USB drive, a failing disk, or a OneDrive file that isn't downloaded.",
+        [
+            "Keep the game and engine on an internal drive, outside OneDrive (for example C:\\Games).",
+            "If they are already there, extract both again from the original download.",
+        ],
+        False,
+    ),
+    0x80000003: (
+        "The engine stopped on a check that failed (0x80000003)",
+        "The engine hit an internal check (an 'assert' or breakpoint) and stopped. Its last message, shown below, says which.",
+        [
+            "Get the engine again in the Setup Wizard (Game engine step): it may be a debug or broken build.",
+            "Press Launch Safe Mode (one run with mods off). If that works, a mod is the cause.",
+        ],
+        True,
+    ),
+    0xC0000374: (
+        "Memory got corrupted (0xC0000374)",
+        "Something inside the engine's process wrote over memory it didn't own, most often a mod, an ASI plugin or an overlay hooking in.",
+        [
+            "Press Launch Safe Mode (one run with mods off). If that works, a mod is the cause.",
+            "Close overlays (Discord, MSI Afterburner/RivaTuner, Steam, OBS) and try again.",
+        ],
+        True,
+    ),
     0xC00000FD: (
         "Stack Overflow (0xC00000FD)",
         "A thread exhausted its call stack, often due to recursive plugin hooks or corrupted runtime/overlay state.",
@@ -1202,7 +1298,91 @@ _STARTUP_LOG_HINTS: list[tuple[tuple[str, ...], str, str]] = [
       "no suitable adapter", "feature level", "device lost"),
      "The graphics card or driver couldn't start the engine.",
      "Update your graphics driver (NVIDIA, AMD or Intel), and plug the monitor into the graphics card, not the motherboard."),
+    (("unrecognized subcommand", "unexpected argument", "unrecognized option", "unknown option", "unknown argument",
+      "invalid value for", "found argument"),
+     "The engine didn't understand the command ViceDeck started it with, so its build doesn't match what ViceDeck expects.",
+     "Get the engine again in the Setup Wizard (Game engine step) so you have its current build, and check the engine path points at the engine's own .exe."),
+    (("memory allocation of", "out of memory", "outofmemory", "e_outofmemory", "cannot allocate memory", "failed to allocate"),
+     "The PC ran out of memory while the engine was starting.",
+     "Close other programs and let Windows manage the page file (Settings > System > About > Advanced system settings > Performance Settings > Advanced > Virtual memory). Pick a lighter graphics profile; 16 GB of RAM is the practical minimum."),
+    (("panicked at",),
+     "The engine hit an internal error (a 'panic'); its last message says where.",
+     "Get the engine again in the Setup Wizard (Game engine step), since a newer build may fix it. If not, share the engine's last message with its author or in the ViceDeck Fluxer."),
 ]
+
+
+_TRACE_PREFIX_RE = re.compile(r"^\d{4}-\d\d-\d\dT[\d:.]+Z\s+")
+_LOG_NOISE_RE = re.compile(r"RUST_BACKTRACE|for more information, try|^usage:|^\s*$", re.I)
+_LOG_ERROR_RE = re.compile(
+    r"\b(error|panicked|fatal|failed|failure|exception|cannot|can't|could not|couldn't|not found|unrecognized|"
+    r"unexpected argument|denied|missing|unsupported|abort(ed)?)\b", re.I)
+
+
+def engine_last_error(log_tail: list[str]) -> str:
+    """The engine's most telling error line from the end of its log (timestamp stripped), or ''."""
+    for raw in reversed(list(log_tail or [])):
+        line = str(raw).strip()
+        if not line or _LOG_NOISE_RE.search(line) or line.startswith("[launcher]"):
+            continue
+        if _TRACE_PREFIX_RE.match(line):
+            if " ERROR " not in line[:48]:
+                continue  # the engine's own INFO/WARN lines: only its ERROR level counts
+            line = _TRACE_PREFIX_RE.sub("", line)
+        elif not _LOG_ERROR_RE.search(line):
+            continue
+        return line if len(line) <= 260 else line[:257] + "..."
+    return ""
+
+
+# Module names Windows records for a crash -> (what that module is, what to do).
+_FAULT_MODULE_HINTS: list[tuple[tuple[str, ...], str, str]] = [
+    (("vcruntime", "msvcp", "ucrtbase", "api-ms-win-crt", "concrt", "vcomp"),
+     "a Microsoft Visual C++ file",
+     "Install (or Repair) the Microsoft Visual C++ 2015-2022 Redistributable (x64) from aka.ms/vs/17/release/vc_redist.x64.exe, then restart your PC."),
+    (("nvwgf", "nvoglv", "nvd3dum", "nvgpucomp", "nvlddmkm", "nvapi", "amdxc", "amdvlk", "atiumd", "atidxx", "amdxx",
+      "igxel", "igd10", "igc64", "igdumd", "igd12", "intelocl"),
+     "the graphics driver",
+     "Do a clean install of the latest graphics driver from NVIDIA, AMD or Intel (in the installer pick Custom > Clean install), then restart."),
+    (("rtsshooks", "discordhook", "gameoverlayrenderer", "graphics-hook", "obs-", "nvspcap", "overlay", "reshade",
+      "mshook", "fraps", "bdcamvk", "action_x64"),
+     "an overlay or screen recorder hooking into the game",
+     "Close overlays and recorders (Discord, MSI Afterburner/RivaTuner, Steam, OBS, GeForce Experience) and try again."),
+]
+
+
+def windows_fault_module(exe_name: str, since_s: float = 30.0) -> str:
+    """The module Windows Error Reporting blamed for the latest crash of *exe_name* (Application log, event 1000), or ''."""
+    if os.name != "nt" or not exe_name:
+        return ""
+    safe = re.sub(r"[^A-Za-z0-9._ -]", "", exe_name)
+    ps = (
+        f"$s=(Get-Date).AddSeconds(-{int(max(5, since_s))});"
+        "Get-WinEvent -FilterHashtable @{LogName='Application';Id=1000;StartTime=$s} -MaxEvents 10 -ErrorAction SilentlyContinue | "
+        f"Where-Object {{ $_.Properties[0].Value -ieq '{safe}' }} | Select-Object -First 1 | "
+        "ForEach-Object { $_.Properties[3].Value }"
+    )
+    try:
+        out = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=8,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        ).stdout.strip()
+    except Exception:
+        return ""
+    return out.splitlines()[0].strip()[:120] if out else ""
+
+
+def _fault_module_finding(module: str, engine_exe: str = "") -> tuple[str, str] | None:
+    low = (module or "").lower()
+    if not low:
+        return None
+    for needles, what, fix in _FAULT_MODULE_HINTS:
+        if any(n in low for n in needles):
+            return (f"Windows recorded the crash inside {module}, which is {what}.", fix)
+    if engine_exe and low == engine_exe.lower():
+        return (f"Windows recorded the crash inside the engine itself ({module}).",
+                "Get the engine again in the Setup Wizard (Game engine step). If it still crashes, share the Diagnostic ZIP with the engine's author or in the ViceDeck Fluxer.")
+    return None
 
 
 def _startup_findings(log_tail: list[str], game_check: dict[str, Any] | None) -> list[tuple[str, str]]:
@@ -1232,6 +1412,8 @@ def diagnose_exit_code(
     uptime_s: float,
     log_tail: list[str],
     game_check: dict[str, Any] | None = None,
+    fault_module: str = "",
+    engine_exe: str = "",
 ) -> dict[str, Any] | None:
     """Analyze a non-zero process exit code and return structured crash guidance in plain words.
 
@@ -1245,17 +1427,29 @@ def diagnose_exit_code(
     tail = list(log_tail or [])[-25:]
     rapid_crash = float(uptime_s) < 10.0
 
+    engine_said = engine_last_error(tail)
     findings = _startup_findings(tail, game_check) if rapid_crash else []
+    fault = _fault_module_finding(fault_module, engine_exe)
+    if fault and fault not in findings:
+        findings.append(fault)
     if u32 in _KNOWN_CRASH_CODES:
         title, likely_cause, recs, safe_mode = _KNOWN_CRASH_CODES[u32]
         recommendations = list(recs)
         if rapid_crash:
             likely_cause = f"{likely_cause} It closed {uptime_s:.1f} seconds after starting."
             safe_mode = True
+        if findings:
+            likely_cause = f"{likely_cause} Most likely: {findings[0][0]}"
     elif rapid_crash:
         title = f"The game closed right away ({uptime_s:.1f} s)"
         if findings:
             likely_cause = "The game engine started and quit before the game could open. Most likely: " + findings[0][0]
+        elif engine_said:
+            likely_cause = ("The game engine started and quit before the game could open. Its last message (below) is the best "
+                            "clue. If it doesn't make the cause clear, check the things below in order.")
+        elif fault_module:
+            likely_cause = (f"The game engine started and quit before the game could open. Windows recorded the crash inside "
+                            f"{fault_module}. Check the things below in order.")
         else:
             likely_cause = ("The game engine started and quit before the game could open. That almost always means one of the "
                             "things below, roughly from most to least likely. Check them in order.")
@@ -1280,6 +1474,9 @@ def diagnose_exit_code(
         "likely_cause": likely_cause,
         "recommendations": recommendations,
         "suggest_safe_mode": safe_mode,
+        "engine_said": engine_said,
+        "fault_module": fault_module,
+        "uptime_s": round(float(uptime_s), 1),
         "tail": tail,
     }
 

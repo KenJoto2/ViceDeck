@@ -3005,7 +3005,14 @@ def launch_game(opts: dict[str, Any] | None = None) -> dict[str, Any]:
             if watch:
                 watch.stop(rc)
             uptime_s = max(0.0, time.time() - launch_start_ts)
-            crash_info = playability.diagnose_exit_code(rc, uptime_s, recent_lines, _crash_game_check(uptime_s)) if rc != 0 else None
+            engine_exe = Path(str(cmd[0])).name if cmd else ""
+            fault_mod = ""
+            if rc != 0 and (rc & 0xFFFFFFFF) >= 0x80000000 and getattr(STATE, "stop_requested_pid", None) != proc.pid:
+                fault_mod = playability.windows_fault_module(engine_exe)  # which DLL Windows blamed (event 1000)
+            crash_info = playability.diagnose_exit_code(rc, uptime_s, recent_lines, _crash_game_check(uptime_s),
+                                                        fault_module=fault_mod, engine_exe=engine_exe) if rc != 0 else None
+            if fault_mod:
+                STATE.append_log(f"[launcher] Windows recorded the crash inside {fault_mod}.")
             end_note = _session_end_note(rc, proc.pid if proc else 0, recent_lines)
             if end_note:
                 crash_info = None  # stopped by the user, or closed without any error: not a crash

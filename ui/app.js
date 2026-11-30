@@ -2510,6 +2510,9 @@ function renderCrashTriageBanner() {
   if ($("crashTriageTitle")) $("crashTriageTitle").textContent = crash.title || "Unexpected Crash";
   if ($("crashTriageHex")) $("crashTriageHex").textContent = crash.hex_code || (crash.exit_code != null ? `0x${(Number(crash.exit_code) >>> 0).toString(16).toUpperCase().padStart(8, "0")}` : "");
   if ($("crashTriageCause")) $("crashTriageCause").textContent = crash.likely_cause || "";
+  const said = String(crash.engine_said || "").trim();
+  if ($("crashTriageSaid")) $("crashTriageSaid").classList.toggle("hidden", !said);
+  if ($("crashTriageSaidText")) $("crashTriageSaidText").textContent = said;
   const recsEl = $("crashTriageRecs");
   if (recsEl) {
     recsEl.innerHTML = (Array.isArray(crash.recommendations) ? crash.recommendations : [])

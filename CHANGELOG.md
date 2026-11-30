@@ -5,6 +5,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for `launcher_version` (in `app/config.example.json`).
 Release tags (`vX.Y.Z`) trigger `.github/workflows/release.yml`.
 
+## [Unreleased] — Crash banner names the real cause of an early exit
+
+### Changed
+- **"The game engine started and quit" now says why.** The crash banner shows the engine's own last error line (for example `error: unrecognized subcommand 'play'` or `memory allocation of 2097152 bytes failed`) and puts the matching fix first, instead of the generic checklist.
+- **More exit codes explained:** 2 (engine build doesn't match the launch command), 101 (engine panic), 0xC000001D (CPU without AVX2), 0xC0000409 (engine aborted, usually out of memory), 0xC0000017/0xC000012D (out of memory), 0xC0000022 (blocked by Windows), 0xC0000006 (file couldn't be read from the drive), 0x80000003 (failed check), 0xC0000374 (memory corrupted by a mod or overlay).
+- **On Windows, a crash also looks up which DLL Windows blamed** (Application log, event 1000). A Visual C++ file, the graphics driver, or an overlay such as RivaTuner or Discord each get their own fix. The module name is written to the session log and the Diagnostic ZIP.
+
 ## [Unreleased] — Repo catalog refresh (30 Nov)
 
 ### Changed
