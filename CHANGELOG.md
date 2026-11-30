@@ -5,6 +5,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for `launcher_version` (in `app/config.example.json`).
 Release tags (`vX.Y.Z`) trigger `.github/workflows/release.yml`.
 
+## [Unreleased] — Repo catalog refresh (30 Nov)
+
+### Changed
+- **Repositories: fresh live check of every listed repo (30 Nov).** Stars, last push and releases are updated for all 25 curated repos and the community list (`ui/data/repo-stats.json` now carries a dated snapshot of 87 repos). Newest releases: VIctory-NVIDIA v2026.11.30.03, KLBF Lab v26.11.21, ScarlettPort v0.6.0.
+- **16 new repos listed**, including edsuuu/VI-BR-PORT (8 GB NVIDIA build with launcher and engine zips), ITzNomadic/VIctory (RDNA 1 and GPUs without mesh shaders), KyleS98/VIctory-Neo, tshadofr/Leila, bymsec/victory-rx580, VIctory-BigCheese (16 GB RAM) and AMD/Linux forks. **15 more** wait for review (pending). Repos that credit code from forks GitHub removed, or Project Mandy, say so in their note; one that carries RAZDA4A-XEN fixes is watch-only with no license recorded, so it can never be combined.
+- Kemerd/VIctory-NVIDIA-RT moved to **Kemerd/Broadside-RT**. boykopovar/AnyBox and SixM-labs/SixM are marked archived.
+- The discovery scan skips 14 more Leonida re-uploads and spam "GTA 6 PC port" repos, and searches "xbox series runtime", "victory nvidia" and "victory amd".
+
+### Removed
+- Four repos deleted on GitHub (404): LakshanSivakumar/Native-Victory-macOS, Grimkaaah/Victory-Grimkaaah, zm0kiemedia/Neptune_VI, ZSlayerHQ/zslayer-pc-port-runtime. On existing installs only the untouched shipped Native-Victory-macOS entry is dropped; a copy you added or edited stays.
+
 ## [Unreleased] — Auto Controls: keyboard, mouse and controller together
 
 ### Added
